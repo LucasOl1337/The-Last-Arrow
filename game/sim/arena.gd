@@ -1,0 +1,208 @@
+extends RefCounted
+
+## Deterministic arena. Its public state consists of plain display values only.
+## Inputs are sampled together. Events are valid until the next step.
+const R = preload("res://sim/rules.gd")
+const Maps = preload("res://sim/maps.gd")
+const Motion = preload("res://sim/motion.gd")
+const Combat = preload("res://sim/combat.gd")
+const Bot = preload("res://sim/bot.gd")
+const HEROES = R.HEROES
+const DT = R.DT
+const DEFAULT_ROSTER := ["mizu", "storm", "kaze", "akane"]
+
+var state: Dictionary = {}
+var events: Array = []
+
+var _rng := RandomNumberGenerator.new()
+var _map: Maps
+var _movement: Motion
+var _combat: Combat
+var _runtime: Array = []
+var _brains: Array = []
+var _phase_ticks := 0
+var _chest_ticks := 0
+
+
+func setup(config: Dictionary) -> void:
+	var humans := clampi(config.get("humans", 1), 0, 4)
+	var count := clampi(humans + maxi(0, config.get("bots", 3)), maxi(2, humans), 4)
+	var map_id: String = config.get("map", "moss")
+	var mode: String = config.get("mode", "versus")
+	var difficulty: String = config.get("difficulty", "normal")
+	var target: int = config.get("target", 5)
+	var seed_value: int = config.get("seed", 1)
+	var roster: Array = config.get("characters", DEFAULT_ROSTER)
+	_rng.seed = seed_value
+	if not Maps.LAYOUTS.has(map_id):
+		map_id = "moss"
+	_map = Maps.new(map_id)
+	events.clear()
+	_brains.clear()
+	_runtime.clear()
+	state = {
+		"map": map_id, "mode": mode if mode in ["versus", "headhunter", "last"] else "versus",
+		"phase": "countdown", "remaining": 0.0,
+		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
+		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
+	}
+	_movement = Motion.new(_map, events)
+	_combat = Combat.new(state, events, _runtime, _map)
+	for id in count:
+		var hero: String = roster[id] if id < roster.size() and HEROES.has(roster[id]) else DEFAULT_ROSTER[id]
+		state.fighters.append({"id": id, "hero": hero, "human": id < humans, "kills": 0,
+				"score": 0, "catches": 0, "stomps": 0})
+		_runtime.append({})
+		_brains.append(null if id < humans else Bot.new(_map, difficulty, seed_value + 1459 * (id + 1)))
+	_round()
+
+
+func _phase(name: String, ticks: int) -> void:
+	state.phase = name
+	_phase_ticks = ticks
+	state.remaining = ticks * DT
+
+
+func _round() -> void:
+	state.round += 1
+	state.winner = -1
+	state.chests.clear()
+	state.echoes.clear()
+	state.arrows.clear()
+	_chest_ticks = R.FIRST_CHEST
+	for f: Dictionary in state.fighters:
+		var slot: int = (f.id + state.round - 1) % _map.starts.size()
+		_spawn(f, _map.starts[slot] * Maps.TILE)
+	_phase("countdown", R.COUNTDOWN)
+
+
+func _spawn(f: Dictionary, feet: Vector2) -> void:
+	var center := feet - Vector2(0, R.HALF.y)
+	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
+	f.merge({"pos": center, "vel": Vector2.ZERO, "facing": facing, "aim": Vector2(facing, 0),
+			"alive": true, "half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
+			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
+			"respawn": 0.0, "charging": false, "ult_point": center,
+			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)
+	_runtime[f.id] = Motion.fresh()
+	if not f.human:
+		_brains[f.id].reset()
+
+
+func step(inputs: Array) -> void:
+	events.clear()
+	if state.phase == "matchover":
+		return
+	state.tick += 1
+	_phase_ticks -= 1
+	state.remaining = _phase_ticks * DT
+	if state.phase != "playing":
+		for f: Dictionary in state.fighters:
+			f.anim += DT
+		if _phase_ticks == 0:
+			if state.phase == "roundover":
+				_round()
+			else:
+				_phase("playing", R.HUNT_DURATION if state.mode == "headhunter" else R.ROUND_DURATION)
+		return
+
+	_respawn()
+	var orders: Array = []
+	for f: Dictionary in state.fighters:
+		var intent: Dictionary = {}
+		if f.alive:
+			if not f.human:
+				intent = _brains[f.id].think(state, f, _runtime[f.id])
+			elif f.id < inputs.size() and inputs[f.id] is Dictionary:
+				intent = inputs[f.id]
+		orders.append(intent)
+	for f: Dictionary in state.fighters:
+		if f.alive:
+			_movement.advance(f, _runtime[f.id], orders[f.id])
+	_combat.step()
+	if state.mode != "last" and _phase_ticks > 0:
+		_chest_ticks -= 1
+		if _chest_ticks == 0:
+			_chest()
+			_chest_ticks = R.CHEST_INTERVAL
+	_score()
+
+
+func _respawn() -> void:
+	for f: Dictionary in state.fighters:
+		if f.alive:
+			continue
+		f.anim += DT
+		if state.mode != "headhunter":
+			continue
+		var m: Dictionary = _runtime[f.id]
+		m.respawn = maxi(0, m.respawn - 1)
+		f.respawn = m.respawn * DT
+		if m.respawn > 0:
+			continue
+		var best := Vector2.ZERO
+		var best_distance := 0.0
+		for foot: Vector2 in _map.safe_feet:
+			var p := foot - Vector2(0, R.HALF.y)
+			var closest := INF
+			for other: Dictionary in state.fighters:
+				if other.alive:
+					closest = minf(closest, Maps.delta(p, other.pos).length_squared())
+			if closest > best_distance:
+				best_distance = closest
+				best = foot
+		if best_distance > 85.0 * 85.0:
+			_spawn(f, best)
+
+
+func _chest() -> void:
+	if state.chests.size() >= 3:
+		return
+	var first := _rng.randi_range(0, _map.safe_feet.size() - 1)
+	for i in _map.safe_feet.size():
+		var p := _map.safe_feet[(first + i) % _map.safe_feet.size()] - Vector2(0, 22)
+		var open := true
+		for f: Dictionary in state.fighters:
+			if f.alive and Maps.delta(p, f.pos).length_squared() < 10000.0:
+				open = false
+		for c: Dictionary in state.chests:
+			if Maps.delta(p, c.pos).length_squared() < 10000.0:
+				open = false
+		if open:
+			var kind: String = ["normal", "bolt", "bomb"][_rng.randi_range(0, 2)]
+			state.chests.append({"pos": p, "kind": kind})
+			events.append({"type": "chest_spawn", "actor": -1, "pos": p, "kind": kind})
+			return
+
+
+func _score() -> void:
+	if state.mode == "headhunter":
+		if _phase_ticks > 0:
+			return
+		var best := -1
+		for f: Dictionary in state.fighters:
+			if f.score > best:
+				best = f.score
+				state.winner = f.id
+			elif f.score == best:
+				state.winner = -1
+		_finish(true)
+		return
+	var alive := 0
+	var survivor := -1
+	for f: Dictionary in state.fighters:
+		if f.alive:
+			alive += 1
+			survivor = f.id
+	if alive > 1 and _phase_ticks > 0:
+		return
+	state.winner = survivor if alive == 1 else -1
+	if state.winner != -1:
+		state.fighters[survivor].score += 1
+	_finish(state.winner != -1 and state.fighters[survivor].score >= state.target)
+
+
+func _finish(final: bool) -> void:
+	_phase("matchover" if final else "roundover", 0 if final else R.ROUND_OVER)
+	events.append({"type": "victory" if final else "round", "actor": state.winner,
+			"pos": Vector2(Maps.WIDTH, Maps.HEIGHT) * 0.5})

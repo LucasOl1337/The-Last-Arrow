@@ -1,0 +1,239 @@
+extends RefCounted
+
+const Maps = preload("res://sim/maps.gd")
+const R = preload("res://sim/rules.gd")
+
+var grid: Maps
+var events: Array
+
+
+func _init(map_data: Maps, log: Array) -> void:
+	grid = map_data
+	events = log
+
+
+static func fresh() -> Dictionary:
+	return {
+		"wall": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
+		"dash": 0, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
+		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
+	}
+
+
+func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
+	var stats: Dictionary = R.HEROES[f.hero]
+	var move := R.direction(input, "move")
+	var pointer := R.direction(input, "aim")
+	var jump: bool = input.get("jump", false)
+	var dash: bool = input.get("dash", false)
+	var action: String = f.action
+	_tick_timers(f, m, stats)
+	var locked: bool = m.melee > 0 or m.ult >= 0
+	if not locked:
+		if not pointer.is_zero_approx():
+			f.aim = pointer.normalized()
+		elif not move.is_zero_approx():
+			f.aim = move.normalized()
+		elif not f.charging:
+			f.aim = Vector2(f.facing, 0)
+		if absf(move.x) > 0.1:
+			f.facing = int(signf(move.x))
+		if absf(f.aim.x) > 0.1 and (f.charging or input.get("shoot", false)
+				or input.get("shoot_held", false) or input.get("melee", false) or input.get("ult", false)):
+			f.facing = int(signf(f.aim.x))
+
+	m.coyote = 12 if f.grounded else maxi(0, m.coyote - 1)
+	m.buffer = 12 if jump and not locked else maxi(0, m.buffer - 1)
+	_set_height(f, input.get("crouch", false) and f.grounded and not jump and not dash
+			and not locked and m.dash == 0 and not input.get("ult", false))
+	m.previous = f.pos
+	if f.grounded:
+		m.air_dash = true
+	var launch := false
+	if not locked and m.dash == 0:
+		if dash and f.dash_cd <= 0.0 and m.air_dash:
+			_begin_dash(f, m, stats, move)
+		elif input.get("ult", false) and f.ult_cd <= 0.0 and f.half == R.HALF:
+			_begin_ult(f, m, stats)
+		elif input.get("melee", false) and f.melee_cd <= 0.0:
+			m.melee = stats.melee
+			f.melee_cd = stats.melee_cd
+			f.charging = false
+			events.append({"type": "melee", "actor": f.id, "pos": f.pos, "dir": f.aim,
+					"kind": f.hero, "radius": stats.reach})
+	elif jump and m.dash > 0 and m.dash_x != 0 and not m.boost and f.half == R.HALF:
+		# Only a fresh press after a horizontal dodge triggers the launch.
+		# Preserve the remaining catch window but resume gravity immediately.
+		var rebound: bool = m.wall == m.dash_x or grid.blocked(
+				f.pos + Vector2(f.vel.x * R.DT, 0), f.half)
+		if rebound or f.grounded or m.coyote > 0:
+			launch = true
+			m.boost = true
+			m.steer_lock = 14 if rebound else 8
+			f.vel.x = stats.dash * 0.76 * (-m.dash_x if rebound else m.dash_x)
+			_jump(f, m, stats, true)
+
+	if m.ult >= 0 and f.hero == "mizu" and m.ult < stats.impact + R.LUNGE:
+		f.vel = f.aim * (stats.range / (R.LUNGE * R.DT)) if m.ult >= stats.impact else Vector2.ZERO
+	elif m.dash <= 0 or m.boost:
+		if f.hero == "mizu" and m.ult == stats.impact + R.LUNGE:
+			f.vel = Vector2.ZERO
+		_normal_motion(f, m, stats, move, input.get("jump_held", false), launch)
+	_integrate(f, m)
+	if m.ult >= 0 and f.hero in ["storm", "kaze"]:
+		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
+	_bow(f, m, stats, input)
+	f.action = _action(f, m)
+	f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
+
+
+func _left(time: float) -> float:
+	# Snap elapsed timers to zero despite accumulating fractional ticks.
+	return 0.0 if time <= R.DT + 0.000001 else time - R.DT
+
+
+func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
+	f.invuln = _left(f.invuln)
+	f.dash_cd = _left(f.dash_cd)
+	f.melee_cd = _left(f.melee_cd)
+	f.ult_cd = _left(f.ult_cd)
+	m.steer_lock = maxi(0, m.steer_lock - 1)
+	m.melee = maxi(0, m.melee - 1)
+	m.shot = maxi(0, m.shot - 1)
+	m.dash = maxi(0, m.dash - 1)
+	if m.ult >= 0:
+		m.ult += 1
+		if m.ult >= stats.ult:
+			m.ult = -1
+	if m.dash == 0:
+		m.boost = false
+
+
+func _set_height(f: Dictionary, crouch: bool) -> void:
+	var half: Vector2 = R.LOW if crouch else R.HALF
+	if f.half == half:
+		return
+	var center: Vector2 = f.pos + Vector2(0, f.half.y - half.y)
+	if crouch or not grid.blocked(center, half):
+		f.pos = Maps.wrap_pos(center)
+		f.half = half
+
+
+func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2) -> void:
+	var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
+	m.dash = R.DASH
+	m.dash_x = int(signf(dir.x)) if is_zero_approx(dir.y) else 0
+	m.air_dash = false
+	m.steer_lock = 0
+	m.jump_cut = false
+	f.vel = dir * stats.dash
+	f.invuln = maxf(f.invuln, R.DASH * R.DT)
+	f.dash_cd = R.DASH_CD
+	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
+
+
+func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
+	m.ult = 0
+	m.buffer = 0
+	m.jump_cut = false
+	f.charging = false
+	f.ult_cd = R.ULT_CD
+	f.ult_point = grid.trace(f.pos, f.aim * stats.range)
+	events.append({"type": "ult", "actor": f.id, "pos": f.pos, "dir": f.aim, "kind": f.hero,
+			"point": f.ult_point, "radius": stats.radius, "delay": stats.impact * R.DT})
+
+
+func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
+		held: bool, launch: bool) -> void:
+	if m.steer_lock == 0:
+		var speed: float = stats.run
+		if f.half == R.LOW or m.ult >= 0:
+			speed *= 0.38
+		var acceleration := 4750.0 if f.grounded else 2550.0
+		f.vel.x = move_toward(f.vel.x, signf(move.x) * speed, acceleration * R.DT)
+	if m.buffer > 0 and (m.coyote > 0 or m.wall != 0) and m.ult < 0 and f.half == R.HALF:
+		if not f.grounded and m.wall != 0:
+			f.vel.x = -m.wall * 510.0
+			m.steer_lock = 16
+			m.air_dash = true
+		_jump(f, m, stats, false)
+	if m.jump_cut and not held and not launch:
+		f.vel.y = maxf(f.vel.y, -315.0)
+		m.jump_cut = false
+	var fast := move.y > 0.42
+	var acceleration_y: float = stats.gravity * (2.1 if fast else 1.0)
+	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, 1280.0 if fast else 925.0)
+	if m.wall != 0 and signf(move.x) == m.wall and not fast:
+		f.vel.y = minf(f.vel.y, 155.0)
+
+
+func _jump(f: Dictionary, m: Dictionary, stats: Dictionary, boosted: bool) -> void:
+	f.vel.y = -stats.jump
+	f.grounded = false
+	m.buffer = 0
+	m.coyote = 0
+	m.jump_cut = true
+	events.append({"type": "boost" if boosted else "jump", "actor": f.id,
+			"pos": Maps.wrap_pos(f.pos + Vector2(0, f.half.y)), "dir": f.vel.normalized()})
+
+
+func _integrate(f: Dictionary, m: Dictionary) -> void:
+	# A step travels less than a tile, even in a lunge. Resolve one axis at
+	# a time, clamp to the blocking face, then normalize across the seam.
+	var p: Vector2 = f.pos
+	var h: Vector2 = f.half
+	var v: Vector2 = f.vel
+	p.x += v.x * R.DT
+	if v.x != 0.0 and grid.blocked(p, h):
+		if v.x > 0.0:
+			p.x = floorf((p.x + h.x) / Maps.TILE) * Maps.TILE - h.x
+		else:
+			p.x = ceilf((p.x - h.x) / Maps.TILE) * Maps.TILE + h.x
+		v.x = 0.0
+	p.y += v.y * R.DT
+	if v.y != 0.0 and grid.blocked(p, h):
+		if v.y > 0.0:
+			p.y = floorf((p.y + h.y) / Maps.TILE) * Maps.TILE - h.y
+		else:
+			p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
+		v.y = 0.0
+	m.wall = 0
+	if grid.blocked(p + Vector2(1, 0), h):
+		m.wall = 1
+	elif grid.blocked(p - Vector2(1, 0), h):
+		m.wall = -1
+	f.grounded = v.y == 0.0 and grid.blocked(p + Vector2(0, 0.1), h)
+	f.pos = Maps.wrap_pos(p)
+	f.vel = v
+
+
+func _bow(f: Dictionary, m: Dictionary, stats: Dictionary, input: Dictionary) -> void:
+	m.fire = false
+	if input.get("cancel", false) or m.melee > 0 or m.ult >= 0 or f.ammo.is_empty():
+		f.charging = false
+		return
+	var held: bool = input.get("shoot_held", false)
+	if (input.get("shoot", false) or held) and m.shot == 0:
+		f.charging = true
+	if f.charging and not held:
+		f.charging = false
+		m.shot = stats.shot
+		m.fire = true
+
+
+func _action(f: Dictionary, m: Dictionary) -> String:
+	if m.ult >= 0:
+		return "ult"
+	if m.melee > 0:
+		return "melee"
+	if m.dash > 0 and not m.boost:
+		return "dash"
+	if m.shot > 0:
+		return "shoot"
+	if f.charging:
+		return "aim"
+	if f.half == R.LOW:
+		return "crouch"
+	if not f.grounded:
+		return "jump" if f.vel.y < 0.0 else "fall"
+	return "run" if absf(f.vel.x) > 20.0 else "idle"

@@ -1,0 +1,447 @@
+extends Node
+
+const Arena := preload("res://sim/arena.gd")
+const Rules := preload("res://sim/rules.gd")
+const Menu := preload("res://ui/menu.gd")
+const Preferences := preload("res://ui/preferences.gd")
+const Landscape := preload("res://render/landscape.gd")
+const Cast := preload("res://render/cast.gd")
+const Effects := preload("res://render/effects.gd")
+const Replay := preload("res://render/replay.gd")
+const Hud := preload("res://ui/hud.gd")
+const Players := preload("res://controls/players.gd")
+const Mixer := preload("res://audio/mixer.gd")
+const Duel := preload("res://net/duel.gd")
+const NEUTRAL := {"cancel":true}
+const END_HOLD := 1.05
+enum { LOCAL = -1, HOST, GUEST }
+
+var level := Landscape.new()
+var cast := Cast.new()
+var effects := Effects.new()
+var hud := Hud.new()
+var menu := Menu.new()
+var audio := Mixer.new()
+var field := Node2D.new()
+var arena := Arena.new()
+var players := Players.new()
+var replay := Replay.new()
+var duel := Duel.new()
+var mode := "home"
+var role := LOCAL
+var state: Dictionary = {}
+var active_config: Dictionary = {}
+
+var _quitting := false
+var _focused := true
+var _end_time := 0.0
+var _elapsed := 0.0
+var _hitstop := 0
+var _last_count := 0
+var _remote_origin: Dictionary = {}
+var _remote_elapsed := 0.0
+var _remote_interval := 1.0 / 30.0
+var _cursor := false
+var _smoke := false
+var _demo := false
+var _was_full := false
+var _applied_layout := ""
+var _replay_frame: Dictionary = {}
+
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	add_child(field)
+	for layer in [level, cast, effects]:
+		field.add_child(layer)
+	add_child(hud)
+	add_child(menu)
+	add_child(audio)
+	field.hide()
+	hud.hide()
+	menu.server_port = Duel.PORT
+	menu.command.connect(_command)
+	duel.started.connect(_start)
+	duel.received.connect(_receive)
+	duel.ended.connect(_disconnected)
+	Input.joy_connection_changed.connect(_pad_changed)
+	var args := OS.get_cmdline_user_args()
+	_smoke = "--smoke" in args
+	_demo = "--demo" in args or _smoke
+	if _smoke:
+		set_process_input(false)
+	if not _demo:
+		menu.prefs = Preferences.read()
+	_apply_preferences(false)
+	if _demo:
+		var options := Menu.DEFAULT_MATCH.duplicate(true)
+		options.merge({"humans":0, "bots":4, "seed":42, "target":3}, true)
+		for arg in args:
+			if arg.begins_with("--map=") and arg.substr(6) in Menu.MAPS:
+				options.map = arg.substr(6)
+			if arg.begins_with("--mode=") and arg.substr(7) in Menu.MODES:
+				options.mode = arg.substr(7)
+			if arg.begins_with("--seed="):
+				options.seed = int(arg.substr(7))
+		_start(options)
+
+
+func _quit() -> void:
+	if _quitting:
+		return
+	_quitting = true
+	process_mode = Node.PROCESS_MODE_DISABLED
+	duel.close()
+	audio.shutdown()
+	# Give the mixer time to release active streams before stopping the engine.
+	await get_tree().create_timer(.35, true, false, true).timeout
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		_quit()
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_focused = true
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_focused = false
+		if is_node_ready() and mode == "playing" and not menu.visible and not _demo:
+			_pause()
+
+
+func _exit_tree() -> void:
+	duel.close()
+
+
+func _pad_changed(_device: int, connected: bool) -> void:
+	if not connected and mode == "playing" and not menu.visible and not _demo and active_config.humans > 0:
+		_pause()
+
+
+func _apply_preferences(save := true) -> void:
+	if save and not _demo:
+		Preferences.store(menu.prefs)
+	audio.apply(menu.prefs)
+	hud.names = menu.prefs.names
+	hud.muted = menu.prefs.muted
+	effects.motion = menu.prefs.motion
+	if not menu.prefs.motion:
+		field.position = Vector2.ZERO
+	if DisplayServer.get_name() != "headless":
+		if _was_full != menu.prefs.fullscreen:
+			_was_full = menu.prefs.fullscreen
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if _was_full else DisplayServer.WINDOW_MODE_WINDOWED)
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if menu.prefs.vsync else DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = 0 if menu.prefs.vsync else 240
+	if _applied_layout != menu.prefs.layout:
+		_applied_layout = menu.prefs.layout
+		if mode == "playing":
+			players.set_layout(_applied_layout)
+	_update_mouse()
+	menu.queue_redraw()
+
+
+func _update_mouse() -> void:
+	var aim: bool = mode == "playing" and not menu.visible and _applied_layout != "classic" and active_config.humans > 0 and _cursor
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu.visible or aim else Input.MOUSE_MODE_HIDDEN
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if aim else Input.CURSOR_ARROW)
+
+
+func _input(event: InputEvent) -> void:
+	if not _focused or _quitting:
+		return
+	var key: bool = event is InputEventKey and event.pressed and not event.echo
+	var pad: bool = event is InputEventJoypadButton and event.pressed
+	if key and event.keycode == KEY_F11:
+		menu.prefs.fullscreen = not menu.prefs.fullscreen
+		_apply_preferences()
+		return
+	if key and event.keycode == KEY_F10:
+		menu.prefs.muted = not menu.prefs.muted
+		_apply_preferences()
+		return
+	if menu.visible:
+		menu.handle_event(event)
+		return
+	var back: bool = (key and event.keycode == KEY_ESCAPE) or (pad and event.button_index == JOY_BUTTON_START)
+	if mode == "replay":
+		if back or (pad and event.button_index == JOY_BUTTON_B) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
+			_show_result()
+		elif (key and event.keycode == KEY_SPACE) or (pad and event.button_index == JOY_BUTTON_A) or (event is InputEventMouseButton and event.pressed):
+			hud.paused_replay = not hud.paused_replay
+			hud.queue_redraw()
+		return
+	if mode != "playing":
+		return
+	if back:
+		_pause()
+		return
+	if event is InputEventMouseMotion or event is InputEventMouseButton:
+		if not _cursor:
+			_cursor = true
+			_update_mouse()
+	elif (pad or (event is InputEventJoypadMotion and absf(event.axis_value) >= .35)) and players.pad_slot(event.device) == 0:
+		if _cursor:
+			_cursor = false
+			_update_mouse()
+	players.handle_event(event)
+
+
+func _command(action: String) -> void:
+	match action:
+		"accept", "navigate": audio.play(action)
+		"preferences": _apply_preferences()
+		"exit": _quit()
+		"start":
+			var config := menu.config.duplicate(true)
+			config.seed = randi()
+			_start(config)
+		"host", "join": _connect_room(action)
+		"cancel_network":
+			_home()
+			menu.open("lan")
+		"continue":
+			menu.hide()
+			players.reset()
+			audio.set_quiet(false)
+		"home": _home()
+		"again":
+			if role == LOCAL:
+				var config := active_config.duplicate(true)
+				config.seed = randi()
+				_start(config)
+			else:
+				menu.status = "Esperando a revanche do outro jogador."
+				menu.queue_redraw()
+				duel.vote_rematch()
+		"replay":
+			if replay.available():
+				mode = "replay"
+				menu.hide()
+				replay.start()
+				_elapsed = 0.0
+				hud.reset()
+				cast.reset()
+				effects.reset(state.map)
+				audio.set_quiet(false)
+				_replay_frame = replay.advance(0)
+				_play_events(_replay_frame.events, _replay_frame.state)
+	_update_mouse()
+
+
+func _home() -> void:
+	duel.close()
+	players.reset()
+	role = LOCAL
+	mode = "home"
+	_cursor = false
+	_demo = false
+	_remote_origin = {}
+	state = {}
+	cast.reset()
+	hud.reset()
+	replay.reset()
+	audio.set_quiet(true)
+	field.hide()
+	hud.hide()
+	menu.in_duel = false
+	menu.open("title")
+	_update_mouse()
+
+
+func _start(options: Dictionary) -> void:
+	active_config = options.duplicate(true)
+	arena.setup(options)
+	state = arena.state
+	_remote_origin = {}
+	_remote_elapsed = 0.0
+	_remote_interval = 1.0 / 30.0
+	_elapsed = 0.0
+	_hitstop = 0
+	_last_count = 0
+	_end_time = 0.0
+	replay.reset()
+	cast.reset()
+	effects.reset(state.map)
+	level.arrange(state.map)
+	hud.reset()
+	hud.local_id = role
+	hud.show()
+	menu.in_duel = role != LOCAL
+	menu.hide()
+	field.position = Vector2.ZERO
+	field.show()
+	players.setup(1 if role != LOCAL else options.humans, menu.prefs.layout)
+	mode = "playing"
+	audio.set_quiet(false)
+	_cursor = not menu.using_pad
+	_update_mouse()
+	_draw_world(state, 0.0)
+
+
+func _pause() -> void:
+	players.reset()
+	if role == GUEST:
+		duel.send_input(NEUTRAL)
+	if mode == "playing":
+		menu.open("pause")
+		audio.set_quiet(true)
+		_update_mouse()
+
+
+func _show_result() -> void:
+	var was_replay := mode == "replay"
+	mode = "result"
+	menu.match_state = state
+	menu.can_replay = replay.available()
+	menu.open("result")
+	if was_replay:
+		cast.reset()
+		effects.reset(state.map)
+		hud.reset()
+		_draw_world(state, 0.0)
+	hud.hide()
+	audio.set_quiet(true)
+	_update_mouse()
+
+
+func _connect_room(action: String) -> void:
+	duel.close()
+	role = HOST if action == "host" else GUEST
+	var cfg := menu.config.duplicate(true)
+	cfg.seed = randi()
+	var bind_ip := "127.0.0.1" if "--loopback" in OS.get_cmdline_user_args() else "*"
+	var err := duel.host(cfg, bind_ip) if role == HOST else duel.join(menu.address)
+	if err != OK:
+		_disconnected("Não foi possível abrir a sala. Confira o IP e a porta UDP.")
+		return
+	var hint := "Conectando a " + menu.address + "…"
+	if role == HOST:
+		var ips := PackedStringArray()
+		for ip in IP.get_local_addresses():
+			if ip.contains(":") or ip.begins_with("127.") or ip.begins_with("169.254."):
+				continue
+			if ip.begins_with("10.") or ip.begins_with("192.168.") or (ip.begins_with("172.") and int(ip.get_slice(".", 1)) in range(16,32)):
+				ips.append(ip)
+		hint = "Aguardando outro jogador no IP da rede local."
+		if not ips.is_empty():
+			hint = "O convidado deve digitar seu IP local     " + "   /   ".join(ips.slice(0, 3))
+		if bind_ip == "127.0.0.1":
+			hint = "Teste local em 127.0.0.1"
+	menu.open("waiting", hint)
+
+
+func _disconnected(reason: String) -> void:
+	_home()
+	menu.open("lan", reason)
+
+
+func _receive(next: Dictionary, events: Array) -> void:
+	if role != GUEST or mode != "playing":
+		return
+	_remote_origin = _display_state()
+	_remote_interval = clampf((next.tick - state.tick) * Rules.DT, Rules.DT, .075)
+	_remote_elapsed = 0.0
+	state = next
+	_consume(events)
+
+
+func _display_state() -> Dictionary:
+	if role != GUEST or _remote_origin.is_empty() or state.phase != "playing":
+		return state
+	return Replay.blend(_remote_origin, state, _remote_elapsed / _remote_interval, true)
+
+
+func _physics_process(_dt: float) -> void:
+	if role != LOCAL:
+		duel.poll()
+	if mode != "playing" or (menu.visible and role == LOCAL):
+		return
+	if _hitstop > 0:
+		_hitstop -= 1
+		return
+	if role == GUEST:
+		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], get_viewport().get_mouse_position())[0]
+		duel.send_input(input)
+		return
+	for i in (72 if _smoke else 1):
+		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, get_viewport().get_mouse_position())
+		if role == HOST:
+			inputs.append(duel.remote_input())
+		arena.step(inputs)
+		if role == HOST:
+			duel.publish(state, arena.events)
+			if mode != "playing":
+				return
+		_consume(arena.events)
+		if mode != "playing":
+			return
+		if _smoke and state.tick >= 180000:
+			push_error("Partida de verificação não terminou.")
+			get_tree().quit(2)
+			return
+
+
+func _consume(events: Array) -> void:
+	replay.record(state, events)
+	if not _smoke:
+		_play_events(events, state)
+		if state.phase == "countdown":
+			var count := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
+			if _last_count != count:
+				audio.play("count", 1.0 + .09 * (3 - count))
+				_last_count = count
+		elif _last_count:
+			_last_count = 0
+			audio.play("start")
+		if role == LOCAL and menu.prefs.motion:
+			for event in events:
+				if event.type == "kill":
+					_hitstop = 7
+				elif event.type in ["clash", "catch"]:
+					_hitstop = maxi(3, _hitstop)
+	if state.phase == "matchover":
+		menu.hide()
+		mode = "ending"
+		_end_time = END_HOLD
+		if _smoke:
+			print("TLA_SMOKE ", JSON.stringify({"map":state.map, "mode":state.mode, "winner":state.winner, "rounds":state.round, "ticks":state.tick, "replay":replay.available()}))
+			get_tree().quit(0 if replay.available() else 2)
+
+
+func _play_events(events: Array, view: Dictionary) -> void:
+	if events.is_empty():
+		return
+	effects.record(events)
+	hud.record(events)
+	audio.record(events, view)
+
+
+func _process(dt: float) -> void:
+	if mode in ["home", "result"] or (menu.visible and role == LOCAL):
+		return
+	dt = minf(.1, dt)
+	if mode == "replay":
+		if hud.paused_replay:
+			return
+		_replay_frame = replay.advance(dt)
+		hud.replay = _replay_frame.progress
+		_play_events(_replay_frame.events, _replay_frame.state)
+		_draw_world(_replay_frame.state, dt * Replay.RATE)
+		if _replay_frame.finished:
+			_show_result()
+		return
+	if mode == "ending":
+		_end_time -= dt
+		if _end_time <= 0.0:
+			_show_result()
+			return
+	_remote_elapsed += dt
+	_draw_world(_display_state(), dt)
+
+
+func _draw_world(view: Dictionary, dt: float) -> void:
+	_elapsed += dt
+	cast.present(view, _elapsed)
+	field.position = effects.present(view, _elapsed, dt)
+	hud.present(view, dt)
