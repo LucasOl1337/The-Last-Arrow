@@ -6,6 +6,8 @@
 
 Uma arena, quatro arqueiros e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
+![Mizu e Storm Dragon usam seus poderes em uma partida com quatro arqueiros no Templo do Totem](docs/partida.png)
+
 ## Jogar no Linux
 
 Com o pacote descompactado, abra `TheLastArrow.x86_64`. Deixe o executável, o arquivo `TheLastArrow.pck` e a pasta `licenses` juntos. O jogo roda sem navegador, servidor externo ou editor.
@@ -56,6 +58,7 @@ Em **Opções**, P1 também pode escolher o modo clássico pelo teclado ou o mod
 - Abra [game/project.godot](game/project.godot) no editor. A simulação em [game/sim](game/sim) roda a 120 passos por segundo. Renderização, áudio, menus e entrada ficam em módulos separados.
 - Use `./jogar -- --demo --map=totem --mode=last --seed=42` para assistir aos bots. Os mapas possíveis são `moss`, `totem`, `canopy`, `falls` e `roots`. As regras são `versus`, `last` e `headhunter`.
 - Execute `tools/build-linux.sh` para gerar o executável e o arquivo compactado. O [guia de Linux e Steam](docs/linux-steam.md) cobre requisitos, testes e preparação para SteamPipe.
+- Depois de exportar, `tools/steam-page.sh` prepara um ZIP com a descrição em português e cinco capturas de partida em 1080p. O [guia de gravação](docs/linux-steam.md#página-da-loja) também mostra como gravar uma partida com som e reprise.
 - O [laboratório de agentes](docs/laboratorio.md) aceita comandos do antigo `PlayerInputFrame` em uma simulação local, independente do jogo aberto. Teste com `python3 -B tools/lab.py`.
 - Consulte o [registro de análise com REA](docs/analise-rea.md) e a [origem dos personagens e dos recursos](docs/acervo.md).
 

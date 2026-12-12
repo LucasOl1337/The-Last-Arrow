@@ -34,9 +34,12 @@ Em um clone novo, rode `godot --headless --path game --import` uma vez. Escolha 
 | Mensagens e sincronização da rede | `godot --headless --path game --script res://tests/net_protocol.gd` |
 | Sala, comandos e desconexão em loopback | `godot --headless --path game --script res://tests/net_duel.gd` |
 | Duas cenas no pacote exportado | `godot --headless --main-pack build/linux/TheLastArrow.pck --script "$PWD/game/tests/net_scene.gd"` |
+| Dois processos e dois IPs privados no Linux | `tools/test-network.sh` |
 | Executável final sem janela | `./jogar --headless -- --smoke` |
 
 O anfitrião calcula a partida. O convidado envia comandos e recebe estados 30 vezes por segundo. O cliente interpola as posições. Para uma prova com duas janelas no mesmo PC, inicie cada uma com `./jogar -- --loopback`. Crie a sala na primeira e entre com `127.0.0.1` na segunda. O anfitrião se limita à interface local nesse modo. A sala normal é para redes locais de confiança. Evite expor a porta à internet.
+
+O teste `tools/test-network.sh` carrega o mesmo `TheLastArrow.pck` em dois processos Godot com redes temporárias isoladas. O Linux precisa permitir espaços de nomes de usuário e de rede sem privilégios, interfaces `veth` e `netem`. Instale `util-linux` e `iproute2`. O teste acrescenta 12 ms em cada direção. O convidado move o segundo arqueiro e dispara pela borda da arena usando eventos de teclado. As duas cenas precisam registrar o ponto e ter uma reprise. A saída do convidado precisa levar o anfitrião de volta à tela de rede. As interfaces desaparecem ao final.
 
 ## Teste em runtime Steam
 
@@ -52,6 +55,20 @@ Defina `STEAM_COMMON` como a pasta `steamapps/common` da biblioteca que contém 
 ## Página da loja
 
 O [texto em português](../packaging/steam/loja-pt-BR.md) é um rascunho para os campos de [descrição curta e Sobre o jogo](https://partner.steamgames.com/doc/store/page/description). Na seleção de imagens, use pelo menos cinco capturas de partidas reais em formato 16∶9, com no mínimo 1920 × 1080 pixels, conforme as [especificações de recursos da loja](https://partner.steamgames.com/doc/store/assets/standard). Deixe títulos e chamadas promocionais para as áreas próprias. Planeje as cápsulas da página separadamente das capturas.
+
+Depois de exportar, execute `tools/steam-page.sh` em uma sessão gráfica com espaço para uma janela de 1920 × 1080. O script usa Godot, `zip` e `unzip`. Ele abre o PCK exportado, põe os bots para jogar e salva um quadro por arena com o placar normal. [As sementes e os instantes de captura](../tools/store-shots.gd) estão no repositório. O resultado fica em `build/steam/screenshots/` e no arquivo `build/TheLastArrow-0.4.0-Steam-pt-BR.zip`, junto com a descrição. O conteúdo do depot permanece separado.
+
+### Partida com som
+
+Para gravar uma demonstração de Versus em Copas Altas, use [match-video.gd](../tools/match-video.gd) com o gravador do Godot. Os quatro bots jogam até alguém somar três pontos. A gravação inclui o menu, o resultado e a reprise. Deixe a janela em foco até aparecer `TLA_MOVIE_END` e o processo terminar. O FFmpeg converte a gravação em um MP4 para compartilhar com a equipe.
+
+```bash
+godot --main-pack "$PWD/build/linux/TheLastArrow.pck" \
+  --resolution 1280x720 --write-movie "$PWD/build/partida.avi" --fixed-fps 30 \
+  --script "$PWD/tools/match-video.gd"
+ffmpeg -i build/partida.avi -c:v libx264 -crf 16 -pix_fmt yuv420p \
+  -c:a aac -b:a 192k -movflags +faststart build/TheLastArrow-0.4.0-partida.mp4
+```
 
 ## Preparação do SteamPipe
 
