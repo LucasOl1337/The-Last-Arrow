@@ -1,0 +1,32 @@
+"AppBuild"
+{
+    "AppID"       "@APP_ID@"
+    "Desc"        "The Last Arrow @VERSION@ Linux x86_64"
+    "Preview"     "@PREVIEW@"
+    "ContentRoot" "../linux"
+    "BuildOutput" "output"
+    "Depots"
+    {
+        "@DEPOT_ID@"
+        {
+            "FileMapping"
+            {
+                "LocalPath"  "TheLastArrow.x86_64"
+                "DepotPath"  "."
+                "recursive"  "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath"  "TheLastArrow.pck"
+                "DepotPath"  "."
+                "recursive"  "0"
+            }
+            "FileMapping"
+            {
+                "LocalPath"  "licenses/*.txt"
+                "DepotPath"  "licenses"
+                "recursive"  "0"
+            }
+        }
+    }
+}

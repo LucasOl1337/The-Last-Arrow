@@ -1,0 +1,60 @@
+# Linux e Steam
+
+## Exportação
+
+O jogo usa o renderizador de compatibilidade do Godot e um PCK separado. O preset [Linux](../game/export_presets.cfg) exporta as cenas e recursos de `game/`, excluindo os testes. O arquivo executável usa o modelo oficial Linux x86-64. Veja a [documentação de exportação para Linux do Godot](https://docs.godotengine.org/en/stable/tutorials/export/exporting_for_linux.html).
+
+Para compilar localmente, instale Godot **4.7.2 stable**, Python 3, Bash, GNU coreutils, GNU tar, gzip, curl e unzip. Use `GODOT=/caminho/do/godot` quando necessário. O script procura o modelo de exportação no diretório padrão do editor e depois no cache do usuário. Se precisar baixar os [modelos oficiais](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable), a primeira transferência é de aproximadamente 1,28 GB. Os hashes do arquivo e do executável estão no script.
+
+```bash
+tools/build-linux.sh
+./jogar
+(cd build && sha256sum -c TheLastArrow-0.4.0-linux-x86_64.tar.gz.sha256)
+```
+
+O diretório `build/linux/` é a raiz do depot. O arquivo `build/TheLastArrow-0.4.0-linux-x86_64.tar.gz` serve para distribuição manual. A exportação faz uma partida sem janela antes de instalar os arquivos locais e falha se o executável reportar erros, não chegar ao resultado ou não gerar uma reprise.
+
+As preferências ficam em `user://preferencias.cfg`. No Linux, o caminho padrão é `~/.local/share/The Last Arrow/preferencias.cfg`.
+
+## Verificações locais
+
+Em um clone novo, rode `godot --headless --path game --import` uma vez. Escolha a verificação correspondente à área que mudou.
+
+| Área | Comando na raiz do projeto |
+| --- | --- |
+| Fluxo de jogo, foco, áudio, preferências e revanche | `tools/test-session.sh` |
+| Colisões, movimentos e poderes | `godot --headless --path game --script res://tests/sim_mechanics.gd` |
+| Partidas de bots nas cinco arenas | `godot --headless --path game --script res://tests/sim_matches.gd` |
+| Pontuação em posições alternadas | `godot --headless --path game --script res://tests/sim_balance.gd` |
+| Poses e animações dos quatro arqueiros | `godot --headless --path game --script res://tests/cast.gd` |
+| Teclado, mouse e controles simulados | `godot --headless --path game --script res://tests/controls.gd` |
+| Interpolação e janela de reprise | `godot --headless --path game --script res://tests/replay.gd` |
+| Mensagens e sincronização da rede | `godot --headless --path game --script res://tests/net_protocol.gd` |
+| Sala, comandos e desconexão em loopback | `godot --headless --path game --script res://tests/net_duel.gd` |
+| Duas cenas no pacote exportado | `godot --headless --main-pack build/linux/TheLastArrow.pck --script "$PWD/game/tests/net_scene.gd"` |
+| Executável final sem janela | `./jogar --headless -- --smoke` |
+
+O anfitrião calcula a partida. O convidado envia comandos e recebe estados 30 vezes por segundo. O cliente interpola as posições. Para uma prova com duas janelas no mesmo PC, inicie cada uma com `./jogar -- --loopback`. Crie a sala na primeira e entre com `127.0.0.1` na segunda. O anfitrião se limita à interface local nesse modo. A sala normal é para redes locais de confiança. Evite expor a porta à internet.
+
+## Teste em runtime Steam
+
+Passe o diretório do runtime instalado pela Steam. O script confere o SHA-256, descompacta o jogo em um caminho com espaços, compara o conteúdo com o depot e executa a partida de verificação dentro do ambiente da Valve.
+
+```bash
+tools/test-runtime.sh "$STEAM_COMMON/SteamLinuxRuntime_sniper"
+tools/test-runtime.sh "$STEAM_COMMON/SteamLinuxRuntime_4"
+```
+
+Defina `STEAM_COMMON` como a pasta `steamapps/common` da biblioteca que contém os runtimes. Em instalações com uma biblioteca personalizada, use o caminho real. A aprovação no teste sem janela verifica a inicialização, a simulação e a leitura do pacote. Para fechar a validação, teste também o depot instalado pelo cliente Steam em hardware de destino, com áudio, tela cheia, controles físicos, retomada de foco e duas máquinas na rede. Inclua o Steam Deck se houver intenção de anunciar suporte ao aparelho.
+
+## Preparação do SteamPipe
+
+Os [parâmetros do SteamPipe](https://partner.steamgames.com/doc/sdk/uploading) permitem validar os mapeamentos em modo `Preview`. O utilitário deste projeto apenas grava arquivos locais. Ele não inicia o SteamCMD e não contém senha, AppID de outro jogo ou uma regra de publicação automática.
+
+1. No Steamworks, configure o depot Linux x86-64 e defina `TheLastArrow.x86_64` como executável da opção de inicialização Linux, na raiz e sem argumentos. Selecione o runtime que será validado no ramo de teste conforme o [guia de Linux da Valve](https://partner.steamgames.com/doc/store/application/platforms/linux).
+2. Rode `python3 packaging/steam/prepare.py --check`. O depot deve conter o executável, o PCK e as quatro licenças. Não coloque credenciais ou `steam_appid.txt` nessa pasta.
+3. Com os IDs fornecidos pela Valve em `TLA_APP_ID` e `TLA_DEPOT_ID` no ambiente, rode `python3 packaging/steam/prepare.py`. O arquivo `build/steam/app_build_preview.vdf` usa `Preview 1`. Em uma sessão autenticada do SteamCMD da conta de build, use `run_app_build` com o caminho absoluto desse arquivo. Confira os relatórios.
+4. Para preparar o envio privado, `python3 packaging/steam/prepare.py --upload-manifest` gera `build/steam/app_build_upload.vdf`. Executar esse segundo arquivo com `run_app_build` envia a build para o Steamworks. O manifesto não escolhe um ramo ativo. Faça a distribuição inicial em um ramo de teste pelo painel.
+5. Antes de disponibilizar o jogo ao público, confirme os direitos comerciais sobre os recursos, teste a instalação pelo cliente, preencha os formulários e conclua as revisões de loja e build descritas no [processo de lançamento da Valve](https://partner.steamgames.com/doc/store/releasing).
+
+O código atual funciona sem o SDK Steamworks. Convites por amizade, salas Steam, conquistas e sincronização na nuvem ainda não estão integrados.
