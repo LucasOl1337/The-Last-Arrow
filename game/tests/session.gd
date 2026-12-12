@@ -186,19 +186,24 @@ func _results() -> void:
 	_check(app.mode == "result" and app.menu.can_replay, "Resultado e reprise de uma partida completa")
 	if app.mode != "result" or not app.menu.can_replay:
 		return
+	_check(not app.hud.visible, "Placar da partida oculto no resultado")
 	var saved := app.state.duplicate(true)
 	await _tap(KEY_RIGHT)
 	await _tap(KEY_ENTER)
 	_check(app.mode == "replay" and not app.menu.visible, "Ver o lance")
+	_check(app.hud.is_visible_in_tree() and app.hud.replay >= 0.0 and not app.hud.state.is_empty(),
+			"Barra e controles visíveis desde o primeiro quadro da reprise")
 	_step(18)
 	await _tap(KEY_SPACE)
 	var progress := app.hud.replay
 	_step(15)
 	_check(app.hud.paused_replay and app.hud.replay == progress, "Congelar a reprise")
+	_check(app.hud.is_visible_in_tree() and progress > 0.0, "Progresso visível durante a pausa")
 	await _pad(JOY_BUTTON_A)
 	_step(750)
 	await _draw_frame()
 	_check(app.state == saved and app.mode == "result", "Reprise retorna ao mesmo placar")
+	_check(not app.hud.visible and app.hud.replay < 0, "Reprise não cobre o resultado")
 	await _tap(KEY_ENTER)
 	_check(app.mode == "playing" and app.state.round == 1 and app.state.map == "roots"
 		and app.state.mode == "last" and not app.replay.available(), "Revanche com as mesmas regras")

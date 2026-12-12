@@ -126,6 +126,7 @@ func _finish() -> void:
 	guest._command("replay")
 	_steps(24)
 	_check(guest.mode == "replay" and host.mode == "result", "Replay local não reabre a partida")
+	_check(guest.hud.is_visible_in_tree() and not host.hud.visible, "Só o convidado vê a barra de reprise")
 	_tap(guest, KEY_ESCAPE)
 
 

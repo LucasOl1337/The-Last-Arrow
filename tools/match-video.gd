@@ -51,7 +51,7 @@ func record() -> void:
 		app.menu._set_focus("replay")
 		await frames(18)
 		app.menu._activate("replay")
-		if app.mode == "replay":
+		if app.mode == "replay" and app.hud.is_visible_in_tree() and app.hud.replay >= 0.0:
 			print("TLA_REPLAY ", frame)
 			while app.mode == "replay" and frame < 4000:
 				await frames(1)

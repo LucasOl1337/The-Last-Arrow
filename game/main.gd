@@ -48,7 +48,6 @@ var _smoke := false
 var _demo := false
 var _was_full := false
 var _applied_layout := ""
-var _replay_frame: Dictionary = {}
 
 
 func _ready() -> void:
@@ -234,8 +233,8 @@ func _command(action: String) -> void:
 				cast.reset()
 				effects.reset(state.map)
 				audio.set_quiet(false)
-				_replay_frame = replay.advance(0)
-				_play_events(_replay_frame.events, _replay_frame.state)
+				hud.show()
+				_advance_replay(0.0)
 	_update_mouse()
 
 
@@ -434,14 +433,8 @@ func _process(dt: float) -> void:
 		return
 	dt = minf(.1, dt)
 	if mode == "replay":
-		if hud.paused_replay:
-			return
-		_replay_frame = replay.advance(dt)
-		hud.replay = _replay_frame.progress
-		_play_events(_replay_frame.events, _replay_frame.state)
-		_draw_world(_replay_frame.state, dt * Replay.RATE)
-		if _replay_frame.finished:
-			_show_result()
+		if not hud.paused_replay:
+			_advance_replay(dt)
 		return
 	if mode == "ending":
 		_end_time -= dt
@@ -450,6 +443,15 @@ func _process(dt: float) -> void:
 			return
 	_remote_elapsed += dt
 	_draw_world(_display_state(), dt)
+
+
+func _advance_replay(dt: float) -> void:
+	var frame := replay.advance(dt)
+	hud.replay = frame.progress
+	_play_events(frame.events, frame.state)
+	_draw_world(frame.state, dt * Replay.RATE)
+	if frame.finished:
+		_show_result()
 
 
 func _can_follow() -> bool:
