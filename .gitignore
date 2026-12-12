@@ -1,52 +1,8 @@
-# Unity
-[Ll]ibrary/
-[Tt]emp/
-[Oo]bj/
-[Bb]uild/
-[Bb]uilds/
-[Ll]ogs/
-[Uu]ser[Ss]ettings/
-[Mm]emoryCaptures/
-[Rr]ecordings/
-
-# IDE
-.vs/
-.vscode/
-*.csproj
-*.unityproj
-*.sln
-*.suo
+.local/
+build/
+game/.godot/
+game/export_credentials.cfg
+steam_appid.txt
+*.log
 *.tmp
-*.user
-*.userprefs
-*.pidb
-*.booproj
-*.svd
-*.pdb
-*.mdb
-*.opendb
-*.VC.db
-
-# OS
-Thumbs.db
-Desktop.ini
-__pycache__/
-*.pyc
-*.pyo
-
-# Unity recovery
-Assets/_Recovery/
-Assets/_Recovery.meta
-
-# Local backups and side experiments
-Backups/
-webV/
-.codegraph/
-
-# Python runtime outputs
-tools/*.log
-tools/*.out.log
-tools/*.err.log
-tools/bot_memory/
-tools/tests/__pycache__/
-unity-batch-validate.log
+.DS_Store
