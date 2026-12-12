@@ -49,6 +49,10 @@ tools/test-runtime.sh "$STEAM_COMMON/SteamLinuxRuntime_4"
 
 Defina `STEAM_COMMON` como a pasta `steamapps/common` da biblioteca que contém os runtimes. Em instalações com uma biblioteca personalizada, use o caminho real. A aprovação no teste sem janela verifica a inicialização, a simulação e a leitura do pacote. Para fechar a validação, teste também o depot instalado pelo cliente Steam em hardware de destino, com áudio, tela cheia, controles físicos, retomada de foco e duas máquinas na rede. Inclua o Steam Deck se houver intenção de anunciar suporte ao aparelho.
 
+## Página da loja
+
+O [texto em português](../packaging/steam/loja-pt-BR.md) é um rascunho para os campos de [descrição curta e Sobre o jogo](https://partner.steamgames.com/doc/store/page/description). Na seleção de imagens, use pelo menos cinco capturas de partidas reais em formato 16∶9, com no mínimo 1920 × 1080 pixels, conforme as [especificações de recursos da loja](https://partner.steamgames.com/doc/store/assets/standard). Deixe títulos e chamadas promocionais para as áreas próprias. Planeje as cápsulas da página separadamente das capturas.
+
 ## Preparação do SteamPipe
 
 Os [parâmetros do SteamPipe](https://partner.steamgames.com/doc/sdk/uploading) permitem validar os mapeamentos em modo `Preview`. O utilitário deste projeto apenas grava arquivos locais. Ele não inicia o SteamCMD e não contém senha, AppID de outro jogo ou uma regra de publicação automática.
