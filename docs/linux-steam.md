@@ -28,6 +28,7 @@ Em um clone novo, rode `godot --headless --path game --import` uma vez. Escolha 
 | Pontuação em posições alternadas | `godot --headless --path game --script res://tests/sim_balance.gd` |
 | Poses e animações dos quatro arqueiros | `godot --headless --path game --script res://tests/cast.gd` |
 | Teclado, mouse e controles simulados | `godot --headless --path game --script res://tests/controls.gd` |
+| Enquadramento e mira com zoom | `godot --headless --path game --script res://tests/framing.gd` |
 | Interpolação e janela de reprise | `godot --headless --path game --script res://tests/replay.gd` |
 | Mensagens e sincronização da rede | `godot --headless --path game --script res://tests/net_protocol.gd` |
 | Sala, comandos e desconexão em loopback | `godot --headless --path game --script res://tests/net_duel.gd` |

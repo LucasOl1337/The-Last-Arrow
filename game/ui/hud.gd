@@ -7,6 +7,7 @@ const FINISH := {
 	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "kaze":"Rajada", "akane":"Selo de Fogo",
 }
 var state: Dictionary = {}
+var view := Transform2D.IDENTITY
 var names := true
 var muted := false
 var local_id := -1
@@ -16,6 +17,7 @@ var message := ""
 var _last := {}
 var _notices := {}
 var _time := 0.0
+var _message_until := 0.0
 var _taken: Array[Rect2] = []
 
 
@@ -26,11 +28,18 @@ func _ready() -> void:
 
 func reset() -> void:
 	state = {}
+	view = Transform2D.IDENTITY
 	_last = {}
 	_notices = {}
 	message = ""
 	replay = -1.0
 	paused_replay = false
+	queue_redraw()
+
+
+func notify_player(text: String) -> void:
+	message = text
+	_message_until = _time + 1.5
 	queue_redraw()
 
 
@@ -54,6 +63,8 @@ func present(s: Dictionary, dt: float) -> void:
 		_last.clear()
 	state = s
 	_time += dt
+	if _time > _message_until:
+		message = ""
 	queue_redraw()
 
 
@@ -75,6 +86,12 @@ func _draw() -> void:
 			else:
 				x = [54.0, 374.0, 916.0, 1236.0][f.id]
 			_score(f, Rect2(x, 13, 310, 67))
+	# Reserve silhouettes before laying out labels, even when two players cross.
+	for f: Dictionary in state.fighters:
+		if f.alive:
+			var h := 47.0 if f.action == "crouch" else 82.0
+			var feet: Vector2 = f.pos + Vector2.DOWN * f.half.y
+			_taken.append(view * Rect2(feet - Vector2(26, h), Vector2(52, h)))
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_tag(f)
@@ -119,10 +136,10 @@ func _clock_strip() -> void:
 
 func _busy(r: Rect2) -> bool:
 	for f in state.fighters:
-		if f.alive and r.grow(34.0).has_point(f.pos):
+		if f.alive and r.grow(34.0 * view.x.x).has_point(view * f.pos):
 			return true
 	for a in state.arrows:
-		if not a.stuck and r.grow(18).has_point(a.pos):
+		if not a.stuck and r.grow(18).has_point(view * a.pos):
 			return true
 	return false
 
@@ -164,7 +181,22 @@ func _score(f: Dictionary, r: Rect2) -> void:
 		label(("Volta em %.1f s" % f.respawn) if f.respawn > 0 else "Eliminado", x + 73, y + 50, 17, Color(TEXT, alpha), BOLD)
 
 
+func _offscreen(f: Dictionary, pos: Vector2) -> void:
+	var at := pos.clamp(Vector2(26, 115), Vector2(1574, 854))
+	var dir := at.direction_to(pos)
+	var normal := dir.orthogonal()
+	var c: Color = SLOT[f.id]
+	draw_circle(at, 16, Color("041419ee"))
+	draw_arc(at, 16, 0, TAU, 24, c, 2.2, true)
+	draw_colored_polygon(PackedVector2Array([at + dir * 25, at + dir * 13 + normal * 8, at + dir * 13 - normal * 8]), c)
+	center_text(str(f.id + 1), at.x, at.y + 6, 17, c, BOLD, 30)
+
+
 func _tag(f: Dictionary) -> void:
+	var pos: Vector2 = view * f.pos
+	if view != Transform2D.IDENTITY and not VIEW.has_point(pos):
+		_offscreen(f, pos)
+		return
 	var notice: Dictionary = _notices.get(f.id, {})
 	var event: bool = not notice.is_empty() and notice.until > _time
 	if not names and not event:
@@ -172,15 +204,18 @@ func _tag(f: Dictionary) -> void:
 	var text: String = notice.text if event else ("P%d" if f.human else "BOT %d") % (f.id + 1)
 	var c: Color = GOLD if event else SLOT[f.id]
 	var w := maxf(46, BOLD.get_string_size(text, LEFT, -1, 15).x + 19)
-	var x := clampf(f.pos.x - w / 2, 4, 1596 - w)
-	var y: float = f.pos.y + f.half.y - (87 if f.action == "crouch" else 113)
-	var rect := Rect2(x, y, w, 23)
-	for offset in [0, -27, 27, 54]:
-		rect.position.y = y + offset
-		if rect.position.y > 0 and not _taken.any(func(other): return other.intersects(rect)):
+	var x := clampf(pos.x - w / 2, 4, 1596 - w)
+	var feet: float = pos.y + f.half.y * view.x.x
+	var top := feet - (53.0 if f.action == "crouch" else 87.0) * view.x.x - 25.0
+	var rect := Rect2(x, top, w, 23)
+	var found := false
+	for y in [top, top - 27, feet + 5, feet + 32, top - 54]:
+		rect.position.y = y
+		if y > 0 and y < 873 and not _taken.any(func(other): return other.intersects(rect)):
+			found = true
 			break
-	if rect.position.y < 0 or _taken.any(func(other): return other.intersects(rect)):
-		rect.position.y = clampf(f.pos.y + f.half.y + 5, 4, 872)
+	if not found:
+		return
 	_taken.append(rect)
 	strip(rect, Color("061316db"), Color(c, .7), 4, 1.0)
 	center_text(text, x + w * .5, rect.position.y + 17, 15, c, BOLD, w)

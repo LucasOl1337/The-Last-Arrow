@@ -5,6 +5,7 @@ const Rules := preload("res://sim/rules.gd")
 const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
+const Framing := preload("res://render/framing.gd")
 const Cast := preload("res://render/cast.gd")
 const Effects := preload("res://render/effects.gd")
 const Replay := preload("res://render/replay.gd")
@@ -23,6 +24,7 @@ var hud := Hud.new()
 var menu := Menu.new()
 var audio := Mixer.new()
 var field := Node2D.new()
+var framing := Framing.new()
 var arena := Arena.new()
 var players := Players.new()
 var replay := Replay.new()
@@ -126,7 +128,7 @@ func _apply_preferences(save := true) -> void:
 	hud.muted = menu.prefs.muted
 	effects.motion = menu.prefs.motion
 	if not menu.prefs.motion:
-		field.position = Vector2.ZERO
+		field.position = framing.view.origin
 	if DisplayServer.get_name() != "headless":
 		if _was_full != menu.prefs.fullscreen:
 			_was_full = menu.prefs.fullscreen
@@ -175,6 +177,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if back:
 		_pause()
+		return
+	if (key and event.keycode == KEY_C) or (pad and event.button_index == JOY_BUTTON_BACK):
+		if _can_follow():
+			menu.prefs.close_view = not menu.prefs.close_view
+			_apply_preferences()
+			hud.notify_player("Câmera próxima" if menu.prefs.close_view else "Câmera ampla")
+		else:
+			hud.notify_player("A câmera ampla mantém todos os arqueiros à vista.")
 		return
 	if event is InputEventMouseMotion or event is InputEventMouseButton:
 		if not _cursor:
@@ -238,6 +248,7 @@ func _home() -> void:
 	_demo = false
 	_remote_origin = {}
 	state = {}
+	framing.reset()
 	cast.reset()
 	hud.reset()
 	replay.reset()
@@ -269,7 +280,8 @@ func _start(options: Dictionary) -> void:
 	hud.show()
 	menu.in_duel = role != LOCAL
 	menu.hide()
-	field.position = Vector2.ZERO
+	framing.reset()
+	field.transform = Transform2D.IDENTITY
 	field.show()
 	players.setup(1 if role != LOCAL else options.humans, menu.prefs.layout)
 	mode = "playing"
@@ -361,11 +373,11 @@ func _physics_process(_dt: float) -> void:
 		_hitstop -= 1
 		return
 	if role == GUEST:
-		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], get_viewport().get_mouse_position())[0]
+		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], framing.to_world(get_viewport().get_mouse_position()))[0]
 		duel.send_input(input)
 		return
 	for i in (72 if _smoke else 1):
-		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, get_viewport().get_mouse_position())
+		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, framing.to_world(get_viewport().get_mouse_position()))
 		if role == HOST:
 			inputs.append(duel.remote_input())
 		arena.step(inputs)
@@ -440,8 +452,15 @@ func _process(dt: float) -> void:
 	_draw_world(_display_state(), dt)
 
 
+func _can_follow() -> bool:
+	return mode == "playing" and (role != LOCAL or active_config.humans == 1)
+
+
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
 	cast.present(view, _elapsed)
-	field.position = effects.present(view, _elapsed, dt)
+	var follow := _can_follow() and bool(menu.prefs.close_view)
+	field.transform = framing.follow(view, 1 if role == GUEST else 0, follow, menu.prefs.motion, dt)
+	field.position += effects.present(view, _elapsed, dt)
+	hud.view = framing.view
 	hud.present(view, dt)

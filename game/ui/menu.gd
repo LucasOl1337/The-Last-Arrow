@@ -263,18 +263,20 @@ func _map_preview(r: Rect2) -> void:
 
 func _settings() -> void:
 	_heading("Opções", "As preferências ficam salvas neste computador.")
-	var keys := ["layout", "music", "sfx", "muted", "fullscreen", "vsync", "motion", "names"]
-	var titles := ["Comandos de P1", "Música", "Efeitos sonoros", "Silenciar tudo", "Tela cheia", "Sincronização vertical", "Movimento da câmera", "Nomes sobre os arqueiros"]
+	var keys := ["layout", "music", "sfx", "muted", "fullscreen", "vsync", "close_view", "motion", "names"]
+	var titles := ["Comandos de P1", "Música", "Efeitos sonoros", "Silenciar tudo", "Tela cheia", "Sincronização vertical", "Câmera solo e em rede", "Efeitos de movimento", "Nomes sobre os arqueiros"]
 	for i in keys.size():
 		var k: String = keys[i]
 		var value := ""
 		if k == "layout":
 			value = LAYOUT_LABEL[prefs[k]]
+		elif k == "close_view":
+			value = "Próxima" if prefs[k] else "Ampla"
 		elif k in ["music", "sfx"]:
 			value = "%d%%" % (prefs[k] * 10)
 		else:
 			value = "Sim" if prefs[k] else "Não"
-		_row(k, titles[i], value, Rect2(325, 192 + i * 69, 950, 60))
+		_row(k, titles[i], value, Rect2(325, 192 + i * 62, 950, 54))
 	_button("back", "Voltar", Rect2(325, 769, 270, 59))
 	_button("credits", "Créditos", Rect2(1005, 769, 270, 59))
 	_bottom_hint()
@@ -304,6 +306,7 @@ func _guide() -> void:
 		label(["Pegue as cravadas ou esquive em direção", "Segure o pulo para subir mais. Use a queda", "Seu poder volta em 10 segundos. A joia"][i], x, 720, 21, TEXT)
 		label(["às que estiverem voando.", "para pisar em um rival.", "dourada no placar indica quando usar."][i], x, 748, 21, TEXT)
 	_button("back", "Voltar", Rect2(76, 800, 234, 59), true)
+	label("C ou Select    ·    Câmera no solo e na rede", 365, 838, 20, PALE)
 	_bottom_hint()
 
 

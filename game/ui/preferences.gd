@@ -4,7 +4,7 @@ const FILE := "user://preferencias.cfg"
 const LAYOUTS := ["mouse", "classic", "platform"]
 const DEFAULTS := {
 	"layout": "mouse", "music": 4, "sfx": 8, "fullscreen": false, "motion": true,
-	"names": true, "muted": false, "vsync": true,
+	"names": true, "muted": false, "vsync": true, "close_view": false,
 }
 
 static func read() -> Dictionary:

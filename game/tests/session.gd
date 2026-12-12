@@ -79,6 +79,7 @@ func _run() -> void:
 	await _draw_frame()
 	await _menus()
 	await _match()
+	await _camera()
 	await _results()
 	await _lan_setup()
 	app.free()
@@ -122,6 +123,9 @@ func _match() -> void:
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 20)
 	_check(app.mode == "playing" and app.state.phase == "playing" and not app.menu.visible, "F5 inicia")
+	await _tap(KEY_C)
+	_step(2)
+	_check(app.hud.view == Transform2D.IDENTITY and not app.menu.prefs.close_view, "Sofá mantém a arena inteira")
 	var before: Vector2 = app.state.fighters[0].pos
 	var other: Vector2 = app.state.fighters[1].pos
 	_key(KEY_D, true)
@@ -152,6 +156,22 @@ func _match() -> void:
 	await _tap(KEY_UP)
 	await _tap(KEY_ENTER)
 	_check(app.mode == "home" and app.menu.page == "title", "Voltar pela pausa")
+
+
+func _camera() -> void:
+	var config := app.menu.config.duplicate(true)
+	config.merge({"humans":1, "bots":1, "seed":21}, true)
+	app._start(config)
+	_step(Rules.COUNTDOWN + 2)
+	var before := app.state.duplicate(true)
+	await _tap(KEY_C)
+	app._process(1.0 / 60)
+	_check(is_equal_approx(app.hud.view.x.x, 1.28) and Preferences.read().close_view, "C ativa a câmera solo")
+	_check(app.state == before, "Câmera não altera simulação")
+	await _pad(JOY_BUTTON_BACK)
+	app._process(1.0 / 60)
+	_check(app.hud.view == Transform2D.IDENTITY and not Preferences.read().close_view, "Select volta à arena inteira")
+	app._home()
 
 
 func _results() -> void:
