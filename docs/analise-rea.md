@@ -6,6 +6,13 @@ A análise separa três perguntas. O que foi distribuído para Linux? O que cons
 
 O REA 7.0.0 leu a identidade dos executáveis da instalação local de TowerFall Ascension. O arquivo de entrada Linux é ELF x86-64. Há também um módulo PE/CLI com referências declaradas a FNA 20.12.0.0 e Steamworks.NET 7.0.0.0. A análise se limitou a metadados, sem executar o título, descompilar métodos ou extrair recursos.
 
+| Executável Linux analisado | Arquitetura | Entradas `DT_NEEDED` | Versão mais alta de símbolo da glibc |
+| --- | --- | ---: | --- |
+| TowerFall Ascension | x86-64 | 7 | `GLIBC_2.15` |
+| The Last Arrow 0.4.0 | x86-64 | 6 | `GLIBC_2.28` |
+
+O REA encontrou o mesmo interpretador ELF, `/lib64/ld-linux-x86-64.so.2`. A tabela descreve apenas as dependências diretas declaradas nos dois executáveis. Bibliotecas carregadas depois, drivers e componentes da plataforma têm requisitos próprios. Por isso a decisão de compatibilidade usa testes do nosso pacote em cada runtime da Steam.
+
 O [site do jogo](https://www.towerfall-game.com/) e a [página na Steam](https://store.steampowered.com/app/251470/TowerFall_Ascension/) dão contexto para as mecânicas de arena, como disputar flechas recuperáveis, jogar no sofá e rever um lance. Tempos de esquiva, trajetórias, personagens, cenários, animações e colisões desta versão vêm do nosso trabalho. Os metadados do executável não medem resposta dos controles, latência ou equilíbrio de combate.
 
 ## Materiais do The Last Arrow
@@ -29,6 +36,7 @@ Os identificadores abaixo permitem confrontar os registros da análise original.
 | Operação | Identificador do registro de origem |
 | --- | --- |
 | Identidade ELF da referência | `ev_37969ffa442ff4f87d9f38960dc5b3be5ee8e2f237983740ef374d91dc0afe52` |
+| Dependências ELF da referência | `ev_2766a8a38961aa28eb8e176c457acb3bb5c55bc68e04e6ca648cbbcc2b3267a5` |
 | Identidade CLI da referência | `ev_3ad2f468e16b1f31eddeb8914834ef5ef4d321942acdf0e56f854ff485f744b1` |
 | Estrutura web do The Last Arrow | `ev_863837bd698fe03d96b36e189b8fd96eb967c31f47b30cb142e42da1b788aeff` |
 | Identidade ELF do The Last Arrow | `ev_03720c3fc2a768759089523823a655f56864bc3a569b9786dc6c056e38701cff` |
@@ -38,4 +46,8 @@ Os identificadores abaixo permitem confrontar os registros da análise original.
 
 O teste `--smoke` usa a simulação completa, com quatro bots e uma semente fixa. A execução termina ao obter um vencedor e uma reprise disponível. Na partida de referência em Ruínas do Musgo, Linux local, Steam Linux Runtime 3 e Steam Linux Runtime 4 produziram 7 rodadas, 10.855 passos de física e vitória do quarto jogador. Esse teste roda sem janela e sem áudio. Controles, áudio, renderização e rede têm verificações separadas no [guia de Linux e Steam](linux-steam.md).
 
-Na versão 0.4.0, duas instâncias do executável abriram janelas X11 independentes com renderização por software. O anfitrião criou a sala no endereço local `127.0.0.1` e o convidado entrou pelo menu. O movimento do segundo jogador apareceu nas duas telas. Quando o convidado saiu, o anfitrião recebeu o aviso de desconexão. Os dois processos fecharam e liberaram a porta. O [teste com dois IPs](../tools/test-network.sh) carregou o PCK em dois processos Godot, com redes virtuais isoladas e atraso de 12 ms por sentido. As duas cenas registraram 0 a 1 para o convidado e ofereceram a reprise. O teste em dois computadores físicos, os controles e o áudio em alto-falantes ainda precisam de validação.
+Na versão 0.4.0, duas instâncias do executável abriram janelas X11 independentes com renderização por software. O anfitrião criou a sala no endereço local `127.0.0.1` e o convidado entrou pelo menu. O movimento do segundo jogador apareceu nas duas telas. Quando o convidado saiu, o anfitrião recebeu o aviso de desconexão. Os dois processos fecharam e liberaram a porta. Repetimos o duelo com o anfitrião no Steam Linux Runtime 3 e o convidado no Steam Linux Runtime 4, ambos com o renderizador por software Mesa llvmpipe.
+
+A partida reproduzível em Copas Altas pode ser aberta pelo comando `./jogar -- --demo --map=canopy --mode=versus --seed=21`. No Runtime 4, Akane venceu as três rodadas. Selecionamos **Rever último lance**, pausamos com **Espaço** e conferimos que dois quadros consecutivos da pausa mantiveram a mesma imagem, a barra de progresso e os comandos. Ao retomar, a reprise terminou no placar original.
+
+O [teste com dois IPs](../tools/test-network.sh) carregou o PCK em dois processos Godot, com redes virtuais isoladas e atraso de 12 ms por sentido. As duas cenas registraram 0 a 1 para o convidado e ofereceram a reprise. Ainda falta validar o jogo em dois computadores físicos, com controles reais e áudio em alto-falantes.
