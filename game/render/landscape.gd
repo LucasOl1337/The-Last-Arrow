@@ -9,7 +9,7 @@ const PAINT := {
 	"moss": ["8c9a8f","13211e","c5b791","7b9c3c","fae389","fff598"],
 	"roots": ["7a918a","13251b","a19669","49a269","c0ed96","ffd3a1"],
 	"totem": ["96a6c3","0b1a29","8095ac","24797d","8bf9de","62f7fd"],
-	"falls": ["93bcd0","0c2231","8db4bd","3e9595","cdfff2","9fdaff"],
+	"falls": ["929ec9","101c3a","9da6dc","458ac1","c0fdff","9fdaff"],
 	"canopy": ["b5a09d","2b1b1d","885440","b9542c","ffc272","ff9f45"],
 }
 var arena_id := ""
@@ -42,7 +42,13 @@ func arrange(id: String) -> void:
 	_bg.scale = Vector2(1618, 918) / _bg.texture.get_size()
 	_bg.flip_h = arena_id == "falls"
 	_depth.set_shader_parameter("tint", palette[0].lightened(.053))
+	_depth.set_shader_parameter("waterfalls", arena_id == "falls")
 	queue_redraw()
+
+
+func set_flow_time(clock: float) -> void:
+	if arena_id == "falls":
+		_depth.set_shader_parameter("flow_time", clock)
 
 
 func _draw() -> void:
@@ -67,7 +73,8 @@ func _fade(r: Rect2, top: Color, bottom: Color) -> void:
 
 func _bridge(r: Rect2) -> void:
 	var wood := arena_id == "canopy"
-	var temple := arena_id in ["totem", "falls"]
+	var temple := arena_id == "totem"
+	var falls := arena_id == "falls"
 	var x := r.position.x
 	var y := r.position.y
 	var end := r.end.x
@@ -87,9 +94,18 @@ func _bridge(r: Rect2) -> void:
 				continue
 			if wood:
 				_poly([p,p + Vector2(15, 9),p + Vector2(30, 0)], Color("3b251d"))
+			elif falls:
+				if _rng.randf() < .7:
+					_crystals(p + Vector2(9, -3))
 			elif _rng.randf() > .35:
 				_poly([p,p + Vector2(10, 7),p + Vector2(23, _rng.randf_range(5, 11)),p + Vector2(33, 0)], palette[1])
 				_vine(p, _rng.randi_range(8, 24) if not arena_id == "roots" else _rng.randi_range(14, 34))
+	if falls:
+		for i in int(r.size.x / 50):
+			var crest := Vector2(x + 25 + i * 50, y + 25)
+			var ink := Color(palette[4], .38)
+			for z in 2:
+				draw_arc(crest + Vector2(0, z * 5), 14, PI * .17, PI * .83, 7, ink, 1.4, true)
 	if temple or wood:
 		if r.size.x >= 100:
 			_sigils(r.get_center() + Vector2(0, 4), wood)
@@ -122,7 +138,7 @@ func _bridge(r: Rect2) -> void:
 		for i in 3:
 			var tip := sprout + Vector2(_rng.randf_range(-10, 10), _rng.randf_range(-17, -7))
 			draw_line(sprout, tip, palette[3], 2)
-			draw_circle(tip, 3, Color("62f7fa") if temple else Color("ffd58d"))
+			draw_circle(tip, 3, Color("62f7fa") if temple else Color("f2c4ff") if falls else Color("ffd58d"))
 			draw_circle(tip + Vector2(-1, -1), 1.5, Color.WHITE)
 
 
@@ -173,6 +189,16 @@ func _vine(base: Vector2, l: int) -> void:
 		var dir := -1 if i % 2 == 0 else 1
 		_leaf(tip, Vector2(dir * _rng.randf_range(3, 7), 6), palette[3].darkened(.41))
 		center = tip
+
+
+func _crystals(base: Vector2) -> void:
+	for i in 3:
+		var root := base + Vector2(i * 7, 0)
+		var tip := root + Vector2(_rng.randf_range(-3, 3), _rng.randf_range(8, 23))
+		var edge := root + Vector2(6, 0)
+		_poly([root, tip, edge], Color("224269"))
+		_poly([root, tip, root + Vector2(2, 0)], Color("68afd2"))
+		draw_line(root, edge, Color("2c5373"), 2)
 
 
 func _sigils(c: Vector2, wood: bool) -> void:

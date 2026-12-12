@@ -458,6 +458,7 @@ func _can_follow() -> bool:
 
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
+	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
 	cast.present(view, _elapsed)
 	var follow := _can_follow() and bool(menu.prefs.close_view)
 	field.transform = framing.follow(view, 1 if role == GUEST else 0, follow, menu.prefs.motion, dt)
