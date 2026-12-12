@@ -5,4 +5,5 @@ game/export_credentials.cfg
 steam_appid.txt
 *.log
 *.tmp
+__pycache__/
 .DS_Store

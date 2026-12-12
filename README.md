@@ -49,13 +49,14 @@ As cinco arenas são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira S
 | Poder | R | P | Y |
 | Pausar | Esc | Esc | Start |
 
-Em **Opções**, P1 também pode escolher o modo clássico pelo teclado ou o modo plataforma, com W para pular e Espaço para esquivar. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, abrir o menu libera seus comandos e a partida continua. Na reprise, **Espaço** ou **A** pausa e **Esc** ou **B** volta ao resultado.
+Em **Opções**, P1 também pode escolher o modo clássico pelo teclado ou o modo plataforma, com W para pular e Espaço para esquivar. **C** ou **Select** alterna a câmera entre ampla e próxima no modo individual ou por rede. A aproximação de 28% preserva a mira do mouse. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, abrir o menu libera seus comandos e a partida continua. Na reprise, **Espaço** ou **A** pausa e **Esc** ou **B** volta ao resultado.
 
 ## Desenvolvimento
 
 - Abra [game/project.godot](game/project.godot) no editor. A simulação em [game/sim](game/sim) roda a 120 passos por segundo. Renderização, áudio, menus e entrada ficam em módulos separados.
 - Use `./jogar -- --demo --map=totem --mode=last --seed=42` para assistir aos bots. Os mapas possíveis são `moss`, `totem`, `canopy`, `falls` e `roots`. As regras são `versus`, `last` e `headhunter`.
 - Execute `tools/build-linux.sh` para gerar o executável e o arquivo compactado. O [guia de Linux e Steam](docs/linux-steam.md) cobre requisitos, testes e preparação para SteamPipe.
+- O [laboratório de agentes](docs/laboratorio.md) aceita comandos do antigo `PlayerInputFrame` em uma simulação local, independente do jogo aberto. Teste com `python3 -B tools/lab.py`.
 - Consulte o [registro de análise com REA](docs/analise-rea.md) e a [origem dos personagens e dos recursos](docs/acervo.md).
 
 O [acervo](archive/) conserva o projeto Unity, o laboratório de agentes e o ponto de retorno no Git. A edição web com salas por convite continua em seu próprio repositório. A versão nativa tem bots locais e duelo por IP. O serviço online web, os agentes externos da Unity e os convites Steamworks ficam fora deste pacote.
