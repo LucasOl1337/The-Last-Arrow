@@ -22,7 +22,8 @@ Em um clone novo, rode `godot --headless --path game --import` uma vez. Escolha 
 
 | Área | Comando na raiz do projeto |
 | --- | --- |
-| Fluxo de jogo, foco, áudio, preferências e revanche | `tools/test-session.sh` |
+| Fluxo de jogo, foco, preferências e revanche | `tools/test-session.sh` |
+| Música e efeitos no mixer virtual | `godot --headless --path game --script res://tests/audio.gd` |
 | Colisões, movimentos e poderes | `godot --headless --path game --script res://tests/sim_mechanics.gd` |
 | Partidas de bots nas cinco arenas | `godot --headless --path game --script res://tests/sim_matches.gd` |
 | Pontuação em posições alternadas | `godot --headless --path game --script res://tests/sim_balance.gd` |

@@ -35,6 +35,7 @@ var _sfx := 0.0
 var _volume := 0.0
 var _quiet := true
 var _silent := false
+var _limiter: AudioEffectLimiter
 
 
 func _ready() -> void:
@@ -43,10 +44,10 @@ func _ready() -> void:
 	if _silent:
 		set_process(false)
 		return
-	var safety := AudioEffectLimiter.new()
-	safety.ceiling_db = -1.5
-	safety.threshold_db = -1.5
-	AudioServer.add_bus_effect(0, safety)
+	_limiter = AudioEffectLimiter.new()
+	_limiter.ceiling_db = -1.5
+	_limiter.threshold_db = -1.5
+	AudioServer.add_bus_effect(0, _limiter)
 	for id in NOTES:
 		_cues[id] = _note(NOTES[id])
 	for i in 20:
@@ -60,6 +61,11 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	shutdown()
+	if _limiter != null:
+		for i in AudioServer.get_bus_effect_count(0):
+			if AudioServer.get_bus_effect(0, i) == _limiter:
+				AudioServer.remove_bus_effect(0, i)
+				break
 
 
 func shutdown() -> void:
@@ -77,6 +83,8 @@ func shutdown() -> void:
 func apply(prefs: Dictionary) -> void:
 	_sfx = 0.0 if prefs.muted else prefs.sfx * .1
 	_volume = 0.0 if prefs.muted else prefs.music * .1
+	if not _silent:
+		_music.stream_paused = _volume == 0.0
 	AudioServer.set_bus_mute(0, prefs.muted)
 
 
