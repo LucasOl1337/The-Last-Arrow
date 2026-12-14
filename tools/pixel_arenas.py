@@ -146,16 +146,19 @@ def quantize(c: np.ndarray, colors: int, seed: int) -> np.ndarray:
 
 
 def cleanup(idx: np.ndarray, smooth: np.ndarray) -> np.ndarray:
-	# Orphan pixels without any equal neighbour read as noise when enlarged.
+	# Outside the dithered gradients, a pixel without an equal side neighbour
+	# reads as noise when enlarged. It takes the commonest colour around it.
 	h, w = idx.shape
-	pad = np.pad(idx, 1, mode="edge")
-	neigh = np.stack([pad[1 + dy:h + 1 + dy, 1 + dx:w + 1 + dx]
-			for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
-	lonely = (neigh != idx[None]).all(0) & ~smooth
 	out = idx.copy()
-	for y, x in zip(*np.nonzero(lonely)):
-		vals, counts = np.unique(neigh[:, y, x], return_counts=True)
-		out[y, x] = vals[counts.argmax()]
+	for _ in range(2):
+		pad = np.pad(out, 1, mode="edge")
+		neigh = np.stack([pad[1 + dy:h + 1 + dy, 1 + dx:w + 1 + dx]
+				for dy in (-1, 0, 1) for dx in (-1, 0, 1) if dy or dx])
+		sides = neigh[[1, 3, 4, 6]]
+		lonely = (sides != out[None]).all(0) & ~smooth
+		for y, x in zip(*np.nonzero(lonely)):
+			vals, counts = np.unique(neigh[:, y, x], return_counts=True)
+			out[y, x] = vals[counts.argmax()]
 	return out
 
 
@@ -317,7 +320,7 @@ def wood_face(m: dict, variant: int, rng) -> Canvas:
 	return t
 
 
-def edges(m: dict, face: Canvas, mask: int) -> Canvas:
+def edges(m: dict, face: Canvas, mask: int, variant: int) -> Canvas:
 	o, dk, sh, base, lt, rim = m["ramp"]
 	g = m["grow"]
 	t = Canvas(T, T)
@@ -341,7 +344,8 @@ def edges(m: dict, face: Canvas, mask: int) -> Canvas:
 			# Moss cap: bright 1 px edge, then a ragged lower lip.
 			t.rect(0, 0, T, 1, g[3])
 			t.rect(0, 1, T, 1, g[2])
-			drips = [3, 3, 2, 3, 4, 3, 2, 3, 3, 5, 3, 2, 3, 4, 3]
+			lip = [3, 3, 2, 3, 4, 3, 2, 3, 3, 5, 3, 2, 3, 4, 3]
+			drips = lip[variant * 4:] + lip[:variant * 4]
 			for x in range(T):
 				for y in range(2, drips[x]):
 					t.put(x, y, g[1])
@@ -543,7 +547,7 @@ def atlas(name: str) -> Image.Image:
 	faces = [draw(m, v, rng) for v in range(4)]
 	for v, face in enumerate(faces):
 		for mask in range(16):
-			out.a[v * T:(v + 1) * T, mask * T:(mask + 1) * T] = edges(m, face, mask).a
+			out.a[v * T:(v + 1) * T, mask * T:(mask + 1) * T] = edges(m, face, mask, v).a
 	for i in range(16):
 		out.a[TUFT_Y:TUFT_Y + 6, i * T:(i + 1) * T] = tufts(m, rng, i).a
 		out.a[HANG_Y:HANG_Y + 16, i * T:(i + 1) * T] = hanging(m, rng, i).a
