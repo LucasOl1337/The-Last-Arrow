@@ -84,6 +84,9 @@ const AIM_DIAGONAL := [
 const AIM_SIDE := 16.0
 const AIM_UPRIGHT := 19.0
 const AIM_DIAGONAL_REACH := Vector2(14.0, 14.0)
+## One tile per direction and player colour, including the one-pixel rim.
+const AIM_RADIUS := 5
+const AIM_TILE := 2 * AIM_RADIUS + 1
 const CHEST_INK := {
 	"k": Color("1c0d08"), "L": Color("f8a04a"), "O": Color("dd7128"), "D": Color("a94a19"),
 	"m": Color("8b3a1f"), "b": Color("5c2414"), "y": Color("ffd75c"), "g": Color("e3a72d"),
@@ -99,11 +102,13 @@ var _shake := 0.0
 var motion := true
 var _dither: Array[ImageTexture] = []
 var _sheets := {}
+var _markers: ImageTexture
 
 
 func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	_markers = ImageTexture.create_from_image(aim_atlas())
 	for level in [2, 4, 8]:
 		var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)
 		for i in 16:
@@ -400,26 +405,39 @@ static func aim_cells(f: Dictionary, step: int) -> Array[Vector2i]:
 	return positions
 
 
-func _aim_marker(f: Dictionary) -> void:
-	var step := aim_step(f)
-	var rows: Array = AIM_RIGHT if step % 2 == 0 else AIM_DIAGONAL
-	var size := Vector2i(rows[0].length(), rows.size())
-	var cells: Dictionary = {}
-	for y in rows.size():
-		for x in size.x:
-			if rows[y][x] == "#":
-				var q := Vector2i(x - size.x / 2, y - size.y / 2)
+## Bake once. Corners wrap with the same tile as the centre of the arena.
+static func aim_atlas() -> Image:
+	var colors := Paint.SLOT + [Paint.GOLD]
+	var image := Image.create(8 * AIM_TILE, colors.size() * AIM_TILE, false, Image.FORMAT_RGBA8)
+	for step in 8:
+		var rows: Array = AIM_RIGHT if step % 2 == 0 else AIM_DIAGONAL
+		var cells: Array[Vector2i] = []
+		for y in rows.size():
+			for x in rows[y].length():
+				if rows[y][x] != "#":
+					continue
+				var q := Vector2i(x - rows[y].length() / 2, y - rows.size() / 2)
 				for _turn in step / 2:
 					q = Vector2i(q.y, -q.x)
-				cells[q] = true
-	var fill: Color = Paint.SLOT[f.id] if f.id >= 0 and f.id < 4 else Paint.GOLD
-	for o in aim_cells(f, step):
-		for q: Vector2i in cells:
-			for n: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-				if not cells.has(q + n):
-					_px(o + q + n, OUTLINE)
-		for q: Vector2i in cells:
-			_px(o + q, fill)
+				cells.append(q)
+		for player in colors.size():
+			var center := Vector2i(step, player) * AIM_TILE + Vector2i.ONE * AIM_RADIUS
+			for q in cells:
+				for side in SIDES:
+					image.set_pixelv(center + q + side, OUTLINE)
+			for q in cells:
+				image.set_pixelv(center + q, colors[player])
+	return image
+
+
+func _aim_marker(f: Dictionary) -> void:
+	var step := aim_step(f)
+	var row: int = f.id if f.id >= 0 and f.id < Paint.SLOT.size() else Paint.SLOT.size()
+	var size := Vector2.ONE * AIM_TILE
+	var source := Rect2(Vector2(step, row) * AIM_TILE, size)
+	for center in aim_cells(f, step):
+		var at := Vector2(center - Vector2i.ONE * AIM_RADIUS) * U
+		draw_texture_rect_region(_markers, Rect2(at, size * U), source)
 
 
 # --- Arrows ---------------------------------------------------------------------
