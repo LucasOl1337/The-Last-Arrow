@@ -134,8 +134,6 @@ func _draw() -> void:
 			continue
 		if f.action == "ult":
 			_telegraph(f)
-		if f.get("charging", false) or f.action == "aim":
-			_guide(f)
 		if f.invuln > 0.0 and f.action != "dash" and _state.phase == "playing":
 			# Spawn shield: rotating dashes that blink out in the last quarter second.
 			if f.invuln > .25 or floori(_clock * 16.0) % 2 == 0:
@@ -349,35 +347,6 @@ func _chest(p: Vector2, _kind: String) -> void:
 	_sprite(CHEST, CHEST_INK, o)
 
 
-func _guide(f: Dictionary) -> void:
-	var kind: String = f.ammo[0] if not f.ammo.is_empty() else "normal"
-	var ink: Color = ARROW[kind]
-	var velocity := Rules.arrow_velocity(f)
-	var p: Vector2 = f.pos + f.aim * 12.0
-	# Draw the near path, including speed inherited at release. No target queries.
-	for i in range(1, 25):
-		velocity.y += (Rules.BOLT_GRAVITY if kind == "bolt" else Rules.GRAVITY) * Rules.DT
-		p = Maps.wrap_pos(p + velocity * Rules.DT)
-		if kind != "bolt" and _grid.solid(p):
-			break
-		if i % 3 != 0:
-			continue
-		for shift: Vector2 in _wrap(p, 16):
-			var q := p + shift
-			if i == 6 and f.get("directional", false):
-				# A bright chevron near the player remains readable on a TV.
-				var d := velocity.normalized()
-				var n := d.orthogonal() * 7.0
-				var cells := _line_cells(_cell(q - d * 6 - n), _cell(q + d * 5))
-				cells.append_array(_line_cells(_cell(q + d * 5), _cell(q - d * 6 + n)))
-				_outlined(cells, ink)
-				continue
-			var o := _cell(q)
-			_px(o - Vector2i(1, 0), OUTLINE, 3)
-			_px(o - Vector2i(0, 1), OUTLINE, 1, 3)
-			_px(o, ink if i <= 12 else ink.lerp(OUTLINE, .35))
-
-
 # --- Arrows ---------------------------------------------------------------------
 
 func _arrow(a: Dictionary) -> void:
@@ -387,36 +356,16 @@ func _arrow(a: Dictionary) -> void:
 	var sheet := _sheet(key)
 	var index := posmod(roundi(a.angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
-	var trail: Color = _arrow_colors(key)[SHAFT]
 	for shift in _wrap(a.pos, 82.0):
 		var p: Vector2 = a.pos + shift
 		var tip := _cell(p)
-		if not a.stuck:
-			_trail(p, a, trail)
-		elif a.kind != "normal":
+		if a.stuck and a.kind != "normal":
 			# Special arrows on the ground glint now and then.
 			var phase := fposmod(_clock * .9 + a.id * .37, 1.0)
 			if phase < .12:
 				_spark(_center(tip) - Vector2.from_angle(a.angle) * 6.0 * U, ARROW[a.kind], 1)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
-
-
-## Speed streak behind the fletching: solid near the arrow, dotted further back.
-func _trail(p: Vector2, a: Dictionary, c: Color) -> void:
-	var d := Vector2.from_angle(a.angle)
-	var length := clampf(a.vel.length() * .069, 46.0, 105.0) / U
-	var start := ARROW_LENGTH + 2.0
-	if length <= start:
-		return
-	var cells := _line_cells(_cell(p - d * start * U), _cell(p - d * length * U))
-	var near := c.lerp(OUTLINE, .3)
-	var far := c.lerp(OUTLINE, .55)
-	for i in cells.size():
-		if i * 2 < cells.size():
-			_px(cells[i], near)
-		elif i % 2 == 0:
-			_px(cells[i], far)
 
 
 func _arrow_colors(key: String) -> Array:
