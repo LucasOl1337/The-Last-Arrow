@@ -9,12 +9,14 @@ Para compilar localmente, instale Godot **4.7.2 stable**, Python 3, Bash, GNU co
 ```bash
 tools/build-linux.sh
 ./jogar
-(cd build && sha256sum -c TheLastArrow-0.4.0-linux-x86_64.tar.gz.sha256)
+(cd build && sha256sum -c TheLastArrow-0.5.1-linux-x86_64.tar.gz.sha256)
 ```
 
-O diretório `build/linux/` é a raiz do depot. O arquivo `build/TheLastArrow-0.4.0-linux-x86_64.tar.gz` serve para distribuição manual. A exportação faz uma partida sem janela antes de instalar os arquivos locais e falha se o executável reportar erros, não chegar ao resultado ou não gerar uma reprise.
+O diretório `build/linux/` é a raiz do depot. O arquivo `build/TheLastArrow-0.5.1-linux-x86_64.tar.gz` serve para distribuição manual. A exportação executa uma partida sem janela e testa o fluxo do Combo com eventos simulados de PlayStation e Xbox no PCK. Se a partida, a reprise ou os controles falharem, a instalação local mantém a versão anterior.
 
 As preferências ficam em `user://preferencias.cfg`. No Linux, o caminho padrão é `~/.local/share/The Last Arrow/preferencias.cfg`.
+
+Em PCs que costumam jogar juntos, o arquivo opcional `user://duelo.cfg` aceita o endereço do outro PC. Use uma seção `[rede]` e, na linha seguinte, `par="192.168.1.20"` com o IPv4 local ou da rede virtual correspondente. O campo é editável antes de entrar na sala. O jogo não se conecta sozinho e não inclui o endereço no pacote. Remova o arquivo para voltar a começar com o campo vazio.
 
 ## Verificações locais
 
@@ -22,12 +24,12 @@ Em um clone novo, rode `godot --headless --path game --import` uma vez. Escolha 
 
 | Área | Comando na raiz do projeto |
 | --- | --- |
-| Fluxo de jogo, foco, preferências e revanche | `tools/test-session.sh` |
+| Fluxo de jogo, controles mistos, foco, preferências e revanche | `tools/test-session.sh` |
 | Música e efeitos no mixer virtual | `godot --headless --path game --script res://tests/audio.gd` |
 | Colisões, movimentos e poderes | `godot --headless --path game --script res://tests/sim_mechanics.gd` |
 | Partidas de bots nas cinco arenas | `godot --headless --path game --script res://tests/sim_matches.gd` |
 | Pontuação em posições alternadas | `godot --headless --path game --script res://tests/sim_balance.gd` |
-| Poses e animações dos quatro arqueiros | `godot --headless --path game --script res://tests/cast.gd` |
+| Poses e animações dos cinco arqueiros | `godot --headless --path game --script res://tests/cast.gd` |
 | Teclado, mouse e controles simulados | `godot --headless --path game --script res://tests/controls.gd` |
 | Enquadramento e mira com zoom | `godot --headless --path game --script res://tests/framing.gd` |
 | Interpolação e janela de reprise | `godot --headless --path game --script res://tests/replay.gd` |
@@ -56,7 +58,7 @@ Defina `STEAM_COMMON` como a pasta `steamapps/common` da biblioteca que contém 
 
 O [texto em português](../packaging/steam/loja-pt-BR.md) é um rascunho para os campos de [descrição curta e Sobre o jogo](https://partner.steamgames.com/doc/store/page/description). Na seleção de imagens, use pelo menos cinco capturas de partidas reais em formato 16∶9, com no mínimo 1920 × 1080 pixels, conforme as [especificações de recursos da loja](https://partner.steamgames.com/doc/store/assets/standard). Deixe títulos e chamadas promocionais para as áreas próprias. Planeje as cápsulas da página separadamente das capturas.
 
-Depois de exportar, execute `tools/steam-page.sh` em uma sessão gráfica com espaço para uma janela de 1920 × 1080. O script usa Godot, `zip` e `unzip`. Ele abre o PCK exportado, põe os bots para jogar e salva um quadro por arena com o placar normal. [As sementes e os instantes de captura](../tools/store-shots.gd) estão no repositório. O resultado fica em `build/steam/screenshots/` e no arquivo `build/TheLastArrow-0.4.0-Steam-pt-BR.zip`, junto com a descrição. O conteúdo do depot permanece separado.
+Depois de exportar, execute `tools/steam-page.sh` em uma sessão gráfica com espaço para uma janela de 1920 × 1080. O script usa Godot, `zip` e `unzip`. Ele abre o PCK exportado, põe os bots para jogar e salva um quadro por arena com o placar normal. [As sementes e os instantes de captura](../tools/store-shots.gd) estão no repositório. O resultado fica em `build/steam/screenshots/` e no arquivo `build/TheLastArrow-0.5.1-Steam-pt-BR.zip`, junto com a descrição. O conteúdo do depot permanece separado.
 
 ### Partida com som
 
@@ -67,7 +69,7 @@ godot --main-pack "$PWD/build/linux/TheLastArrow.pck" \
   --resolution 1280x720 --write-movie "$PWD/build/partida.avi" --fixed-fps 30 \
   --script "$PWD/tools/match-video.gd"
 ffmpeg -i build/partida.avi -c:v libx264 -crf 16 -pix_fmt yuv420p \
-  -c:a aac -b:a 192k -movflags +faststart build/TheLastArrow-0.4.0-partida.mp4
+  -c:a aac -b:a 192k -movflags +faststart build/TheLastArrow-0.5.1-partida.mp4
 ```
 
 ## Preparação do SteamPipe

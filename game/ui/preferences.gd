@@ -1,9 +1,11 @@
 extends RefCounted
 
+const Style := preload("res://controls/pad_style.gd")
 const FILE := "user://preferencias.cfg"
 const LAYOUTS := ["mouse", "classic", "platform"]
 const DEFAULTS := {
-	"layout": "mouse", "music": 4, "sfx": 8, "fullscreen": false, "motion": true,
+	"layout": "classic", "music": 4, "sfx": 8, "fullscreen": false, "motion": true,
+	"icons": "auto", "pad_layout": "classic", "rumble": true,
 	"names": true, "muted": false, "vsync": true, "close_view": false,
 }
 
@@ -17,6 +19,8 @@ static func read() -> Dictionary:
 		if typeof(v) != typeof(data[k]):
 			continue
 		if k == "layout" and v not in LAYOUTS:
+			continue
+		if k == "icons" and v not in Style.FAMILIES or k == "pad_layout" and v not in Style.LAYOUTS:
 			continue
 		data[k] = clampi(v, 0, 10) if k in ["sfx", "music"] else v
 	return data

@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_validation()
 	_render_frames(["mizu", "storm"], "roots", "headhunter", 86)
 	_render_frames(["akane", "kaze"], "falls", "last", 52)
+	_render_frames(["tsuki", "mizu"], "moss", "versus", 42)
 	print("Protocolo LAN: %d verificações, %d falhas." % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -30,6 +31,10 @@ func _validation() -> void:
 	var room := Protocol.config({"seed": 0xffffffff, "map": "canopy"})
 	var start := wire.encode(Protocol.START, 1, room)
 	_check(wire.decode(start).config == room, "Configuração sem perda de precisão")
+	var moon := Protocol.config({"characters": ["tsuki", "storm"]})
+	_check(wire.decode(wire.encode(Protocol.START, 1, moon)).config == moon, "Tsuki selecionável em rede")
+	var aim := wire.decode(wire.encode(Protocol.INPUT, 1, {"directional":true, "plant":true}))
+	_check(aim.input.plant and aim.input.directional, "Mira direcional e base firme em rede")
 	var data := wire.encode(Protocol.INPUT, 1, {"move": Vector2.LEFT, "shoot": true, "position": Vector2.ONE})
 	_check(data.size() == 25 and not wire.decode(data).input.has("position"), "Entrada de tamanho fixo")
 	_check(wire.decode(data.slice(0, -1)).is_empty(), "Pacote truncado")
@@ -53,6 +58,11 @@ func _validation() -> void:
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Tesouro reconhecido pelo HUD")
 	body.events = [{"type": "explosion", "actor": 1, "pos": Vector2.ONE}]
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Explosão identificada para o áudio")
+	body.events = [{"type": "thread", "actor": 0, "kind":"tsuki", "pos":Vector2.ONE, "radius":33.0}]
+	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Fio Lunar sem destino")
+	body.events[0]["point"] = Vector2(310, 210)
+	var thread := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
+	_check(thread.events[0].point == Vector2(310, 210), "Segmento do Fio Lunar recebido")
 	body.events = []
 	state.fighters[1].ammo.resize(7)
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Aljava acima do limite")

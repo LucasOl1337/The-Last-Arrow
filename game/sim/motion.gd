@@ -27,20 +27,23 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var jump: bool = input.get("jump", false)
 	var dash: bool = input.get("dash", false)
 	var action: String = f.action
+	f.directional = input.get("directional", false)
 	_tick_timers(f, m, stats)
 	var locked: bool = m.melee > 0 or m.ult >= 0
-	if not locked:
+	# Keep the bow in its release pose even if the sticks return to centre
+	# during recovery. A new attack still reads its own direction immediately.
+	if not locked and (m.shot == 0 or input.get("melee", false) or input.get("ult", false)):
 		if not pointer.is_zero_approx():
 			f.aim = pointer.normalized()
 		elif not move.is_zero_approx():
 			f.aim = move.normalized()
 		elif not f.charging:
 			f.aim = Vector2(f.facing, 0)
-		if absf(move.x) > 0.1:
-			f.facing = int(signf(move.x))
-		if absf(f.aim.x) > 0.1 and (f.charging or input.get("shoot", false)
-				or input.get("shoot_held", false) or input.get("melee", false) or input.get("ult", false)):
-			f.facing = int(signf(f.aim.x))
+	if not locked and absf(move.x) > 0.1:
+		f.facing = int(signf(move.x))
+	if not locked and absf(f.aim.x) > 0.1 and (f.charging or input.get("shoot", false)
+			or input.get("shoot_held", false) or input.get("melee", false) or input.get("ult", false)):
+		f.facing = int(signf(f.aim.x))
 
 	m.coyote = 12 if f.grounded else maxi(0, m.coyote - 1)
 	m.buffer = 12 if jump and not locked else maxi(0, m.buffer - 1)
@@ -78,9 +81,13 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	elif m.dash <= 0 or m.boost:
 		if f.hero == "mizu" and m.ult == stats.impact + R.LUNGE:
 			f.vel = Vector2.ZERO
-		_normal_motion(f, m, stats, move, input.get("jump_held", false), launch)
+		# With a single stick, draw and turn in place on the ground. With
+		# the right stick engaged the left one remains free to strafe.
+		var plant: bool = input.get("plant", false) and input.get("shoot_held", false) \
+				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.boost
+		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, input.get("jump_held", false), launch)
 	_integrate(f, m)
-	if m.ult >= 0 and f.hero in ["storm", "kaze"]:
+	if m.ult >= 0 and f.hero in ["storm", "kaze", "tsuki"]:
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
 	f.action = _action(f, m)

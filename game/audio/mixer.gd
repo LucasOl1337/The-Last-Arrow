@@ -26,6 +26,7 @@ const NOTES := {
 	"victory":[392, 784, .83, .05], "round":[440, 660, .51, .03],
 	"count":[333, 352, .16, .06], "start":[530, 1060, .30, .12],
 	"kaze":[1180, 304, .52, .38], "akane":[110, 592, .47, .18], "mizu":[220, 1240, .29, .15],
+	"tsuki":[392, 1176, .30, .04], "thread":[1568, 784, .42, .11],
 }
 var _music := AudioStreamPlayer.new()
 var _pool: Array[AudioStreamPlayer] = []
@@ -136,11 +137,14 @@ func record(events: Array, state: Dictionary) -> void:
 		match e.type:
 			"dash", "shoot", "melee":
 				var family := "storm" if hero in ["storm", "akane"] else "mizu"
-				var pitch := 1.15 if hero == "kaze" else .88 if hero == "akane" else 1.0
+				var pitch: float = {"kaze":1.15, "akane":.88, "tsuki":1.28}.get(hero, 1.0)
 				play(family + "_" + e.type, pitch)
 				if e.get("kind") == "bolt":
 					play("bolt")
 			"ult": play("storm_ult" if hero == "storm" else hero)
+			"thread":
+				play("thread")
+				play("thread", .5, -3)
 			"explosion":
 				if e.kind != "storm":
 					play("kaze" if e.kind == "kaze" else e.type, 1.07, -2)

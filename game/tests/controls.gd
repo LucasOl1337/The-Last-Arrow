@@ -1,6 +1,9 @@
 extends SceneTree
 
 const Players := preload("res://controls/players.gd")
+const Style := preload("res://controls/pad_style.gd")
+const Arena := preload("res://sim/arena.gd")
+const Rules := preload("res://sim/rules.gd")
 const ORIGIN := Vector2(300, 400)
 const TARGET := Vector2(330, 360)
 const FIGHTERS := [{"id": 0, "pos": ORIGIN}]
@@ -17,6 +20,10 @@ func _initialize() -> void:
 	_platform()
 	_pads()
 	_disconnect()
+	_sofa()
+	_directions()
+	_release_order()
+	_families()
 	print("Controles locais: %d verificações, %d falhas." % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -172,7 +179,7 @@ func _pads() -> void:
 	input._sync_devices([7])
 	_axis(7, JOY_AXIS_RIGHT_X, 0.1)
 	_button(7, JOY_BUTTON_START)
-	_check(_frames()[0].aim != Vector2.ZERO, "Start e drift não roubam a mira")
+	_check(_frames()[0].aim == Vector2.ZERO, "Start e drift deixam a mira no sentido do personagem")
 	_axis(7, JOY_AXIS_LEFT_X, -0.9)
 	_axis(7, JOY_AXIS_LEFT_Y, 0.09)
 	_axis(7, JOY_AXIS_RIGHT_X, 0.6)
@@ -182,7 +189,7 @@ func _pads() -> void:
 	_button(7, JOY_BUTTON_Y)
 	_button(7, JOY_BUTTON_B)
 	var f: Dictionary = _frames()[0]
-	_check(f.move == Vector2.LEFT and f.aim.is_equal_approx(Vector2(0.6, 0.8)), "Dois analógicos independentes")
+	_check(f.move == Vector2.LEFT and f.aim.is_equal_approx(Vector2(1, 1).normalized()), "Dois analógicos independentes")
 	_check(f.shoot and f.shoot_held and f.jump and f.jump_held and f.melee and f.ult, "A/X/B/Y")
 	_button(7, JOY_BUTTON_DPAD_UP)
 	_check(_frames()[0].move == Vector2.UP, "Direcional tem prioridade sobre analógico esquerdo")
@@ -203,7 +210,8 @@ func _pads() -> void:
 	f = _frames()[0]
 	_check(f.shoot and not f.shoot_held and f.aim == Vector2.ZERO, "Toque no controle não usa ponteiro parado")
 	_click(MOUSE_BUTTON_LEFT)
-	_check(_frames()[0].aim.is_equal_approx(Vector2(0.6, -0.8)), "Clique volta a usar o mouse")
+	var after: Dictionary = _frames()[0]
+	_check(after.aim == Vector2.ZERO and not after.shoot, "Clique não sequestra a mira do controle")
 
 
 func _disconnect() -> void:
@@ -240,3 +248,147 @@ func _disconnect() -> void:
 	_key(KEY_W)
 	frames = _frames()
 	_check(frames[0].jump and frames[3].move == Vector2.ZERO, "Trocar layout cancela a posição anterior")
+
+
+func _sofa() -> void:
+	_check(Players.distribution(2, [6, 9], 9, true).pads == [9, 6], "Quem abriu o menu é P1")
+	_check(Players.distribution(2, [6], 6, true).missing == 1, "Sem teclado fantasma no Combo")
+	_check(Players.distribution(2, [6], 6, false).pads == [6, -1], "P1 no controle e P2 no teclado")
+	_check(Players.distribution(4, [6, 4, 5], 4, false).pads == [4, -1, 6, 5], "Combinação de 4 lugares")
+	input.setup(2, "mouse", -1, true, "triggers")
+	input._sync_devices([])
+	input._sync_devices([6, 9])
+	_click(MOUSE_BUTTON_LEFT)
+	_key(KEY_W)
+	_button(9, JOY_BUTTON_Y)
+	_axis(6, JOY_AXIS_TRIGGER_LEFT, .98)
+	_axis(6, JOY_AXIS_TRIGGER_RIGHT, .71)
+	var frames := _frames()
+	_check(frames[0].move == Vector2.ZERO and frames[0].aim == Vector2.ZERO, "Sem cursor ou teclado na TV")
+	_check(frames[0].jump and frames[0].shoot_held and not frames[0].dash and frames[1].ult, "L2 e R2 com dois jogadores")
+	_button(6, JOY_BUTTON_X)
+	_axis(6, JOY_AXIS_TRIGGER_RIGHT, .0)
+	_button(6, JOY_BUTTON_RIGHT_SHOULDER)
+	_button(6, JOY_BUTTON_LEFT_SHOULDER)
+	var frame: Dictionary = _frames()[0]
+	_check(frame.shoot_held and frame.dash and frame.ult, "Esquiva, poder e dois vínculos de tiro")
+	input._sync_devices([9])
+	_check(_frames()[0].cancel and input.lost_slot() == 0 and not input.uses_mouse(), "Perder o P1 cancela a carga")
+	input._sync_devices([9, 10])
+	_check(input.current_distribution().pads == [10, 9], "Substituição mantém o dono de P2")
+	input.reset()
+	_axis(10, JOY_AXIS_TRIGGER_RIGHT, .75)
+	_check(_frames()[0].shoot, "O esquema sobrevive a pausa e reconexão")
+
+
+func _directions() -> void:
+	for n in 8:
+		input.setup(1, "mouse", -1, true)
+		input._sync_devices([6])
+		var dir := Vector2.from_angle(n * PI / 4.0).round()
+		_axis(6, JOY_AXIS_LEFT_X, dir.x * .70)
+		_axis(6, JOY_AXIS_LEFT_Y, dir.y * .75)
+		_button(6, JOY_BUTTON_X)
+		var frame: Dictionary = _frames()[0]
+		_check(frame.move == dir and frame.aim.is_equal_approx(dir.normalized()) and frame.plant, "Setor %d" % n)
+		_button(6, JOY_BUTTON_X, false)
+		_axis(6, JOY_AXIS_LEFT_X, 0)
+		_axis(6, JOY_AXIS_LEFT_Y, 0)
+		frame = _frames()[0]
+		_check(frame.aim.is_equal_approx(dir.normalized()) and not frame.shoot_held, "Soltar direção junto do tiro %d" % n)
+		_check(_frames()[0].aim == Vector2.ZERO, "Sem direção presa")
+		_axis(6, JOY_AXIS_RIGHT_X, dir.x)
+		_axis(6, JOY_AXIS_RIGHT_Y, dir.y)
+		_button(6, JOY_BUTTON_RIGHT_SHOULDER)
+		_check(_frames()[0].move == dir, "Dash parado usa o analógico direito")
+	_check(Players.Gamepad.sector(Vector2(.8, .35), Vector2.RIGHT) == Vector2.RIGHT, "Histerese angular")
+	_check(Players.Gamepad.sector(Vector2(.28, .0), Vector2.RIGHT) == Vector2.RIGHT, "Histerese de raio")
+	_check(Players.Gamepad.sector(Vector2(.19, .0), Vector2.RIGHT) == Vector2.ZERO, "Centro desarma a mira")
+	input.setup(1, "mouse", -1, true)
+	input._sync_devices([6])
+	_button(6, JOY_BUTTON_DPAD_UP)
+	_button(6, JOY_BUTTON_DPAD_LEFT)
+	_button(6, JOY_BUTTON_X)
+	var game := Arena.new()
+	game.setup({"humans":2, "bots":0})
+	for i in Rules.COUNTDOWN:
+		game.step([])
+	var f: Dictionary = game.state.fighters[0]
+	var start: Vector2 = f.pos
+	for i in 24:
+		game.step(_frames())
+	_check(f.pos.is_equal_approx(start) and f.charging and f.aim.x < -.70 and f.aim.y < -.70, "Pés firmes ao mirar na diagonal")
+	_axis(6, JOY_AXIS_RIGHT_X, .93)
+	_key(KEY_SPACE)
+	game.step(_frames())
+	_check(f.aim == Vector2.RIGHT and f.vel.x < 0, "Andar à esquerda e mirar à direita")
+	f.pos = Vector2(656, 643)
+	f.grounded = false
+	f.vel = Vector2(-370, -610)
+	_axis(6, JOY_AXIS_RIGHT_X, 0)
+	_button(6, JOY_BUTTON_X, false)
+	game.step(_frames())
+	_check(game.state.arrows.size() == 1 and game.state.arrows[0].vel.is_equal_approx(
+			Vector2(Rules.SPEED, Rules.GRAVITY * Rules.DT)), "Salto não torce o tiro horizontal")
+
+
+func _release_order() -> void:
+	# SDL can report the axis reset and the button up in either order.
+	for layout in ["classic", "triggers"]:
+		for n in 8:
+			var dir := Vector2.from_angle(n * PI / 4.0).round()
+			for order in 3:
+				input.setup(1, "mouse", -1, true, layout, [6])
+				_axis(6, JOY_AXIS_LEFT_X, -1.0)
+				_axis(6, JOY_AXIS_RIGHT_X, dir.x)
+				_axis(6, JOY_AXIS_RIGHT_Y, dir.y)
+				if layout == "classic":
+					_button(6, JOY_BUTTON_X)
+				else:
+					_axis(6, JOY_AXIS_TRIGGER_RIGHT, .85)
+				_frames()
+				if order > 0:
+					_axis(6, JOY_AXIS_RIGHT_Y, 0)
+				if order > 1:
+					_axis(6, JOY_AXIS_RIGHT_X, 0)
+				_button(6, JOY_BUTTON_X, false)
+				_axis(6, JOY_AXIS_TRIGGER_RIGHT, .0)
+				_axis(6, JOY_AXIS_RIGHT_Y, 0)
+				_axis(6, JOY_AXIS_RIGHT_X, 0)
+				var f: Dictionary = _frames()[0]
+				_check(not f.shoot_held and f.move == Vector2.LEFT and f.aim.is_equal_approx(
+						dir.normalized()), "%s mira %d ao soltar na ordem %d" % [layout, n, order])
+				_check(_frames()[0].aim == Vector2.LEFT, "A mira volta ao movimento no próximo passo")
+	input.setup(1, "mouse", -1, true, "triggers", [6])
+	_axis(6, JOY_AXIS_RIGHT_X, .95)
+	_axis(6, JOY_AXIS_TRIGGER_RIGHT, .9)
+	_button(6, JOY_BUTTON_X)
+	_frames()
+	_axis(6, JOY_AXIS_TRIGGER_RIGHT, .05)
+	_check(_frames()[0].shoot_held, "Soltar só um dos dois botões mantém o arco armado")
+	_axis(6, JOY_AXIS_RIGHT_X, -.95)
+	_button(6, JOY_BUTTON_X, false)
+	_check(_frames()[0].aim == Vector2.LEFT, "Giro intencional no instante do disparo")
+	input.setup(1, "mouse", -1, true, "classic", [6])
+	_button(6, JOY_BUTTON_DPAD_UP)
+	_button(6, JOY_BUTTON_DPAD_RIGHT)
+	_button(6, JOY_BUTTON_X)
+	_frames()
+	_button(6, JOY_BUTTON_DPAD_UP, false)
+	_button(6, JOY_BUTTON_X, false)
+	_button(6, JOY_BUTTON_DPAD_RIGHT, false)
+	_check(_frames()[0].aim.is_equal_approx(Vector2(1, -1).normalized()), "Soltura diagonal no direcional")
+
+
+func _families() -> void:
+	for n in ["PS5 Controller", "PS4 Controller", "DualSense Edge", "DualShock 4", "Wireless Controller", "Sony PlayStation 3"]:
+		_check(Style.identify(n) == "ps", n)
+	_check(Style.identify("Generic", "030000004c050000e60c000000010000") == "ps", "GUID USB Sony")
+	_check(Style.identify("Generic", "", {"vendor_id":0x054c}) == "ps", "VID Sony")
+	_check(Style.identify("Controller", "", {"raw_name":"DualSense Wireless Controller"}) == "ps", "Nome sem remapeamento SDL")
+	_check(Style.identify("Wireless Controller", "", {"raw_name":"Wireless Controller"}) == "ps", "SDL repete o nome DualShock")
+	for n in ["Xbox 360 Controller", "Xbox Wireless Controller", "X-Box Series", "Xbox One S"]:
+		_check(Style.identify(n, "", {}, "ps") == "xbox", n)
+	_check(Style.identify("Wireless Controller", "", {"vendor_id":0x045e}, "ps") == "xbox", "VID Microsoft")
+	_check(Style.for_device(-1, "ps", "xbox") == "ps", "Preferência para adaptadores")
+	_check(Style.label("rt", "ps") == "R2" and Style.label("rt", "xbox") == "RT", "Nomes dos gatilhos")

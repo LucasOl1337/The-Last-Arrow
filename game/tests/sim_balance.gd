@@ -9,13 +9,13 @@ var stalled := false
 
 
 func _initialize() -> void:
-	for id: String in Arena.DEFAULT_ROSTER:
+	for id: String in R.ROSTER:
 		scores[id] = {"points": 0, "kills": 0, "shots": 0, "arrows": 0, "ults": 0,
 				"special": 0, "melee": 0, "stomps": 0, "wins": 0}
 	for layout: String in ["moss", "totem", "roots"]:
-		var lineup: Array = Arena.DEFAULT_ROSTER.duplicate()
-		for j in 4:
-			_match(layout, lineup)
+		var lineup: Array = R.ROSTER.duplicate()
+		for j in lineup.size():
+			_match(layout, lineup.slice(0, 4))
 			lineup.push_back(lineup.pop_front())
 	for hero: String in scores:
 		print(hero, " ", scores[hero])

@@ -4,23 +4,24 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4101
+const VERSION := 0x544c4102
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
 enum { START, INPUT, SNAPSHOT, REMATCH }
 
-const HEROES := ["mizu", "storm", "kaze", "akane"]
+const HEROES := Rules.ROSTER
 const MODES := ["versus", "last", "headhunter"]
 const DIFFICULTIES := ["easy", "normal", "hard"]
 const MAPS := ["moss", "totem", "canopy", "falls", "roots"]
 const TARGETS := [3, 5, 7]
-const BUTTONS := ["jump", "jump_held", "shoot", "shoot_held", "dash", "melee", "ult", "crouch", "cancel"]
+const BUTTONS := ["jump", "jump_held", "shoot", "shoot_held", "dash", "melee", "ult", "crouch", "cancel",
+		"directional", "plant"]
 const PHASES := ["countdown", "playing", "roundover", "matchover"]
 const ACTIONS := ["idle", "run", "jump", "fall", "dash", "aim", "shoot", "melee", "ult", "death", "crouch"]
 const ARROWS := ["normal", "bolt", "bomb"]
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
-		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory"]
+		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "thread"]
 const KINDS := ARROWS + HEROES + ["melee"]
 const CAUSES := ["arrow", "bolt", "bomb", "stomp", "echo", "melee"] + HEROES
 const OPTIONAL := ["target", "kind", "cause", "dir", "point", "radius", "delay"]
@@ -108,7 +109,7 @@ func _snapshot(s: Dictionary) -> Dictionary:
 
 
 func _fighter(f: Dictionary, slot: int) -> Dictionary:
-	var result := _flags(f, ["alive", "grounded", "charging"])
+	var result := _flags(f, ["alive", "grounded", "charging", "directional"])
 	result["id"] = slot
 	result["human"] = true
 	result["pos"] = _position(f)
@@ -184,6 +185,8 @@ func _event(e: Dictionary) -> Dictionary:
 	if event.type == "kill" and not event.has_all(["target", "cause"]):
 		_valid = false
 	if event.type in ["melee", "echo"] and not event.has("dir"):
+		_valid = false
+	if event.type == "thread" and (event.get("kind") != "tsuki" or not event.has_all(["point", "radius"])):
 		_valid = false
 	return event
 

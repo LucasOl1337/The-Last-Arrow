@@ -10,13 +10,16 @@ const TEXTURES := {
 	"storm": preload("res://art/cast/storm.png"),
 	"kaze": preload("res://art/cast/kaze.png"),
 	"akane": preload("res://art/cast/akane.png"),
+	"tsuki": preload("res://art/cast/tsuki.png"),
 }
-const HEIGHTS := {"mizu": 79.0, "storm": 71.0, "kaze": 84.0, "akane": 83.0}
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kaze": 3, "akane": 7}
+const HEIGHTS := {"mizu": 79.0, "storm": 71.0, "kaze": 84.0, "akane": 83.0, "tsuki": 79.0}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kaze": 3, "akane": 7, "tsuki": 8}
+const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
 	"mizu": Color("84baff"), "storm": Color("65ecff"),
 	"kaze": Color("ace493"), "akane": Color("ff8970"),
+	"tsuki": Color("e5a6ff"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -133,10 +136,8 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 			var stride: float = R.HEROES[id].run / 172.0
 			frame = int(t * stride * clips[key].size()) % clips[key].size()
 		"jump", "fall":
-			if id == "mizu":
-				# Mizu has no dedicated air cycle. Use the extended / tucked step.
-				key = "walk"
-				frame = 2 if action == "jump" else 4
+			if clips.has("fall"):
+				frame = mini(clips[key].size() - 1, int(t * 17.0))
 			else:
 				key = "jump"
 				var count: int = clips.jump.size()
@@ -148,12 +149,7 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 			if id == "storm" and t > 0.23:
 				frame = 4 + int(t * 18.0) % 3
 		"shoot":
-			if clips.has("shoot"):
-				frame = int(t * clips.shoot.size())
-			else:
-				# The original draw cycle doubles as bow recovery on release.
-				key = "aim" if t < 0.76 else "idle"
-				frame = int((1.0 - t / 0.76) * (clips[key].size() - 1))
+			frame = int(t * clips.shoot.size())
 		"melee", "dash", "death":
 			frame = int(t * clips[key].size())
 		"ult":
@@ -167,6 +163,9 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 				frame = impact + int((t - split) / (1.0 - split) * (clips.ult.size() - impact))
 		_:
 			key = "idle"
+	if key in ["aim", "shoot"] or (key == "ult" and id == "tsuki"):
+		var aim: Vector2 = f.get("aim", Vector2.RIGHT)
+		key += ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
 	if left and clips.has(key + "_left"):
 		key += "_left"
 	var seq: Array = clips[key]
@@ -189,7 +188,7 @@ func _fighter(f: Dictionary) -> void:
 	var left: bool = f.facing < 0
 	if action == "dash" and absf(f.vel.x) > 0.01:
 		left = f.vel.x < 0
-	elif action in ["aim", "melee", "ult"] and absf(f.aim.x) > 0.01:
+	elif action in ["aim", "shoot", "melee", "ult"] and absf(f.aim.x) > 0.01:
 		left = f.aim.x < 0
 	var frame := _pose(f, action, t, left)
 	var scale_xy: Vector2 = Vector2.ONE * (SPRITE_HEIGHT / HEIGHTS[id])
@@ -238,7 +237,7 @@ func _aura(feet: Vector2, action: String, f: Dictionary, t: float, tex: Texture2
 		frame: Array, scale_xy: Vector2, accent: Color) -> void:
 	if action == "dash":
 		# Original Mizu/Storm frames already include motion trails.
-		if f.hero in ["kaze", "akane"]:
+		if f.hero in ["kaze", "akane", "tsuki"]:
 			for n in [2, 1]:
 				var delta: Vector2 = f.vel * minf(0.023 * n, t * R.DASH * R.DT)
 				draw_set_transform(feet - delta, 0.0, scale_xy)

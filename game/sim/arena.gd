@@ -82,7 +82,7 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	f.merge({"pos": center, "vel": Vector2.ZERO, "facing": facing, "aim": Vector2(facing, 0),
 			"alive": true, "half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
 			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
-			"respawn": 0.0, "charging": false, "ult_point": center,
+			"respawn": 0.0, "charging": false, "directional": false, "ult_point": center,
 			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)
 	_runtime[f.id] = Motion.fresh()
 	if not f.human:

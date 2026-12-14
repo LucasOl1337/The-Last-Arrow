@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_aim_and_ammo()
 	_duels()
 	_abilities()
+	_lunar_thread()
 	_treasure_and_modes()
 	_covered_opponent()
 	_replay()
@@ -183,7 +184,7 @@ func _movement() -> void:
 
 
 func _aim_and_ammo() -> void:
-	for hero: String in ["mizu", "storm", "kaze", "akane"]:
+	for hero: String in R.ROSTER:
 		var a := _arena(hero)
 		var f: Dictionary = a.state.fighters[0]
 		a.step([{"shoot_held": true, "move": Vector2.LEFT, "aim": Vector2(4, -3)}])
@@ -200,6 +201,18 @@ func _aim_and_ammo() -> void:
 		_expect(arrow.vel.is_equal_approx(expected), hero + ": full vector inheritance")
 		a.step([SHOT])
 		_expect(f.ammo.size() == 2, hero + ": shot cooldown")
+		for j in 8:
+			var lane := Vector2.from_angle(j * PI * .25)
+			var scene := _arena(hero)
+			var player: Dictionary = scene.state.fighters[0]
+			player.vel = Vector2(365, -455)
+			player.grounded = false
+			scene.step([{"shoot":true, "directional":true, "aim":lane}])
+			_expect(_event(scene, "shoot").dir.is_equal_approx(lane), hero + " preserves lane " + str(j))
+			scene.step([{"move":Vector2.LEFT}])
+			_expect(player.aim.is_equal_approx(lane), "bow holds follow-through during recovery")
+			scene.step([{"ult":true, "aim":-lane}])
+			_expect(player.aim.is_equal_approx(-lane), "immediate power can retarget")
 	var a := _arena()
 	var f: Dictionary = a.state.fighters[0]
 	a.step([{"shoot_held": true, "aim": Vector2.DOWN}])
@@ -326,6 +339,57 @@ func _abilities() -> void:
 	_run(a, 76)
 	a.step([ULT])
 	_expect(a.state.fighters[1].alive and _event(a, "ult").is_empty(), "cover blocks blast and cooldown holds")
+
+
+func _lunar_thread() -> void:
+	var ticks: int = R.HEROES.tsuki.impact
+	var a := _arena("tsuki")
+	a.step([ULT])
+	var hero: Dictionary = a.state.fighters[0]
+	_expect(hero.ult_point == Vector2(466, 768) and _event(a, "ult").kind == "tsuki", "thread range and origin")
+	_run(a, ticks - 1, [{"aim":Vector2.LEFT}])
+	_expect(a.state.fighters[1].alive and hero.aim == Vector2.RIGHT, "wind-up locks direction")
+	a.step([])
+	_expect(_event(a, "thread").get("point") == hero.ult_point and _event(a, "kill").get("cause") == "tsuki",
+			"thread and damage land together on tick 34")
+	a = _arena("tsuki")
+	a.state.fighters[0].pos = Vector2(300, 768)
+	a.state.fighters[1].pos = Vector2(300, 568)
+	a.step([{"ult":true, "aim":Vector2.UP}])
+	_run(a, ticks)
+	_expect(_event(a, "thread").point.y > 650.0 and a.state.fighters[1].alive, "stone truncates both line and damage")
+	_run(a, 60)
+	a.step([ULT])
+	_expect(_event(a, "ult").is_empty(), "cooldown between threads")
+	a = _arena("tsuki")
+	a.state.fighters[0].pos.x = 1490
+	a.state.fighters[1].pos.x = 25
+	a.step([ULT])
+	_run(a, ticks)
+	_expect(_event(a, "thread").point.x < 300 and _event(a, "kill").get("cause") == "tsuki", "thread crosses seam")
+	a = _arena("tsuki")
+	a.step([ULT])
+	_run(a, ticks - 4)
+	a.step([{}, {"dash":true, "move":Vector2.LEFT}])
+	_run(a, 3)
+	_expect(not _event(a, "thread").is_empty() and a.state.fighters[1].alive, "dodge protects in lane")
+	a = _arena("tsuki")
+	a.state.fighters[1].pos.x = 725
+	hero = a.state.fighters[0]
+	hero.ammo = []
+	a.step([ULT])
+	_run(a, ticks - 1)
+	for p in [Vector2(280,768), Vector2(290,735), Vector2(320,734), Vector2(480,768), Vector2(35,768)]:
+		a._combat._arrow(0, "bolt" if p.x == 280 else "normal", p, Vector2.ZERO).stuck = true
+	a._combat._arrow(0, "normal", Vector2(360,768), Vector2.RIGHT * 820.0)
+	a.step([])
+	_expect(hero.ammo == ["normal", "bolt"] and a.state.arrows.size() == 4,
+			"return only dropped arrows on segment, including specials and edge, never airborne, behind or out of reach")
+	hero.ammo = ["normal","normal","normal","normal","normal","normal"]
+	var spare := a._combat._arrow(0, "normal", Vector2(330,768), Vector2.ZERO)
+	spare.stuck = true
+	a._combat._lunar_thread(hero, R.HEROES.tsuki)
+	_expect(hero.ammo.size() == R.MAX_AMMO and spare in a.state.arrows, "a full quiver leaves uncollected arrows")
 
 
 func _treasure_and_modes() -> void:

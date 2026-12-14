@@ -19,11 +19,16 @@ var _rng := RandomNumberGenerator.new()
 var _grid: GRID
 var _bg := Sprite2D.new()
 var _depth := ShaderMaterial.new()
+var _cache: SubViewport
+var _paint: Sprite2D
+var _mesh_parts: Array[ArrayMesh] = []
+var _positions := PackedVector2Array()
+var _colors := PackedColorArray()
+var _indices := PackedInt32Array()
 
 
 func _init() -> void:
 	_depth.shader = preload("res://render/depth.gdshader")
-	_bg.material = _depth
 	_bg.show_behind_parent = true
 	_bg.position = Vector2(800, 450)
 	add_child(_bg)
@@ -38,12 +43,36 @@ func arrange(id: String) -> void:
 	palette.clear()
 	for hex in PAINT[id]:
 		palette.append(Color(hex))
-	_bg.texture = Art.MAP_IMAGES[arena_id]
-	_bg.scale = Vector2(1618, 918) / _bg.texture.get_size()
-	_bg.flip_h = arena_id == "falls"
-	_depth.set_shader_parameter("tint", palette[0].lightened(.053))
-	_depth.set_shader_parameter("waterfalls", arena_id == "falls")
+	_backdrop(id)
 	queue_redraw()
+
+
+# Render the tint and nine-sample blur once at the artwork's original
+# resolution. Preserve live shader animation on the waterfall map.
+func _backdrop(id: String) -> void:
+	var image: Texture2D = Art.MAP_IMAGES[id]
+	var flowing := id == "falls"
+	_depth.set_shader_parameter("tint", palette[0].lightened(.053))
+	_depth.set_shader_parameter("waterfalls", flowing)
+	_bg.flip_h = flowing
+	_bg.scale = Vector2(1618, 918) / image.get_size()
+	if flowing or DisplayServer.get_name() == "headless":
+		_bg.texture = image
+		_bg.material = _depth
+		return
+	if _cache == null:
+		_cache = SubViewport.new()
+		_cache.disable_3d = true
+		_paint = Sprite2D.new()
+		_paint.centered = false
+		_paint.material = _depth
+		_cache.add_child(_paint)
+		add_child(_cache)
+	_cache.size = Vector2i(image.get_size())
+	_paint.texture = image
+	_cache.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_bg.material = null
+	_bg.texture = _cache.get_texture()
 
 
 func set_flow_time(clock: float) -> void:
@@ -55,6 +84,7 @@ func _draw() -> void:
 	if arena_id.is_empty():
 		return
 	_rng.seed = arena_id.hash()
+	_mesh_parts.clear()
 	var dst := Rect2(-9, -9, 1618, 918)
 	_fade(dst, Color("04151a4b"), Color("04151a11"))
 	_fade(Rect2(-8, 700, 1616, 208), Color("06131e00"), Color("0312189b"))
@@ -64,6 +94,7 @@ func _draw() -> void:
 		draw_rect(shade, Color("06151975"))
 	for r: Rect2 in blocks:
 		_bridge(r)
+		_flush()
 
 
 func _fade(r: Rect2, top: Color, bottom: Color) -> void:
@@ -100,6 +131,7 @@ func _bridge(r: Rect2) -> void:
 			elif _rng.randf() > .35:
 				_poly([p,p + Vector2(10, 7),p + Vector2(23, _rng.randf_range(5, 11)),p + Vector2(33, 0)], palette[1])
 				_vine(p, _rng.randi_range(8, 24) if not arena_id == "roots" else _rng.randi_range(14, 34))
+	_flush()
 	if falls:
 		for i in int(r.size.x / 50):
 			var crest := Vector2(x + 25 + i * 50, y + 25)
@@ -128,8 +160,8 @@ func _bridge(r: Rect2) -> void:
 		if _rng.randf() < .46:
 			_leaf(root, Vector2(_rng.randf_range(-4, 9), -length), grass)
 		if _rng.randf() < .18:
-			draw_circle(root + Vector2(0, -1), 3, grass)
-			draw_line(root + Vector2(2, -1), root + Vector2(7, -1), palette[4], 1.8)
+			_disc(root + Vector2(0, -1), 3, grass)
+			_stroke(root + Vector2(2, -1), root + Vector2(7, -1), palette[4], 1.8)
 	if not wood and r.size.x >= 150:
 		var sprout := Vector2(x + _rng.randf_range(13, r.size.x - 13), y + 1)
 		for i in 6:
@@ -137,9 +169,9 @@ func _bridge(r: Rect2) -> void:
 				palette[3].lerp(palette[4], _rng.randf_range(.04, .32)))
 		for i in 3:
 			var tip := sprout + Vector2(_rng.randf_range(-10, 10), _rng.randf_range(-17, -7))
-			draw_line(sprout, tip, palette[3], 2)
-			draw_circle(tip, 3, Color("62f7fa") if temple else Color("f2c4ff") if falls else Color("ffd58d"))
-			draw_circle(tip + Vector2(-1, -1), 1.5, Color.WHITE)
+			_stroke(sprout, tip, palette[3], 2)
+			_disc(tip, 3, Color("62f7fa") if temple else Color("f2c4ff") if falls else Color("ffd58d"))
+			_disc(tip + Vector2(-1, -1), 1.5, Color.WHITE)
 
 
 func _rock(r: Rect2) -> void:
@@ -170,8 +202,46 @@ func _lumber(r: Rect2) -> void:
 			draw_line(p, p + Vector2(-7, 43), Color("dea86e"), 2.5)
 
 
+# Build small groups of static, untextured primitives only when changing
+# arenas. Keep the same paint order and full detail at every camera scale.
 func _poly(pts: Array, c: Color) -> void:
-	draw_colored_polygon(PackedVector2Array(pts), c)
+	var base := _positions.size()
+	for i in pts.size():
+		_positions.append(pts[i])
+		_colors.append(c)
+		if i >= 2:
+			_indices.append(base)
+			_indices.append(base + i - 1)
+			_indices.append(base + i)
+
+
+func _stroke(a: Vector2, b: Vector2, c: Color, width: float) -> void:
+	var v := a.direction_to(b).orthogonal() * (width * .5)
+	_poly([a + v, b + v, b - v, a - v], c)
+
+
+func _disc(p: Vector2, radius: float, c: Color) -> void:
+	var ring := []
+	for i in 64:
+		ring.append(p + Vector2.from_angle(TAU * i / 64.0) * radius)
+	_poly(ring, c)
+
+
+func _flush() -> void:
+	if _indices.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _positions
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_mesh_parts.append(mesh)
+	draw_mesh(mesh, null)
+	_positions.clear()
+	_colors.clear()
+	_indices.clear()
 
 
 func _leaf(root: Vector2, delta: Vector2, c: Color) -> void:
@@ -185,7 +255,7 @@ func _vine(base: Vector2, l: int) -> void:
 	var center := base
 	for i in int(l / 4.0):
 		var tip := center + Vector2(_rng.randf_range(-2, 2), 4)
-		draw_line(center, tip, palette[1], 2.5)
+		_stroke(center, tip, palette[1], 2.5)
 		var dir := -1 if i % 2 == 0 else 1
 		_leaf(tip, Vector2(dir * _rng.randf_range(3, 7), 6), palette[3].darkened(.41))
 		center = tip
@@ -198,12 +268,13 @@ func _crystals(base: Vector2) -> void:
 		var edge := root + Vector2(6, 0)
 		_poly([root, tip, edge], Color("224269"))
 		_poly([root, tip, root + Vector2(2, 0)], Color("68afd2"))
-		draw_line(root, edge, Color("2c5373"), 2)
+		_stroke(root, edge, Color("2c5373"), 2)
 
 
 func _sigils(c: Vector2, wood: bool) -> void:
 	var shine := palette[4]
 	_poly([c + Vector2(0, -18),c + Vector2(18, 0),c + Vector2(0, 18),c + Vector2(-18, 0)], palette[1])
+	_flush()
 	for side in [-1,1]:
 		var a := Vector2(15 * side, 0)
 		var b := Vector2(0, 15)

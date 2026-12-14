@@ -43,11 +43,11 @@ var _last_count := 0
 var _remote_origin: Dictionary = {}
 var _remote_elapsed := 0.0
 var _remote_interval := 1.0 / 30.0
-var _cursor := false
 var _smoke := false
 var _demo := false
 var _was_full := false
 var _applied_layout := ""
+var _applied_pad := ""
 
 
 func _ready() -> void:
@@ -73,6 +73,9 @@ func _ready() -> void:
 		set_process_input(false)
 	if not _demo:
 		menu.prefs = Preferences.read()
+		if "--loopback" not in args:
+			menu.address = Duel.preferred_peer()
+	menu.configure("--combo" in args, "ps" if "--pad=ps" in args else "xbox")
 	_apply_preferences(false)
 	if _demo:
 		var options := Menu.DEFAULT_MATCH.duplicate(true)
@@ -91,6 +94,7 @@ func _quit() -> void:
 	if _quitting:
 		return
 	_quitting = true
+	players.stop_rumble()
 	process_mode = Node.PROCESS_MODE_DISABLED
 	duel.close()
 	audio.shutdown()
@@ -106,6 +110,10 @@ func _notification(what: int) -> void:
 		_focused = true
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focused = false
+		if is_node_ready() and menu.visible:
+			menu._stop_repeat()
+			if menu.page == "test_pad":
+				menu.pad_check.blur()
 		if is_node_ready() and mode == "playing" and not menu.visible and not _demo:
 			_pause()
 
@@ -115,8 +123,21 @@ func _exit_tree() -> void:
 
 
 func _pad_changed(_device: int, connected: bool) -> void:
-	if not connected and mode == "playing" and not menu.visible and not _demo and active_config.humans > 0:
-		_pause()
+	if mode == "playing" and not _demo:
+		var pads: Array = players.current_distribution().pads
+		if not pads.is_empty() and pads[0] >= 0:
+			menu.primary_pad = pads[0]
+		if not connected and players.lost_slot() >= 0:
+			if not menu.visible:
+				_pause()
+			if menu.page == "pause":
+				var seat := 2 if role == GUEST else players.lost_slot() + 1
+				menu.status = "Controle de P%d desconectado." % seat
+		elif connected and menu.page == "pause" and players.current_distribution().missing == 0:
+			menu.status = ""
+		menu.queue_redraw()
+		_show_bindings()
+	_update_mouse()
 
 
 func _apply_preferences(save := true) -> void:
@@ -129,22 +150,38 @@ func _apply_preferences(save := true) -> void:
 	if not menu.prefs.motion:
 		field.position = framing.view.origin
 	if DisplayServer.get_name() != "headless":
-		if _was_full != menu.prefs.fullscreen:
-			_was_full = menu.prefs.fullscreen
+		var fullscreen: bool = menu.combo or menu.prefs.fullscreen
+		if _was_full != fullscreen:
+			_was_full = fullscreen
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if _was_full else DisplayServer.WINDOW_MODE_WINDOWED)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if menu.prefs.vsync else DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = 0 if menu.prefs.vsync else 240
-	if _applied_layout != menu.prefs.layout:
+	if _applied_layout != menu.prefs.layout or _applied_pad != menu.prefs.pad_layout:
 		_applied_layout = menu.prefs.layout
+		_applied_pad = menu.prefs.pad_layout
 		if mode == "playing":
-			players.set_layout(_applied_layout)
+			players.set_layout(_applied_layout, _applied_pad)
+	_show_bindings()
 	_update_mouse()
 	menu.queue_redraw()
 
 
+func _show_bindings() -> void:
+	hud.families.clear()
+	var seats: Array = players.current_distribution().pads
+	for id: int in seats:
+		hud.families.append(menu.family(id) if id >= 0 else "")
+	menu.seats = [-1] + seats if role == GUEST else seats
+	if menu.page == "test_pad":
+		menu._refresh_pads()
+	hud.triggers = menu.prefs.pad_layout == "triggers"
+	hud.pad_family = menu.pad_family if menu.using_pad else ""
+
+
 func _update_mouse() -> void:
-	var aim: bool = mode == "playing" and not menu.visible and _applied_layout != "classic" and active_config.humans > 0 and _cursor
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if menu.visible or aim else Input.MOUSE_MODE_HIDDEN
+	var aim := mode == "playing" and not menu.visible and players.uses_mouse()
+	var show_cursor := (menu.visible and not menu.using_pad and not menu.combo) or aim
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_cursor else Input.MOUSE_MODE_HIDDEN
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS if aim else Input.CURSOR_ARROW)
 
 
@@ -153,6 +190,8 @@ func _input(event: InputEvent) -> void:
 		return
 	var key: bool = event is InputEventKey and event.pressed and not event.echo
 	var pad: bool = event is InputEventJoypadButton and event.pressed
+	if menu.combo and (event is InputEventKey or event is InputEventMouse):
+		return
 	if key and event.keycode == KEY_F11:
 		menu.prefs.fullscreen = not menu.prefs.fullscreen
 		_apply_preferences()
@@ -162,10 +201,23 @@ func _input(event: InputEvent) -> void:
 		_apply_preferences()
 		return
 	if menu.visible:
+		var was_pad := menu.using_pad
 		menu.handle_event(event)
+		if was_pad != menu.using_pad:
+			_update_mouse()
 		return
+	if pad and mode == "playing" and active_config.humans > 0 and players.pad_slot(event.device) < 0 \
+			and (menu.combo or event.device in menu.devices()):
+		return
+	if pad:
+		menu.use_pad(event.device)
+	elif key and not menu.combo:
+		menu.using_pad = false
 	var back: bool = (key and event.keycode == KEY_ESCAPE) or (pad and event.button_index == JOY_BUTTON_START)
 	if mode == "replay":
+		if pad or key:
+			hud.pad_family = menu.pad_family if menu.using_pad else ""
+			hud.queue_redraw()
 		if back or (pad and event.button_index == JOY_BUTTON_B) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT):
 			_show_result()
 		elif (key and event.keycode == KEY_SPACE) or (pad and event.button_index == JOY_BUTTON_A) or (event is InputEventMouseButton and event.pressed):
@@ -185,14 +237,6 @@ func _input(event: InputEvent) -> void:
 		else:
 			hud.notify_player("A câmera ampla mantém todos os arqueiros à vista.")
 		return
-	if event is InputEventMouseMotion or event is InputEventMouseButton:
-		if not _cursor:
-			_cursor = true
-			_update_mouse()
-	elif (pad or (event is InputEventJoypadMotion and absf(event.axis_value) >= .35)) and players.pad_slot(event.device) == 0:
-		if _cursor:
-			_cursor = false
-			_update_mouse()
 	players.handle_event(event)
 
 
@@ -210,6 +254,10 @@ func _command(action: String) -> void:
 			_home()
 			menu.open("lan")
 		"continue":
+			if players.current_distribution().missing > 0:
+				menu.status = "Reconecte o controle para continuar."
+				menu.queue_redraw()
+				return
 			menu.hide()
 			players.reset()
 			audio.set_quiet(false)
@@ -225,6 +273,7 @@ func _command(action: String) -> void:
 				duel.vote_rematch()
 		"replay":
 			if replay.available():
+				_show_bindings()
 				mode = "replay"
 				menu.hide()
 				replay.start()
@@ -243,7 +292,6 @@ func _home() -> void:
 	players.reset()
 	role = LOCAL
 	mode = "home"
-	_cursor = false
 	_demo = false
 	_remote_origin = {}
 	state = {}
@@ -282,15 +330,17 @@ func _start(options: Dictionary) -> void:
 	framing.reset()
 	field.transform = Transform2D.IDENTITY
 	field.show()
-	players.setup(1 if role != LOCAL else options.humans, menu.prefs.layout)
+	players.setup(1 if role != LOCAL else options.humans, menu.prefs.layout, menu.primary_pad,
+			menu.combo, menu.prefs.pad_layout, menu.devices())
+	_show_bindings()
 	mode = "playing"
 	audio.set_quiet(false)
-	_cursor = not menu.using_pad
 	_update_mouse()
 	_draw_world(state, 0.0)
 
 
 func _pause() -> void:
+	players.stop_rumble()
 	players.reset()
 	if role == GUEST:
 		duel.send_input(NEUTRAL)
@@ -328,15 +378,10 @@ func _connect_room(action: String) -> void:
 		return
 	var hint := "Conectando a " + menu.address + "…"
 	if role == HOST:
-		var ips := PackedStringArray()
-		for ip in IP.get_local_addresses():
-			if ip.contains(":") or ip.begins_with("127.") or ip.begins_with("169.254."):
-				continue
-			if ip.begins_with("10.") or ip.begins_with("192.168.") or (ip.begins_with("172.") and int(ip.get_slice(".", 1)) in range(16,32)):
-				ips.append(ip)
+		var ips := Duel.room_ips(IP.get_local_addresses(), menu.address)
 		hint = "Aguardando outro jogador no IP da rede local."
 		if not ips.is_empty():
-			hint = "O convidado deve digitar seu IP local     " + "   /   ".join(ips.slice(0, 3))
+			hint = "Endereços da sala     " + "   /   ".join(ips.slice(0, 3))
 		if bind_ip == "127.0.0.1":
 			hint = "Teste local em 127.0.0.1"
 	menu.open("waiting", hint)
@@ -371,12 +416,13 @@ func _physics_process(_dt: float) -> void:
 	if _hitstop > 0:
 		_hitstop -= 1
 		return
+	var mouse := framing.to_world(get_viewport().get_mouse_position()) if players.uses_mouse() else Vector2.INF
 	if role == GUEST:
-		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], framing.to_world(get_viewport().get_mouse_position()))[0]
+		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], mouse)[0]
 		duel.send_input(input)
 		return
 	for i in (72 if _smoke else 1):
-		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, framing.to_world(get_viewport().get_mouse_position()))
+		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, mouse)
 		if role == HOST:
 			inputs.append(duel.remote_input())
 		arena.step(inputs)
@@ -397,6 +443,8 @@ func _consume(events: Array) -> void:
 	replay.record(state, events)
 	if not _smoke:
 		_play_events(events, state)
+		if not events.is_empty() and menu.prefs.rumble and not menu.visible and _focused:
+			players.feedback(events, role)
 		if state.phase == "countdown":
 			var count := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
 			if _last_count != count:

@@ -55,6 +55,7 @@ if grep -Eq 'ERROR:|Storing File: res://tests/' "$work/import.log" "$work/export
 fi
 test -s "$stage/TheLastArrow.pck"
 chmod 755 "$stage/TheLastArrow.x86_64"
+chmod 644 "$stage/TheLastArrow.pck"
 cp -R packaging/licenses "$stage/"
 "$stage/TheLastArrow.x86_64" --headless -- --smoke 2>&1 | tee "$work/smoke.log"
 grep -q '^TLA_SMOKE .*"replay":true' "$work/smoke.log"
@@ -62,13 +63,25 @@ if grep -Eq 'SCRIPT ERROR|ERROR:|WARNING:' "$work/smoke.log"; then
     echo "Falha na verificação do executável." >&2
     exit 1
 fi
+TLA_TEST_HOME="$XDG_DATA_HOME" "$godot" --headless --main-pack "$stage/TheLastArrow.pck" \
+    --script "$root/game/tests/pad_session.gd" -- --combo --pad=ps 2>&1 | tee "$work/pads.log"
+grep -q '^Combo com controles: .* 0 falhas\.' "$work/pads.log"
+if grep -Eq 'SCRIPT ERROR|ERROR:' "$work/pads.log"; then
+    echo "Falha no teste dos controles do pacote." >&2
+    exit 1
+fi
 
 package="TheLastArrow-$version-linux-x86_64.tar.gz"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 \
     --transform="s,^linux,TheLastArrow," -C "$work" -cf - linux | gzip -n > "$work/$package"
 mkdir -p build/linux/licenses
-install -m 755 "$stage/TheLastArrow.x86_64" build/linux/
-install -m 644 "$stage/TheLastArrow.pck" build/linux/
+# Never truncate the running game or its open pack. The export staging
+# directory is on the same filesystem, so each rename is atomic.
+for file in TheLastArrow.x86_64 TheLastArrow.pck; do
+    if ! cmp -s "$stage/$file" "build/linux/$file"; then
+        mv -f -- "$stage/$file" "build/linux/$file"
+    fi
+done
 install -m 644 "$stage"/licenses/*.txt build/linux/licenses/
 python3 packaging/steam/prepare.py --check
 mv "$work/$package" build/

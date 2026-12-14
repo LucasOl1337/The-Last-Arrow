@@ -8,7 +8,7 @@ const MAX_FLASHES := 56
 const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
-	"melee": .19, "explosion": .41, "echo": .24,
+	"melee": .19, "explosion": .41, "echo": .24, "thread": .32,
 }
 var _state: Dictionary = {}
 var _grid: Maps
@@ -16,6 +16,21 @@ var _rings: Array[Dictionary] = []
 var _clock := 0.0
 var _shake := 0.0
 var motion := true
+var _mote := GradientTexture2D.new()
+
+
+func _init() -> void:
+	# Shared two-ring texture keeps drifting lights in a single 2D batch.
+	var tint := Gradient.new()
+	tint.offsets = PackedFloat32Array([0.0, .30, .40, .88, 1.0])
+	tint.colors = PackedColorArray([Color.WHITE, Color.WHITE, Color(1,1,1,.14),
+			Color(1,1,1,.14), Color(1,1,1,0)])
+	_mote.gradient = tint
+	_mote.fill = GradientTexture2D.FILL_RADIAL
+	_mote.fill_from = Vector2(.5, .5)
+	_mote.fill_to = Vector2(1, .5)
+	_mote.width = 32
+	_mote.height = 32
 
 
 func reset(map_id: String) -> void:
@@ -88,8 +103,7 @@ func _lights() -> void:
 		var p := Vector2(fposmod(i * 61.39 + 18 * sin(t) + 29, 1600),
 			fposmod(i * 374.9 + cos(t * .71) * 11 - _clock * (4 + i % 11), 900))
 		var strength := .32 + sin(t + i) * .3
-		draw_circle(p, 5, Color(c, strength * .14))
-		draw_circle(p, 1.8, Color(c, strength))
+		draw_texture_rect(_mote, Rect2(p - Vector2(5, 5), Vector2(10, 10)), false, Color(c, strength))
 
 
 func _glow(p: Vector2, c: Color, radius: float, alpha: float) -> void:
@@ -126,6 +140,15 @@ func _guide(f: Dictionary) -> void:
 		if kind != "bolt" and _grid.solid(p):
 			break
 		if i % 3 == 0:
+			if i == 6 and f.get("directional", false):
+				# A bright chevron near the player remains readable on a TV.
+				var d := velocity.normalized()
+				var n := d.orthogonal() * 7.0
+				for shift: Vector2 in _wrap(p, 16):
+					var head := PackedVector2Array([p + shift - d * 6 - n, p + shift + d * 5, p + shift - d * 6 + n])
+					draw_polyline(head, Paint.DARK, 7, true)
+					draw_polyline(head, ink, 3.6, true)
+				continue
 			draw_circle(p, 4.2, Color("05151fb8"))
 			draw_circle(p, 2.6, Color(ink, 1.0 - i * .022))
 
@@ -173,6 +196,9 @@ func _telegraph(f: Dictionary) -> void:
 		return
 	var center: Vector2 = f.ult_point if f.hero == "akane" else f.pos
 	var c: Color = Paint.HERO[f.hero][3]
+	if f.hero == "tsuki":
+		_thread(f.pos, f.ult_point, stats.radius, fraction, false)
+		return
 	var span := acos(.84) if f.hero == "kaze" else PI
 	var angle: float = f.aim.angle()
 	for offset in _wrap(center, stats.radius):
@@ -185,6 +211,47 @@ func _telegraph(f: Dictionary) -> void:
 			_glow(p, c, 38.0, fraction * .3)
 		draw_arc(p, stats.radius, angle - span, angle + span, 56, Color(c, .83), 2.6, true)
 		draw_arc(p, stats.radius * (1 - fraction), angle - span, angle + span, 48, Color(c, .6), 3, true)
+
+
+# Use the exact clipped segment from the simulation, including across the
+# seam. Draw at most four copies, only for the short lifetime of the skill.
+func _thread(origin: Vector2, end: Vector2, radius: float, t: float, released: bool) -> void:
+	var path := Maps.delta(origin, end)
+	var length := path.length()
+	if length < 1.0:
+		return
+	var violet: Color = Paint.HERO.tsuki[3]
+	var pale := Color("fff8d7")
+	var fade := 1.0 - t
+	var tip := Vector2(length, 0)
+	for shift: Vector2 in _wrap(origin, length + radius):
+		draw_set_transform(origin + shift, path.angle())
+		if not released:
+			draw_rect(Rect2(0, -radius, length, 2 * radius), Color(violet, .09 + t * .05))
+			for side in [-1.0, 1.0]:
+				var edge := Vector2(0, side * radius)
+				draw_line(edge, tip + edge, Color(violet, .72), 1.7, true)
+				var lane := edge * (fade if motion else .35)
+				draw_line(lane, tip + lane, Color(Paint.GOLD, .45 + t * .54), 1.8, true)
+			draw_arc(tip, radius, PI * .55, PI * 1.45, 24, Paint.GOLD, 3, true)
+			draw_arc(tip, radius - 5, PI * .63, PI * 1.37, 24, pale, 2, true)
+			_glow(tip, violet, 27.0, .6 * t)
+		else:
+			draw_line(Vector2.ZERO, tip, Color(violet, .42 * fade), 19.0 * fade + 1, true)
+			draw_line(Vector2.ZERO, tip, Color(Paint.GOLD, fade), 7.0 * fade + 1, true)
+			draw_line(Vector2.ZERO, tip, Color(pale, fade), 2.8, true)
+			if motion:
+				for side in [-1.0, 1.0]:
+					var pts := PackedVector2Array()
+					for j in 25:
+						var x := j / 24.0
+						var y := radius * fade * sin(x * PI) * sin((x + t) * 2.0 * TAU)
+						pts.append(Vector2(length * x, side * y))
+					draw_polyline(pts, Color(violet, fade), 2.4, true)
+				var p := tip * fade * fade
+				_glow(p, pale, 19, .78 * fade)
+				draw_arc(p, radius * (.5 + .5 * fade), -.39 * PI, .39 * PI, 30, Color(pale, fade), 4, true)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _effect(e: Dictionary, t: float) -> void:
@@ -202,6 +269,9 @@ func _effect(e: Dictionary, t: float) -> void:
 	var size := 33.0
 	var amount := 7
 	match e.type:
+		"thread":
+			_thread(p, e.point, e.radius, t, true)
+			return
 		"explosion", "kill":
 			var span := acos(.84) if e.get("kind") == "kaze" else PI
 			var angle: float = e.get("dir", Vector2.RIGHT).angle()

@@ -123,14 +123,17 @@ func think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -> Vector2:
 	# Akane's seal lands at a fixed distance unless stopped by terrain.
 	# Aim once at a likely landing point, then let the opponent escape.
-	if f.hero in ["akane", "storm"]:
+	if f.hero in ["akane", "storm", "tsuki"]:
 		var t: float = stats.impact * R.DT
 		var travel: Vector2 = rival.vel * t * 0.72
 		if not rival.grounded:
 			travel.y += R.HEROES[rival.hero].gravity * t * t * 0.33
 		var expected := grid.trace(rival.pos, travel)
 		var future := Maps.delta(f.pos, expected)
-		if f.hero == "storm":
+		if f.hero == "tsuki":
+			if future.length() <= stats.range and grid.clear_line(f.pos, expected):
+				return future.normalized()
+		elif f.hero == "storm":
 			if d.length() < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
 				return d.normalized()
 		elif future.length() < stats.range + stats.radius:
@@ -208,10 +211,10 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 			goal = other.pos
 
 	# Storm presses in, Kaze seeks high ground, Akane pursues supplies and
-	# Mizu changes lanes often. All four will risk a stomp when out of ammo.
+	# Mizu changes lanes often. Tsuki keeps an open lane for her thread.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 226.0, "kaze": 362.0, "akane": 298.0, "mizu": 290.0}[f.hero] + preferred
+		var stance: float = {"storm": 226.0, "kaze": 362.0, "akane": 298.0, "mizu": 290.0, "tsuki": 332.0}[f.hero] + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))

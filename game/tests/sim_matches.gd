@@ -17,6 +17,7 @@ func _initialize() -> void:
 		["falls", "last", "hard", 2, 52],
 		["moss", "versus", "normal", 2, 973],
 		["roots", "headhunter", "normal", 4, 86],
+		["moss", "versus", "normal", 2, 74, ["tsuki", "storm"]],
 	]
 	for s: Array in scenarios:
 		_match(s)
@@ -29,7 +30,7 @@ func _initialize() -> void:
 func _match(s: Array, humans := 0) -> void:
 	var arena := Arena.new()
 	arena.setup({"map": s[0], "mode": s[1], "difficulty": s[2], "humans": humans, "bots": s[3],
-			"seed": s[4], "target": 5})
+			"seed": s[4], "target": 5, "characters":s[5] if s.size() > 5 else Arena.DEFAULT_ROSTER})
 	var w: Dictionary = arena.state
 	var counts := {}
 	var causes := {}

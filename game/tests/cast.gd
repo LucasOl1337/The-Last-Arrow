@@ -4,7 +4,7 @@ extends SceneTree
 ## For thumbnails add -- --capture on a graphics bench without --headless.
 const Cast = preload("res://render/cast.gd")
 const R = preload("res://sim/rules.gd")
-const HEROES := ["mizu", "storm", "kaze", "akane"]
+const HEROES := R.ROSTER
 const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
 var failures := 0
 var checks := 0
@@ -24,7 +24,7 @@ func _check(condition: bool, message: String) -> void:
 func _actor(id: int, action: String, feet: Vector2, facing: int) -> Dictionary:
 	var h := R.LOW if action == "crouch" else R.HALF
 	return {
-		"hero": HEROES[id], "id": id, "alive": action != "death", "half": h,
+		"hero": HEROES[id], "id": id % 4, "alive": action != "death", "half": h,
 		"pos": feet - Vector2(0, h.y), "vel": Vector2(400 * facing, 0), "grounded": true,
 		"facing": facing, "aim": Vector2(facing, 0), "invuln": 0.0, "action": action, "anim": 0.0,
 	}
@@ -45,7 +45,7 @@ func _check_atlas(id: int) -> void:
 			rect.position.y += bounds.size.y
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			total += 1
-	_check(total == [58, 112, 75, 77][id], "Total de poses de " + hero)
+	_check(total == [164, 218, 115, 117, 205][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
@@ -54,6 +54,19 @@ func _check_atlas(id: int) -> void:
 				_check(frame.size() == 6, hero + " na pose " + action)
 				if action in ["run","idle","aim"]:
 					_check(frame[5] == frame[3] - 2, hero + " deve apoiar os pés")
+				if action in ["jump", "fall"]:
+					_check(frame[3] > 49, hero + " precisa aparecer de corpo inteiro no ar")
+			if action in ["aim","shoot"] or (hero == "tsuki" and action == "ult"):
+				for j in 5:
+					actor.aim = Vector2.from_angle((j - 2) * PI * .25)
+					if left:
+						actor.aim.x *= -1
+					var key: String = action + Cast.ELEVATION[j]
+					if left and clips.has("idle_left"):
+						key += "_left"
+					var pose := Cast._pose(actor, action, .62, left)
+					_check(pose in clips[key], hero + " deve apontar em " + key)
+					_check(pose[5] == pose[3] - 2, hero + " com pés fixos em " + key)
 	var stats: Dictionary = R.HEROES[hero]
 	var impact := float(stats.impact) / float(stats.ult)
 	var before := Cast._pose({"hero":hero}, "ult", impact - 0.001, false)
@@ -71,8 +84,8 @@ func _check_atlas(id: int) -> void:
 
 func _sheet(facing: int) -> Dictionary:
 	var state := {"fighters": [], "platforms": [], "echoes": [], "phase":"playing"}
-	for id in 4:
-		var baseline := 153 + id * 192
+	for id in HEROES.size():
+		var baseline := 131 + id * 154
 		var stats: Dictionary = R.HEROES[HEROES[id]]
 		state.platforms.append(Rect2(0, baseline, 1600, 8))
 		var actions := ["idle", "run", "jump", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
@@ -102,16 +115,16 @@ func _background() -> void:
 	backdrop.size = Vector2(1600,900)
 	backdrop.modulate = Color(0.49,0.55,0.58)
 	root.add_child(backdrop)
-	for id in 4:
+	for id in HEROES.size():
 		var line := ColorRect.new()
-		line.position = Vector2(0, 153 + id * 192)
+		line.position = Vector2(0, 131 + id * 154)
 		line.size = Vector2(1600, 8)
 		line.color = Color("589586")
 		root.add_child(line)
 
 
 func _run() -> void:
-	for i in 4:
+	for i in HEROES.size():
 		_check_atlas(i)
 	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")
 	_check(Cast._wraps(Vector2(0,400)).has(Vector2(1600,400)), "Borda horizontal")

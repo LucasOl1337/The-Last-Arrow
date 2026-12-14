@@ -5,6 +5,7 @@ extends RefCounted
 const Protocol = preload("res://net/protocol.gd")
 const Maps = preload("res://sim/maps.gd")
 const PORT := 27947
+const PEER_FILE := "user://duelo.cfg"
 const CONNECT_MS := 8000
 const STALE_INPUT_MS := 300
 const MAX_BURST := 64
@@ -81,6 +82,33 @@ static func _ipv4(ip: String) -> bool:
 		if str(octet.to_int()) != octet:
 			return false
 	return parts[0].to_int() > 0 and parts[0].to_int() < 224
+
+
+# An optional local pairing is only a suggestion in the IP field. It never
+# starts a connection and never travels in the pack, replays or wire format.
+static func preferred_peer() -> String:
+	var config := ConfigFile.new()
+	if config.load(PEER_FILE) != OK:
+		return ""
+	var ip: String = str(config.get_value("rede", "par", "")).strip_edges()
+	return ip if not room_ips([ip]).is_empty() else ""
+
+
+static func room_ips(addresses: Array, peer := "") -> PackedStringArray:
+	var lan := PackedStringArray()
+	var shared := PackedStringArray()
+	for ip: String in addresses:
+		if not _ipv4(ip) or lan.has(ip) or shared.has(ip):
+			continue
+		var second := ip.get_slice(".", 1).to_int()
+		if ip.begins_with("10.") or ip.begins_with("192.168.") or (ip.begins_with("172.") and second in range(16, 32)):
+			lan.append(ip)
+		elif ip.begins_with("100.") and second in range(64, 128):
+			# Virtual networks such as Tailscale can use the shared address space.
+			shared.append(ip)
+	if peer.begins_with("100."):
+		return shared + lan
+	return lan + shared
 
 
 func close() -> void:

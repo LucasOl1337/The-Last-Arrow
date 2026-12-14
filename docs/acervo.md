@@ -2,12 +2,13 @@
 
 ## Personagens
 
-O jogo distribui quatro folhas de animação com 322 poses em [game/art/cast](../game/art/cast). A tabela [cast_atlas.gd](../game/render/cast_atlas.gd) define o recorte e a posição dos pés de cada pose. As cores de cada jogador entram como contorno durante a partida.
+O jogo distribui cinco folhas de animação com 819 poses em [game/art/cast](../game/art/cast). A tabela [cast_atlas.gd](../game/render/cast_atlas.gd) define o recorte e a posição dos pés de cada pose. As cores de cada jogador entram como contorno durante a partida.
 
-- **Mizu e Storm Dragon** usam os sprites de [Characters](../archive/unity/Assets/ProjectPVP/Characters) do projeto Unity. A passada de Mizu fornece a pose de salto. O fim da mira dos dois personagens dá a transição de volta após disparar. Corte do Eco e Descarga retomam os poderes dessas versões com tempos ajustados à simulação de 120 Hz.
+- **Mizu e Storm Dragon** usam os sprites de [Characters](../archive/unity/Assets/ProjectPVP/Characters) do projeto Unity. O [gerador de poses](../tools/cast_moves.mjs) acrescenta a antecipação, o salto e a queda de Mizu e a mira com recuo dos dois em diferentes alturas. Corte do Eco e Descarga retomam os poderes dessas versões com tempos ajustados à simulação de 120 Hz.
 - **Kaze e Akane** usam os modelos e clipes da [edição web](https://github.com/LucasOl1337/the-last-arrow-web/tree/11f933a1b7e981e4cccd9e5890f21e1cfd515f58/public/assets/models). O conversor amostra as animações de perfil, prepara a iluminação, reduz a paleta e desenha as silhuetas. A edição nativa acrescenta a Rajada de Kaze e o Selo de Fogo de Akane como poderes distintos. A esquiva continua disponível para todos.
+- **Tsuki** tem 205 poses. O [esqueleto 2D](../tools/pixel_rig.mjs) e a [coreografia](../tools/tsuki.mjs) posicionam pés, tronco, mãos, arco, cabelo e faixa. A pose de ataque coincide com o instante em que o Fio Lunar alcança o adversário. O [registro de arte](../packaging/combo/arte.md) descreve a criação do retrato e da capa do Combo.
 
-O jogo e o exportador funcionam diretamente com as folhas versionadas. Para refazê-las, mantenha a edição web ao lado deste projeto na revisão indicada, instale as dependências dela com `npm ci` e, na raiz deste repositório, execute
+O jogo e o exportador funcionam diretamente com as folhas versionadas. Para refazê-las com o kit local, execute `the-last-arrow-dev animacoes`. O kit usa `.local/fontes-elenco` com os seis modelos GLB de Kaze e Akane em `public/assets/models`, Three.js 0.187.0 e sharp 0.35.5. O diretório fica fora do pacote exportado. Para usar as fontes de outro projeto, mantenha a edição web ao lado deste projeto na revisão indicada, instale as dependências dela com `npm ci` e, na raiz deste repositório, execute
 
 ```bash
 node tools/cast.mjs ../the-last-arrow-web
@@ -17,7 +18,9 @@ godot --headless --path game --script res://tests/cast.gd
 
 ## Som, marca e cenários
 
-- O ícone vem de [brand/icon-512.png](../archive/unity/brand/icon-512.png). O logo, os retratos, as imagens de fundo e a textura de pedra vêm da [pasta de recursos web](https://github.com/LucasOl1337/the-last-arrow-web/tree/11f933a1b7e981e4cccd9e5890f21e1cfd515f58/public/assets).
+Nos quatro cenários de fundo estático, a cor e o desfoque são calculados uma vez na resolução da pintura. As plataformas e os personagens continuam na resolução da partida. Na Cachoeira Sagrada, o efeito da água é atualizado durante o jogo. As folhas, os cipós e as flores de cada plataforma são agrupados na primeira preparação da arena.
+
+- O ícone vem de [brand/icon-512.png](../archive/unity/brand/icon-512.png). O logo, os retratos dos quatro primeiros personagens, as imagens de fundo e a textura de pedra vêm da [pasta de recursos web](https://github.com/LucasOl1337/the-last-arrow-web/tree/11f933a1b7e981e4cccd9e5890f21e1cfd515f58/public/assets).
 - As cinco grades vêm de [level.ts](https://github.com/LucasOl1337/the-last-arrow-web/blob/11f933a1b7e981e4cccd9e5890f21e1cfd515f58/src/sim/level.ts). A edição Godot define posições iniciais, materiais e elementos de cenário em [maps.gd](../game/sim/maps.gd) e [landscape.gd](../game/render/landscape.gd). Templo e Cachoeira compartilham a pintura de fundo. A Cachoeira acrescenta cortinas de água, névoa, cristais e uma paleta azul-violeta. Desativar os efeitos de movimento congela a água.
 - A música `IronDragon1.mp3` e os efeitos de Mizu e Storm vêm do [acervo de áudio](../archive/unity/Assets/ProjectPVP/Resources/ProjectPVP/Audio). Os demais sinais curtos são sintetizados pelo [mixer](../game/audio/mixer.gd).
 - O pacote inclui [os avisos de licença](../packaging/licenses) do Godot e das fontes Barlow e Cinzel. Eles acompanham o executável. A origem em um repositório anterior documenta a procedência técnica. Antes do lançamento comercial, confira a autorização de distribuição dos arquivos de música, sons, ilustrações, modelos e animações.

@@ -32,6 +32,11 @@ func _pump(n: int = 6) -> void:
 
 
 func _initialize() -> void:
+	var addresses := ["127.0.0.1", "10.0.5.2", "100.127.12.1", "100.64.11.4", "100.128.10.2", "169.254.0.1",
+			"10.0.5.2", "::1", "172.32.0.3", "172.16.0.8", "192.168.100.2", "10.0.0.512"]
+	_check(Duel.room_ips(addresses) == PackedStringArray(["10.0.5.2", "172.16.0.8", "192.168.100.2", "100.127.12.1", "100.64.11.4"]),
+			"Endereços locais e privados válidos, sem repetição")
+	_check(Duel.room_ips(addresses, "100.66.10.1")[0] == "100.127.12.1", "Rede do par aparece primeiro")
 	server.started.connect(func(cfg: Dictionary): starts.append(cfg))
 	guest.started.connect(func(cfg: Dictionary): joins.append(cfg))
 	server.ended.connect(func(why: String): endings.append(["server", why]))

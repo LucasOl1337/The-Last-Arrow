@@ -25,6 +25,7 @@ const SPEED := 1260.0
 const GRAVITY := 425.0
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
+const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
 ## Reach in the slower attacks compensates for their longer recovery.
@@ -49,10 +50,20 @@ const HEROES := {
 		"shot": 22, "melee": 34, "melee_cd": 0.50, "reach": 84.0,
 		"ult": 68, "impact": 53, "radius": 102.0, "range": 240.0,
 	},
+	"tsuki": {
+		"run": 417.0, "jump": 875.0, "gravity": 1570.0, "dash": 1000.0, "inherit": 0.7,
+		"shot": 21, "melee": 27, "melee_cd": 0.43, "reach": 76.0,
+		"ult": 59, "impact": 34, "radius": 33.0, "range": 366.0,
+	},
 }
 
 
 static func arrow_velocity(f: Dictionary) -> Vector2:
+	# A snapped input must stay in its chosen lane, including during a
+	# jump or sideways dodge. Preserve a forward boost without cross drift.
+	if f.get("directional", false):
+		var forward := maxf(0.0, f.vel.dot(f.aim))
+		return f.aim * (SPEED + forward * HEROES[f.hero].inherit)
 	return f.aim * SPEED + f.vel * HEROES[f.hero].inherit
 
 

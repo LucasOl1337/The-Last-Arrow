@@ -5,6 +5,7 @@ const SHOT_COLORS := {"normal": Color("ffe5a4"), "bolt": Color("59f9ff"), "bomb"
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "stomp":"Pisada", "melee":"Corpo a corpo",
 	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "kaze":"Rajada", "akane":"Selo de Fogo",
+	"tsuki":"Fio Lunar",
 }
 var state: Dictionary = {}
 var view := Transform2D.IDENTITY
@@ -19,6 +20,9 @@ var _notices := {}
 var _time := 0.0
 var _message_until := 0.0
 var _taken: Array[Rect2] = []
+var pad_family := ""
+var families := []
+var triggers := false
 
 
 func _ready() -> void:
@@ -102,6 +106,8 @@ func _draw() -> void:
 		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
 		center_text(chapter, 800, 356, 26, GOLD, BOLD, 500, true)
 		center_text(str(value), 800, 500, 144, PALE, SERIF, 330, true)
+		if state.round == 1 and pad_family and not families.is_empty():
+			_countdown_controls()
 	elif state.phase == "roundover":
 		_round()
 	elif state.phase == "playing":
@@ -118,6 +124,27 @@ func _draw() -> void:
 		center_text(caption, 800, 879, 17, PALE, BOLD, w)
 	if message:
 		center_text(message, 800, 822, 24, PALE, BOLD, 1380, true)
+
+
+func _countdown_controls() -> void:
+	var rows := {}
+	for seat in families.size():
+		var family: String = families[seat]
+		if family:
+			if not rows.has(family):
+				rows[family] = []
+			rows[family].append("P%d" % (seat + 1 if local_id < 0 else local_id + 1))
+	var y := 708.0 - (rows.size() - 1) * 27.0
+	for family: String in rows:
+		var mixed := rows.size() > 1
+		var width := 976 if mixed else 858
+		strip(Rect2(800 - width * .5, y - 33, width, 51), Color("061a20ed"), EDGE)
+		if mixed:
+			label(" / ".join(rows[family]), 335, y, 18, GOLD, BOLD)
+		pad_hints([["lt" if triggers else "a", "Pulo"], ["rt" if triggers else "x", "Tiro"],
+				["lb", "Esquiva"], ["b", "Golpe"], ["rb" if triggers else "y", "Poder"],
+				["menu", "Pausa"]], 861 if mixed else 800, y, family, CENTER)
+		y += 55
 
 
 func _clock_strip() -> void:
@@ -159,7 +186,15 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	if f.alive:
 		var p := Vector2(x + 226, y + 44)
 		var loaded: bool = f.ult_cd <= 0.0
-		if loaded:
+		var seat: int = f.id if local_id < 0 else 0 if local_id == f.id else -1
+		if loaded and seat >= 0 and seat < families.size() and families[seat]:
+			if triggers:
+				strip(Rect2(p - Vector2(20, 14), Vector2(40, 28)), Color.TRANSPARENT, Color(GOLD, alpha), 6, 2)
+				pad_icon("rb", p, families[seat], 12, alpha)
+			else:
+				draw_arc(p, 15, 0, TAU, 32, Color(GOLD, alpha), 2, true)
+				pad_icon("y", p, families[seat], 12, alpha)
+		elif loaded:
 			diamond(p, 12, Color(GOLD, alpha * .75), true)
 			diamond(p, 7, Color(GOLD, alpha))
 			diamond(p, 3, Color(PALE, alpha))
@@ -248,4 +283,8 @@ func _replay_strip() -> void:
 	center_text("REPRISE PAUSADA" if paused_replay else "ÚLTIMO LANCE    /    0,6×", 800, 48, 21, PALE, BOLD, 520)
 	draw_line(Vector2(505, 862), Vector2(1095, 862), DARK, 6)
 	draw_line(Vector2(505, 862), Vector2(505 + 590 * replay, 862), GOLD, 5)
-	center_text("Espaço / A    Pausar         Esc / B    Voltar", 800, 842, 18, TEXT, BOLD, 710, true)
+	var action := "Continuar" if paused_replay else "Pausar"
+	if pad_family:
+		pad_hints([["a", action], ["b", "Voltar"]], 800, 839, pad_family, CENTER)
+	else:
+		center_text("Espaço    " + action + "         Esc    Voltar", 800, 842, 18, TEXT, BOLD, 710, true)
