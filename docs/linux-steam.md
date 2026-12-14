@@ -9,10 +9,10 @@ Para compilar localmente, instale Godot **4.7.2 stable**, Python 3, Bash, GNU co
 ```bash
 tools/build-linux.sh
 ./jogar
-(cd build && sha256sum -c TheLastArrow-0.6.0-linux-x86_64.tar.gz.sha256)
+(cd build && sha256sum -c TheLastArrow-0.6.1-linux-x86_64.tar.gz.sha256)
 ```
 
-O diretório `build/linux/` é a raiz do depot. O arquivo `build/TheLastArrow-0.6.0-linux-x86_64.tar.gz` serve para distribuição manual. A exportação executa uma partida sem janela e testa o fluxo do Combo com eventos simulados de PlayStation e Xbox no PCK. Se a partida, a reprise ou os controles falharem, a instalação local mantém a versão anterior.
+O diretório `build/linux/` é a raiz do depot. O arquivo `build/TheLastArrow-0.6.1-linux-x86_64.tar.gz` serve para distribuição manual. A exportação executa uma partida sem janela e testa o fluxo do Combo com eventos simulados de PlayStation e Xbox no PCK. Se a partida, a reprise ou os controles falharem, a instalação local mantém a versão anterior.
 
 As preferências ficam em `user://preferencias.cfg`. No Linux, o caminho padrão é `~/.local/share/The Last Arrow/preferencias.cfg`.
 
@@ -58,7 +58,7 @@ Defina `STEAM_COMMON` como a pasta `steamapps/common` da biblioteca que contém 
 
 O [texto em português](../packaging/steam/loja-pt-BR.md) é um rascunho para os campos de [descrição curta e Sobre o jogo](https://partner.steamgames.com/doc/store/page/description). Na seleção de imagens, use pelo menos cinco capturas de partidas reais em formato 16∶9, com no mínimo 1920 × 1080 pixels, conforme as [especificações de recursos da loja](https://partner.steamgames.com/doc/store/assets/standard). Deixe títulos e chamadas promocionais para as áreas próprias. Planeje as cápsulas da página separadamente das capturas.
 
-Depois de exportar, execute `tools/steam-page.sh` em uma sessão gráfica com espaço para uma janela de 1920 × 1080. O script usa Godot, `zip` e `unzip`. Ele abre o PCK exportado, põe os bots para jogar e salva um quadro por arena com o placar normal. [As sementes e os instantes de captura](../tools/store-shots.gd) estão no repositório. O resultado fica em `build/steam/screenshots/` e no arquivo `build/TheLastArrow-0.6.0-Steam-pt-BR.zip`, junto com a descrição. O conteúdo do depot permanece separado.
+Depois de exportar, execute `tools/steam-page.sh` em uma sessão gráfica com espaço para uma janela de 1920 × 1080. O script usa Godot, `zip` e `unzip`. Ele abre o PCK exportado, põe os bots para jogar e salva um quadro por arena com o placar normal. [As sementes e os instantes de captura](../tools/store-shots.gd) estão no repositório. O resultado fica em `build/steam/screenshots/` e no arquivo `build/TheLastArrow-0.6.1-Steam-pt-BR.zip`, junto com a descrição. O conteúdo do depot permanece separado.
 
 ### Partida com som
 
@@ -69,7 +69,7 @@ godot --main-pack "$PWD/build/linux/TheLastArrow.pck" \
   --resolution 1280x720 --write-movie "$PWD/build/partida.avi" --fixed-fps 30 \
   --script "$PWD/tools/match-video.gd"
 ffmpeg -i build/partida.avi -c:v libx264 -crf 16 -pix_fmt yuv420p \
-  -c:a aac -b:a 192k -movflags +faststart build/TheLastArrow-0.6.0-partida.mp4
+  -c:a aac -b:a 192k -movflags +faststart build/TheLastArrow-0.6.1-partida.mp4
 ```
 
 ## Preparação do SteamPipe
