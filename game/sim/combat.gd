@@ -33,6 +33,22 @@ func step() -> void:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
 
 
+## The curtain ignores dodges and spawn protection and credits no one. Arrows
+## it reaches, dropped ones included, are gone; a chest goes once fully covered.
+func curtain(reach: float) -> void:
+	if reach <= 0.0:
+		return
+	for f: Dictionary in state.fighters:
+		if f.alive and R.in_curtain(f.pos.x, f.half.x, reach):
+			_kill(f, -1, "curtain")
+	for i in range(state.arrows.size() - 1, -1, -1):
+		if R.in_curtain(state.arrows[i].pos.x, 0.0, reach):
+			state.arrows.remove_at(i)
+	for i in range(state.chests.size() - 1, -1, -1):
+		if R.in_curtain(state.chests[i].pos.x, -R.CHEST_HALF, reach):
+			state.chests.remove_at(i)
+
+
 func _hit(f: Dictionary, actor: int, cause: String) -> void:
 	if f.alive and f.invuln < 0.000001 and not hits.has(f.id):
 		hits[f.id] = {"actor": actor, "cause": cause}

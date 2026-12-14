@@ -120,6 +120,7 @@ func step(inputs: Array) -> void:
 		if f.alive:
 			_movement.advance(f, _runtime[f.id], orders[f.id])
 	_combat.step()
+	_combat.curtain(R.curtain(state.mode, state.phase, state.remaining))
 	if state.mode != "last" and _phase_ticks > 0:
 		_chest_ticks -= 1
 		if _chest_ticks == 0:
@@ -159,9 +160,10 @@ func _chest() -> void:
 	if state.chests.size() >= 3:
 		return
 	var first := _rng.randi_range(0, _map.safe_feet.size() - 1)
+	var reach := R.curtain(state.mode, state.phase, state.remaining - R.CURTAIN_CHEST_LEAD)
 	for i in _map.safe_feet.size():
 		var p := _map.safe_feet[(first + i) % _map.safe_feet.size()] - Vector2(0, 22)
-		var open := true
+		var open := not R.in_curtain(p.x, R.CHEST_HALF, reach)
 		for f: Dictionary in state.fighters:
 			if f.alive and Maps.delta(p, f.pos).length_squared() < 10000.0:
 				open = false

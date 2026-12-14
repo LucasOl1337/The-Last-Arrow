@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Maps = preload("res://sim/maps.gd")
+
 ## The simulation advances by integer ticks. Durations here are in ticks,
 ## velocities in pixels per second and accelerations in pixels per second².
 const HZ := 120
@@ -25,6 +27,17 @@ const SPEED := 1260.0
 const GRAVITY := 425.0
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
+## Closing curtain. In the last CURTAIN_TIME seconds of a round a lethal wall
+## grows from both sides of the arena and meets in the middle as the clock
+## runs out. Reach grows as progress^CURTAIN_CURVE: a curve above 1 starts
+## slow and tightens at the end, a curve of 1 closes at a constant speed.
+const CURTAIN_TIME := 30.0
+const CURTAIN_CURVE := 2.0
+const CURTAIN_MODES := ["versus", "last"]
+## Chests never spawn where the curtain will be in this many seconds, and
+## vanish once the curtain covers them completely.
+const CURTAIN_CHEST_LEAD := 2.0
+const CHEST_HALF := 27.0
 const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
@@ -72,3 +85,23 @@ static func direction(input: Dictionary, key: String) -> Vector2:
 	if value is Vector2 and value.is_finite():
 		return value.limit_length()
 	return Vector2.ZERO
+
+
+## Distance in arena units the curtain covers from each side, 0 when absent.
+## Derived only from public state, so a guest draws it without extra fields.
+static func curtain(mode: String, phase: String, remaining: float) -> float:
+	if phase != "playing" or mode not in CURTAIN_MODES or remaining >= CURTAIN_TIME:
+		return 0.0
+	var progress := 1.0 - maxf(remaining, 0.0) / CURTAIN_TIME
+	return Maps.WIDTH * 0.5 * pow(progress, CURTAIN_CURVE)
+
+
+## Both sides meet across the seam, so the curtain is one band around x = 0.
+## Returns how far a box of this half width is from touching it (negative inside).
+static func curtain_gap(x: float, half: float, reach: float) -> float:
+	var wrapped := fposmod(x, Maps.WIDTH)
+	return minf(wrapped, Maps.WIDTH - wrapped) - half - reach
+
+
+static func in_curtain(x: float, half: float, reach: float) -> bool:
+	return reach > 0.0 and curtain_gap(x, half, reach) < 0.0
