@@ -145,7 +145,12 @@ func _mouse() -> void:
 	_click(MOUSE_BUTTON_RIGHT, false)
 	_click(MOUSE_BUTTON_LEFT)
 	var frames := _frames()
-	_check(frames[0].aim.is_equal_approx(Vector2(0.6, -0.8)) and frames[0].move == Vector2.LEFT, "Mira livre contra o movimento")
+	_check(frames[0].aim.is_equal_approx(Vector2(1, -1).normalized()) and frames[0].move == Vector2.LEFT
+			and frames[0].directional, "Mouse escolhe a diagonal mais próxima, contra o movimento")
+	for case: Array in [[Vector2(100, -30), Vector2.RIGHT], [Vector2(-40, -100), Vector2.UP],
+			[Vector2(-80, 60), Vector2(-1, 1).normalized()], [Vector2(10, 90), Vector2.DOWN]]:
+		var lane: Vector2 = input.sample(FIGHTERS, ORIGIN + case[0])[0].aim
+		_check(lane.is_equal_approx(case[1]), "Mouse em %s trava em %s" % [case[0], case[1]])
 	_check(frames[0].melee and frames[0].shoot and frames[0].shoot_held, "Botões independentes")
 	_check(frames[1].aim == Vector2.ZERO and not frames[1].melee and not frames[1].shoot, "Mouse não interfere com P2")
 	_key(KEY_Q)

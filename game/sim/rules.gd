@@ -34,6 +34,12 @@ const SPEED := 1260.0
 const GRAVITY := 425.0
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
+## Arrows in flight bend lightly toward the nearest living rival ahead, the
+## assist that makes up for aiming in eight lanes. Range in arena units, cone
+## in radians on each side of the heading, turn in radians per second.
+const SEEK_RANGE := 240.0
+const SEEK_CONE := 0.55
+const SEEK_TURN := 2.0
 ## Closing curtain. In the last CURTAIN_TIME seconds of a round a lethal wall
 ## grows from both sides of the arena and meets in the middle as the clock
 ## runs out. Reach grows as progress^CURTAIN_CURVE: a curve above 1 starts

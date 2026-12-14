@@ -83,6 +83,7 @@ func _run() -> void:
 	await _results()
 	await _lan_setup()
 	app.free()
+	_migration()
 	await create_timer(.45).timeout
 	print("Sessão local: %d verificações, %d falhas." % [checks, failures])
 	quit(1 if failures else 0)
@@ -95,11 +96,11 @@ func _menus() -> void:
 	await _pad(JOY_BUTTON_DPAD_UP)
 	await _pad(JOY_BUTTON_A)
 	_check(app.menu.page == "settings", "Opções pelo controle")
-	_check(app.menu.prefs.layout == "classic" and app.menu.focus == "pad_layout", "Mira direcional por padrão")
+	_check(app.menu.prefs.layout == "mouse" and app.menu.focus == "pad_layout", "Teclado e mouse por padrão no PC")
 	await _click(961, 205)
-	_check(app.menu.prefs.layout == "mouse", "Clique na seta esquerda do valor")
+	_check(app.menu.prefs.layout == "platform", "Clique na seta esquerda do valor")
 	await _click(1251, 205)
-	_check(app.menu.prefs.layout == "classic", "Clique na seta direita do valor")
+	_check(app.menu.prefs.layout == "mouse", "Clique na seta direita do valor")
 	await _click(780, 800)
 	_check(app.menu.page == "test_pad" and app.menu.pad_check.visible, "Teste de controle no PC")
 	await _tap(KEY_ESCAPE)
@@ -108,7 +109,7 @@ func _menus() -> void:
 	await _click(1420, 803)
 	_check(app.menu.page == "settings" and not app.menu.pad_check.visible, "Voltar do teste com o mouse")
 	await _tap(KEY_F10)
-	_check(Preferences.read().layout == "classic" and Preferences.read().muted, "Preferências persistentes")
+	_check(Preferences.read().layout == "mouse" and Preferences.read().muted, "Preferências persistentes")
 	await _tap(KEY_F10)
 	await _tap(KEY_ESCAPE)
 	await _tap(KEY_ENTER)
@@ -236,3 +237,20 @@ func _lan_setup() -> void:
 	_check(app.menu.page == "confirm" and app.menu.focus == "back", "Sair pede confirmação")
 	await _tap(KEY_ENTER)
 	_check(app.mode == "home" and app.menu.page == "title", "Cancelar saída")
+
+
+# Files saved before version 2 kept "classic" as the old default. Only that
+# choice moves to the mouse, once; a choice saved afterwards is kept.
+func _migration() -> void:
+	var old := ConfigFile.new()
+	old.set_value("jogo", "layout", "classic")
+	old.set_value("jogo", "music", 2)
+	old.set_value("jogo", "pad_layout", "triggers")
+	old.set_value("jogo", "muted", true)
+	old.save(Preferences.FILE)
+	var prefs := Preferences.read()
+	_check(prefs.layout == "mouse" and prefs.music == 2 and prefs.pad_layout == "triggers" and prefs.muted,
+			"Migração troca só o teclado de P1")
+	prefs.layout = "classic"
+	Preferences.store(prefs)
+	_check(Preferences.read().layout == "classic", "Escolha feita depois da migração fica salva")

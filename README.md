@@ -30,6 +30,8 @@ Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, es
 | Última Flecha | Mesma disputa com uma flecha por participante e sem baús. |
 | Caçada | Some abates durante dois minutos. Os arqueiros voltam após a eliminação. |
 
+A mira tem oito direções, como no controle. Em voo, a flecha curva de leve na direção do rival mais próximo à frente, se não houver parede no caminho.
+
 No Versus e na Última Flecha, uma cortina mortal surge nas laterais nos últimos 30 segundos e fecha no centro quando o tempo acaba. Encostar nela elimina na hora. Se ninguém vencer antes, a rodada empata.
 
 A arena continua pela borda oposta. Segure o pulo para subir mais, salte na parede ou aproveite o impulso logo após a esquiva. Você pode aparar uma flecha com o golpe corpo a corpo e eliminar um rival ao cair sobre ele. A joia dourada no placar indica que o poder está pronto.
@@ -74,17 +76,18 @@ Ligue os controles antes de abrir o jogo pelo Combo. Em **Opções**, pressione 
 
 ## Teclado no PC
 
-| Ação | P1 clássico | P2 |
+| Ação | P1 teclado e mouse | P2 |
 | --- | --- | --- |
-| Andar e mirar | WASD | IJKL |
+| Andar | WASD | IJKL |
+| Mirar | Mouse | IJKL |
 | Pular | Espaço | Enter |
-| Atirar | Q | Ctrl direito |
+| Atirar | Q ou clique esquerdo | Ctrl direito |
 | Esquivar | Shift esquerdo | Shift direito ou M |
-| Golpe corpo a corpo | E | Alt direito |
+| Golpe corpo a corpo | E ou clique direito | Alt direito |
 | Poder | R | P |
 | Pausar | Esc | Esc |
 
-Fora do Combo, P1 pode escolher **Teclado e mouse** ou **Plataforma** em **Opções**. Nos dois casos o mouse mira, o clique esquerdo dispara e o direito golpeia. Em Plataforma, W pula e Espaço esquiva. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
+No PC, P1 começa em **Teclado e mouse**. Segure Q ou o clique esquerdo para armar o arco, aponte com o mouse e solte para atirar. A mira trava na mais próxima das oito direções. Em **Opções → Teclado de P1**, **Clássico** mira com WASD e **Plataforma** pula com W e esquiva com Espaço, mantendo a mira no mouse. Em Plataforma, W pula e Espaço esquiva. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
 
 ## Desenvolvimento
 

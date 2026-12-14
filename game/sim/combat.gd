@@ -266,6 +266,7 @@ func _sever(a: Dictionary, f: Dictionary) -> void:
 func _projectiles() -> void:
 	var flying: Array[Dictionary] = []
 	var steps := 1
+	var reach := R.curtain(state.mode, state.phase, state.remaining)
 	for i in range(state.arrows.size() - 1, -1, -1):
 		var a: Dictionary = state.arrows[i]
 		a.age += R.DT
@@ -275,6 +276,7 @@ func _projectiles() -> void:
 				state.arrows.remove_at(i)
 			continue
 		a.vel.y += (R.BOLT_GRAVITY if a.kind == "bolt" else R.GRAVITY) * R.DT
+		_seek(a, reach)
 		a.angle = a.vel.angle()
 		steps = maxi(steps, ceili(a.vel.length() * R.DT / 6.0))
 		flying.append(a)
@@ -320,6 +322,37 @@ func _projectiles() -> void:
 				state.arrows.erase(a)
 			else:
 				_drop(a, 0.0)
+
+
+## Turns a flying arrow toward the nearest living rival within SEEK_RANGE and
+## SEEK_CONE of its heading, in clear line, by at most SEEK_TURN per second.
+## Stuck and dropped arrows never get here. An arrow whose owner died flies on
+## straight, and while the curtain closes no arrow bends across its seam.
+func _seek(a: Dictionary, reach: float) -> void:
+	if a.owner < 0 or a.owner >= state.fighters.size() or not state.fighters[a.owner].alive:
+		return
+	var speed: float = a.vel.length()
+	if speed < 1.0:
+		return
+	var heading: Vector2 = a.vel / speed
+	var best := Vector2.ZERO
+	var nearest := R.SEEK_RANGE * R.SEEK_RANGE
+	for f: Dictionary in state.fighters:
+		if not f.alive or f.id == a.owner:
+			continue
+		var d := Maps.delta(a.pos, f.pos)
+		if reach > 0.0 and absf(d.x - (f.pos.x - a.pos.x)) > 0.5:
+			continue
+		var distance := d.length_squared()
+		if distance >= nearest or distance < 1.0 or absf(heading.angle_to(d)) > R.SEEK_CONE:
+			continue
+		if not grid.clear_line(a.pos, f.pos):
+			continue
+		best = d
+		nearest = distance
+	if best != Vector2.ZERO:
+		var limit := R.SEEK_TURN * R.DT
+		a.vel = a.vel.rotated(clampf(heading.angle_to(best), -limit, limit))
 
 
 func _impact(a: Dictionary) -> void:

@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_treasure_and_modes()
 	_covered_opponent()
 	_curtain()
+	_seeking()
 	_replay()
 	print("Simulation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
@@ -639,3 +640,56 @@ func _replay() -> void:
 	_expect(plain, "dynamic state and events retain string keys")
 	_expect(saved.tick == 0 and saved.phase == "countdown", "deep snapshot stays isolated")
 	_expect(bytes_to_var(var_to_bytes(a.state)) == a.state, "display state serializes losslessly")
+
+
+# Returns how far one tick turned a fresh arrow beyond gravity, in radians.
+func _bend(a: Arena, from: Vector2, heading: Vector2, owner := 0) -> float:
+	a.state.arrows.clear()
+	var arrow := a._combat._arrow(owner, "normal", from, heading.normalized() * R.SPEED)
+	var straight: Vector2 = arrow.vel + Vector2(0, R.GRAVITY * R.DT)
+	a._combat._projectiles()
+	return straight.angle_to(arrow.vel)
+
+
+func _seeking() -> void:
+	var a := _arena()
+	var rival: Dictionary = a.state.fighters[1]
+	rival.pos = Vector2(400, 768)
+	var turn := R.SEEK_TURN * R.DT
+	var lift := Vector2.RIGHT.rotated(-0.3)
+	_expect(is_equal_approx(_bend(a, Vector2(200, 768), lift), turn), "arrow bends toward a rival ahead")
+	_expect(is_zero_approx(_bend(a, Vector2(200, 768), Vector2(1, -1))), "no bend outside the cone")
+	_expect(is_zero_approx(_bend(a, Vector2(100, 768), lift)), "no bend beyond range")
+	_expect(is_zero_approx(_bend(a, Vector2(600, 768), lift)), "no bend toward a rival behind")
+	a.state.fighters[0].alive = false
+	_expect(is_zero_approx(_bend(a, Vector2(200, 768), lift)), "the arrow of a dead archer flies straight")
+	a.state.fighters[0].alive = true
+	rival.alive = false
+	_expect(is_zero_approx(_bend(a, Vector2(200, 768), lift)), "no bend toward the fallen")
+	rival.alive = true
+	var stuck := a._combat._arrow(0, "normal", Vector2(300, 768), Vector2.ZERO)
+	stuck.stuck = true
+	a._combat._projectiles()
+	_expect(stuck.vel == Vector2.ZERO, "stuck arrows stay put")
+	# Across the seam the rival is near, but the closing curtain lies between.
+	rival.pos = Vector2(40, 768)
+	var arrow := a._combat._arrow(0, "normal", Vector2(1500, 768), lift * R.SPEED)
+	var before: Vector2 = arrow.vel
+	a._combat._seek(arrow, 0.0)
+	_expect(not arrow.vel.is_equal_approx(before), "bends across the seam without curtain")
+	arrow.vel = before
+	a._combat._seek(arrow, 30.0)
+	_expect(arrow.vel == before, "never bends across the curtain seam")
+	var wall := Arena.new()
+	wall.setup({"humans": 2, "bots": 0, "map": "totem", "seed": 7})
+	_run(wall, R.COUNTDOWN)
+	var hidden := Vector2(1150, 425)
+	wall.state.fighters[1].pos = hidden
+	wall.state.fighters[0].pos = Vector2(100, 100)
+	var path: Vector2 = hidden - Vector2(950, 425)
+	_expect(not wall._map.solid(hidden) and not wall._map.clear_line(Vector2(950, 425), hidden)
+			and is_zero_approx(_bend(wall, Vector2(950, 425), path.rotated(-0.3))), "no bend through walls")
+	wall.state.fighters[1].pos = Vector2(1150, 275)
+	_expect(wall._map.clear_line(Vector2(950, 275), Vector2(1150, 275))
+			and is_equal_approx(_bend(wall, Vector2(950, 275), Vector2.RIGHT.rotated(0.3)), -turn), "bends in clear air over a wall")
+
