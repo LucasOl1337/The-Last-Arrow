@@ -378,17 +378,30 @@ func _chest(p: Vector2, _kind: String) -> void:
 	_sprite(CHEST, CHEST_INK, o)
 
 
-func _aim_marker(f: Dictionary) -> void:
+static func aim_step(f: Dictionary) -> int:
 	var aim: Vector2 = f.get("aim", Vector2.RIGHT)
 	if aim.length_squared() < .01:
 		aim = Vector2(f.facing, 0)
-	var step := posmod(roundi(atan2(-aim.y, aim.x) / (PI * .25)), 8)
+	return posmod(roundi(atan2(-aim.y, aim.x) / (PI * .25)), 8)
+
+
+## Share the exact marker position with the HUD, including screen wrap.
+static func aim_cells(f: Dictionary, step: int) -> Array[Vector2i]:
 	var dir := Vector2(cos(step * PI * .25), -sin(step * PI * .25)).round()
 	var reach := AIM_DIAGONAL_REACH
 	if dir.y == 0:
 		reach = Vector2(AIM_SIDE, 0)
 	elif dir.x == 0:
 		reach = Vector2(0, AIM_UPRIGHT)
+	var offset := dir * reach * U
+	var positions: Array[Vector2i] = []
+	for shift in _wrap(f.pos, 80.0):
+		positions.append(_cell(f.pos + shift + offset))
+	return positions
+
+
+func _aim_marker(f: Dictionary) -> void:
+	var step := aim_step(f)
 	var rows: Array = AIM_RIGHT if step % 2 == 0 else AIM_DIAGONAL
 	var size := Vector2i(rows[0].length(), rows.size())
 	var cells: Dictionary = {}
@@ -400,8 +413,7 @@ func _aim_marker(f: Dictionary) -> void:
 					q = Vector2i(q.y, -q.x)
 				cells[q] = true
 	var fill: Color = Paint.SLOT[f.id] if f.id >= 0 and f.id < 4 else Paint.GOLD
-	for shift in _wrap(f.pos, 80.0):
-		var o := _cell(f.pos + shift + dir * reach * U)
+	for o in aim_cells(f, step):
 		for q: Vector2i in cells:
 			for n: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
 				if not cells.has(q + n):
@@ -508,7 +520,7 @@ static func _in_triangle(p: Vector2i, a: Vector2i, b: Vector2i, c: Vector2i) -> 
 	return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
 
 
-func _wrap(p: Vector2, margin: float) -> Array[Vector2]:
+static func _wrap(p: Vector2, margin: float) -> Array[Vector2]:
 	var offsets: Array[Vector2] = [Vector2.ZERO]
 	if p.x < margin or p.x > Maps.WIDTH - margin:
 		offsets.append(Vector2(Maps.WIDTH if p.x < margin else -Maps.WIDTH, 0))

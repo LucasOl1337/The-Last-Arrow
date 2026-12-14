@@ -1,6 +1,7 @@
 extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
+const Effects := preload("res://render/effects.gd")
 const SHOT_COLORS := {"normal": Color("ffe5a4"), "bolt": Color("59f9ff"), "bomb": Color("ff7853")}
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "stomp":"Pisada", "melee":"Corpo a corpo",
@@ -104,6 +105,11 @@ func _draw() -> void:
 			var h := (15.0 if f.action == "crouch" else 23.0) * zoom
 			var feet := _screen(f.pos + Vector2.DOWN * f.half.y)
 			_taken.append(Rect2(feet - Vector2(8 * zoom, h), Vector2(16 * zoom, h)))
+			if f.get("charging", false) or f.action == "aim":
+				# Keep the marker and its black outline visible under every tag.
+				for cell in Effects.aim_cells(f, Effects.aim_step(f)):
+					var center := Vector2(cell)
+					_taken.append(Rect2(center - Vector2(6, 6), Vector2(13, 13)))
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_tag(f)
@@ -153,7 +159,7 @@ func _countdown_controls() -> void:
 			if not rows.has(family):
 				rows[family] = []
 			rows[family].append("P%d" % (seat + 1 if local_id < 0 else local_id + 1))
-	var y := 214 - (rows.size() - 1) * 9
+	var y := 190 - (rows.size() - 1) * 10
 	for family: String in rows:
 		var mixed := rows.size() > 1
 		var pairs := [["lt" if triggers else "a", "Pulo"], ["rt" if triggers else "x", "Tiro"],
@@ -223,9 +229,17 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	_power(f, Vector2(x + 92, y + 11), alpha, not f.ammo.is_empty())
 
 
+func power_family(id: int) -> String:
+	var seat := id if local_id < 0 else 0 if local_id == id else -1
+	return families[seat] if seat >= 0 and seat < families.size() else ""
+
+
 ## Power gem: fills from the bottom while charging and glows when ready.
 func _power(f: Dictionary, p: Vector2, alpha: float, room: bool) -> void:
 	if f.ult_cd <= 0.0:
+		var family := power_family(f.id)
+		if family:
+			pad_glyph("rb" if triggers else "y", p - Vector2(18, 3), family, alpha)
 		gem(p, 3, Color(GOLD, alpha))
 		gem(p, 1, Color(PALE, alpha))
 		return
@@ -269,7 +283,7 @@ func _tag(f: Dictionary) -> void:
 	var head := feet - roundf((15.0 if f.action == "crouch" else 23.0) * zoom)
 	var rect := Rect2(x - 1, head - 9, w + 2, 8)
 	var found := false
-	for y in [head - 9, head - 18, feet + 2]:
+	for y in [head - 9, head - 18, head - 25, feet + 2]:
 		rect.position.y = y
 		if y > 0 and y < 258 and not _taken.any(func(other): return other.intersects(rect)):
 			found = true

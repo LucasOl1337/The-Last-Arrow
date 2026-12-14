@@ -467,6 +467,9 @@ func _four_pads() -> void:
 	await _taps([START], REPLACEMENT)
 	_check(app.state.fighters.size() == 4 and app.hud.families == ["ps","xbox","ps","xbox"] and app.hud.triggers,
 			"quatro controles mistos identificados")
+	_check(app.hud.power_family(0) == "ps" and app.hud.power_family(1) == "xbox"
+			and app.hud.power_family(2) == "ps" and app.hud.power_family(3) == "xbox",
+			"família do poder por assento")
 	if app.state.fighters.size() != 4:
 		return
 	_step(54)
@@ -482,6 +485,22 @@ func _four_pads() -> void:
 		var f: Dictionary = app.state.fighters[i]
 		_check(f.charging and f.aim.is_equal_approx(directions[i].normalized()), "mira independente de P%d" % (i+1))
 	await _frame("aim-four")
+	if capture:
+		# Test the actual transparent HUD layer, independent of display scale.
+		# P1 is aiming straight up in this exchange, directly under the old tag.
+		var layer := app.hud.get_viewport().get_texture().get_image()
+		var first: Dictionary = app.state.fighters[0]
+		var center: Vector2i = Main.Effects.aim_cells(first, Main.Effects.aim_step(first))[0]
+		var marker := Rect2i(center - Vector2i(5, 5), Vector2i(11, 11))
+		_check(not layer.get_region(marker).get_used_rect().has_area(), "P1 não esconde a seta vertical")
+		for x: int in Main.Hud.SEATS[4]:
+			var glyph := layer.get_region(Rect2i(x + 67, 5, 15, 9))
+			var bright := 0
+			for y in glyph.get_height():
+				for col in glyph.get_width():
+					if glyph.get_pixel(col, y).get_luminance() > .78:
+						bright += 1
+			_check(bright > 4, "ícone de poder no cartão de x=%d" % x)
 	for id: int in ids:
 		_axis(JOY_AXIS_RIGHT_X, .0, id)
 		_axis(JOY_AXIS_TRIGGER_RIGHT, .0, id)
