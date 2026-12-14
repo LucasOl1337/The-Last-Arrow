@@ -1,7 +1,12 @@
 extends Control
 
-# Draw the menus and the match overlay on the same 1600×900 canvas.
+## Pixel kit for the menus and the match overlay. Nodes stay 1600×900 in size and
+## receive input in those units, but they draw on the 480×270 interface grid:
+## call px_space() at the start of _draw and use whole pixel coordinates.
 const VIEW := Rect2(0, 0, 1600, 900)
+const GRID := Vector2i(480, 270)
+## Arena units per interface pixel.
+const PX := 1600.0 / 480.0
 const GOLD := Color("ffd783")
 const PALE := Color("fff0cd")
 const TEXT := Color("f3f6ef")
@@ -11,6 +16,11 @@ const EDGE := Color("53726a")
 const HINT := Color("8bdec3")
 const FINE := Color("659388")
 const RED := Color("ff9883")
+const INK := Color("030b0d")
+const PANEL := Color("0a2226")
+const RAISED := Color("163a37")
+const BRONZE := Color("8a6128")
+const CLEAR := Color(0, 0, 0, 0)
 const SLOT := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const PadStyle := preload("res://controls/pad_style.gd")
 const HEROES := preload("res://sim/rules.gd").ROSTER
@@ -31,173 +41,425 @@ const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas",
 }
-const MAP_IMAGES := {
-	"moss": preload("res://art/bg/ruins.jpg"),
-	"totem": preload("res://art/bg/templo.jpg"),
-	"canopy": preload("res://art/bg/copas.jpg"),
-	"falls": preload("res://art/bg/templo.jpg"),
-	"roots": preload("res://art/bg/canopy.jpg"),
+## Interface art baked by tools/pixel_ui.py at its final pixel size.
+## Arena pictures: backdrop and platforms from the game's own art.
+const BACKDROPS := {
+	"moss": preload("res://art/ui/px/map_moss.png"),
+	"totem": preload("res://art/ui/px/map_totem.png"),
+	"canopy": preload("res://art/ui/px/map_canopy.png"),
+	"falls": preload("res://art/ui/px/map_falls.png"),
+	"roots": preload("res://art/ui/px/map_roots.png"),
 }
-const PORTRAITS := {
-	"mizu": preload("res://art/ui/portrait_mizu.jpg"),
-	"storm": preload("res://art/ui/portrait_storm.jpg"),
-	"kaze": preload("res://art/ui/portrait_kaze.jpg"),
-	"akane": preload("res://art/ui/portrait_akane.jpg"),
-	"tsuki": preload("res://art/ui/portrait_tsuki.jpg"),
+## Whole arena at 480×270, kept under its old name for tools/poses.gd.
+const MAP_IMAGES := BACKDROPS
+## The same arena at a third of the size, cropped to its playable rows.
+const MAP_CARDS := {
+	"moss": preload("res://art/ui/px/card_moss.png"),
+	"totem": preload("res://art/ui/px/card_totem.png"),
+	"canopy": preload("res://art/ui/px/card_canopy.png"),
+	"falls": preload("res://art/ui/px/card_falls.png"),
+	"roots": preload("res://art/ui/px/card_roots.png"),
 }
-const LOGO := preload("res://art/ui/logo.png")
-const KEY_ART := preload("res://art/bg/key.jpg")
-const SANS := preload("res://art/fonts/Barlow-Medium.ttf")
-const BOLD := preload("res://art/fonts/Barlow-Bold.ttf")
-const SERIF := preload("res://art/fonts/Cinzel.ttf")
+const FACES := {
+	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],
+	"storm": [preload("res://art/ui/px/storm_card.png"), preload("res://art/ui/px/storm_row.png")],
+	"kaze": [preload("res://art/ui/px/kaze_card.png"), preload("res://art/ui/px/kaze_row.png")],
+	"akane": [preload("res://art/ui/px/akane_card.png"), preload("res://art/ui/px/akane_row.png")],
+	"tsuki": [preload("res://art/ui/px/tsuki_card.png"), preload("res://art/ui/px/tsuki_row.png")],
+}
+const LOGO := preload("res://art/ui/px/logo.png")
+const LOGO_SMALL := preload("res://art/ui/px/logo_small.png")
+const KEY_ART := preload("res://art/ui/px/title.png")
+## Ark Pixel 10 px: one design pixel per interface pixel at size 10.
+const FONT := preload("res://art/fonts/ArkPixel-10px.ttf")
+const SIZE := 10
+const LINE := 11
+## Micro 5 at 11 px: 5 px capitals for labels inside the arena.
+const TINY := preload("res://art/fonts/Micro5-Regular.ttf")
+const TINY_SIZE := 11
+const SANS := FONT
+const BOLD := FONT
+const SERIF := FONT
 const LEFT := HORIZONTAL_ALIGNMENT_LEFT
 const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
+const AROUND := [Vector2(-1, -1), Vector2(0, -1), Vector2(1, -1), Vector2(-1, 0),
+		Vector2(1, 0), Vector2(-1, 1), Vector2(0, 1), Vector2(1, 1)]
 
 
-func label(value: String, x: float, baseline: float, px: int, color := TEXT, font: Font = SANS,
-		width := -1.0, align := LEFT, shadow := false) -> void:
-	var at := Vector2(roundf(x), roundf(baseline))
-	if shadow:
-		draw_string_outline(font, at + Vector2(0, 2), value, align, width, px, 5, Color(0.01, 0.035, 0.042, 0.8))
-	draw_string(font, at, value, align, width, px, color)
+## Drawing commands after this use interface pixels.
+func px_space() -> void:
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * PX)
 
 
-func center_text(value: String, x: float, baseline: float, px: int, color := TEXT, font: Font = BOLD,
-		width := 720.0, shadow := false) -> void:
-	label(value, x - width * .5, baseline, px, color, font, width, CENTER, shadow)
+func unit_space() -> void:
+	draw_set_transform(Vector2.ZERO)
 
 
-func diamond(at: Vector2, radius: float, color: Color, outline := false) -> void:
-	var points := PackedVector2Array([at + Vector2.UP * radius, at + Vector2.RIGHT * radius,
-		at + Vector2.DOWN * radius, at + Vector2.LEFT * radius])
-	if outline:
-		points.append(points[0])
-		draw_polyline(points, color, 1.6, true)
-	else:
-		draw_colored_polygon(points, color)
+## A rectangle given in interface pixels, in the 1600×900 units used by input.
+static func to_units(r: Rect2) -> Rect2:
+	return Rect2(r.position * PX, r.size * PX)
 
 
-func strip(r: Rect2, fill: Color, stroke: Color, cut := 8.0, weight := 1.5) -> void:
-	var a := r.position
-	var b := r.end
-	var shape := PackedVector2Array([a + Vector2(cut, 0), Vector2(b.x - cut, a.y), Vector2(b.x, a.y + cut),
-		b - Vector2(0, cut), b - Vector2(cut, 0), Vector2(a.x + cut, b.y), Vector2(a.x, b.y - cut), a + Vector2(0, cut)])
-	draw_colored_polygon(shape, fill)
-	if stroke.a > 0:
-		shape.append(shape[0])
-		draw_polyline(shape, stroke, weight, true)
+static func measure(value: String, scale := 1) -> int:
+	return int(FONT.get_string_size(value, LEFT, -1, SIZE * scale).x)
 
 
-func ornament(x: float, y: float, width: float, color := GOLD) -> void:
-	for side in [-1, 1]:
-		var o := Vector2(x, y)
-		draw_line(o + Vector2(13 * side, 0), o + Vector2(width * .5 * side, 0), Color(color, .52), 1.5, true)
-		diamond(o + Vector2(width * .5 * side, 0), 3.5, color)
-	diamond(Vector2(x, y), 8, color, true)
-	diamond(Vector2(x, y), 3.5, color)
+static func measure_tiny(value: String) -> int:
+	return int(TINY.get_string_size(value, LEFT, -1, TINY_SIZE).x)
 
 
-func arrow_tip(at: Vector2, right: bool, color: Color, radius := 8.0) -> void:
-	var sign_x := 1.0 if right else -1.0
-	draw_polyline(PackedVector2Array([at + Vector2(-sign_x * radius * .45, -radius),
-			at + Vector2(sign_x * radius * .5, 0), at + Vector2(-sign_x * radius * .45, radius)]), color, 2.6, true)
+## Text on whole pixels. `x` is the left edge, the centre or the right edge
+## according to `align`. `ink` draws a one pixel outline, `shadow` a drop shadow.
+func write(value: String, x: float, baseline: float, color := TEXT, scale := 1, align := LEFT,
+		ink := CLEAR, shadow := CLEAR) -> void:
+	_text(FONT, SIZE * scale, measure(value, scale), value, x, baseline, color, align, ink, shadow)
 
 
-func gradient(r: Rect2, top: Color, bottom: Color, horizontal := false) -> void:
-	var corners := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-	draw_polygon(corners, PackedColorArray([top, bottom if horizontal else top, bottom, top if horizontal else bottom]))
+## Small label in Micro 5 for the arena overlay.
+func tiny(value: String, x: float, baseline: float, color := TEXT, align := LEFT, ink := CLEAR) -> void:
+	_text(TINY, TINY_SIZE, measure_tiny(value), value, x, baseline, color, align, ink, CLEAR)
 
 
-func portrait(hero: String, r: Rect2, tint := Color.WHITE) -> void:
-	var source: Texture2D = PORTRAITS[hero]
-	var dims := source.get_size()
-	var use_size := r.size / maxf(r.size.x / dims.x, r.size.y / dims.y)
-	draw_texture_rect_region(source, r, Rect2((dims - use_size) * Vector2(.5, .33), use_size), tint)
+func _text(font: Font, size: int, width: int, value: String, x: float, baseline: float, color: Color,
+		align: HorizontalAlignment, ink: Color, shadow: Color) -> void:
+	var left := x
+	if align != LEFT:
+		left -= width * (.5 if align == CENTER else 1.0)
+	var at := Vector2(roundf(left), roundf(baseline))
+	if ink.a > 0:
+		for offset: Vector2 in AROUND:
+			draw_string(font, at + offset, value, LEFT, -1, size, ink)
+	elif shadow.a > 0:
+		draw_string(font, at + Vector2(0, 1), value, LEFT, -1, size, shadow)
+		draw_string(font, at + Vector2(1, 1), value, LEFT, -1, size, shadow)
+	draw_string(font, at, value, LEFT, -1, size, color)
 
 
-func key_cap(x: float, y: float, key: String, caption: String, bright := false) -> float:
-	var w := maxf(32, BOLD.get_string_size(key, LEFT, -1, 16).x + 20)
-	strip(Rect2(x, y - 22, w, 30), Color("0b2025"), GOLD if bright else EDGE, 5)
-	center_text(key, x + w / 2, y - 1, 16, GOLD if bright else PALE, BOLD, w)
-	label(caption, x + w + 10, y, 19, PALE if bright else MUTED)
-	return x + w + 10 + SANS.get_string_size(caption, LEFT, -1, 19).x + 27
+## Greedy word wrap for the pixel font.
+static func wrap_text(value: String, width: int, scale := 1) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var line := ""
+	for word in value.split(" ", false):
+		var next := word if line.is_empty() else line + " " + word
+		if line and measure(next, scale) > width:
+			lines.append(line)
+			line = word
+		else:
+			line = next
+	if line:
+		lines.append(line)
+	return lines
 
 
-# Geometric glyphs keep the PlayStation shapes legible even on systems
+## Writes wrapped text and returns the baseline after the last line.
+func paragraph(value: String, x: float, baseline: float, width: int, color := TEXT, step := LINE) -> float:
+	for line in wrap_text(value, width):
+		write(line, x, baseline, color)
+		baseline += step
+	return baseline
+
+
+func fill(x: float, y: float, w: float, h: float, color: Color) -> void:
+	draw_rect(Rect2(roundf(x), roundf(y), roundf(w), roundf(h)), color)
+
+
+## Panel with a one pixel border and cut corners. `step` 2 adds a second stair.
+func box(r: Rect2, inside: Color, edge: Color, step := 1, glow := CLEAR) -> void:
+	var x := roundf(r.position.x)
+	var y := roundf(r.position.y)
+	var w := roundf(r.size.x)
+	var h := roundf(r.size.y)
+	fill(x + 1, y + 1, w - 2, h - 2, inside)
+	if step > 1:
+		for corner: Vector2 in [Vector2(x + 1, y + 1), Vector2(x + w - 2, y + 1),
+				Vector2(x + 1, y + h - 2), Vector2(x + w - 2, y + h - 2)]:
+			draw_rect(Rect2(corner, Vector2.ONE), edge)
+	if edge.a > 0:
+		fill(x + step, y, w - 2 * step, 1, edge)
+		fill(x + step, y + h - 1, w - 2 * step, 1, edge)
+		fill(x, y + step, 1, h - 2 * step, edge)
+		fill(x + w - 1, y + step, 1, h - 2 * step, edge)
+	if glow.a > 0:
+		fill(x + 2, y + 1, w - 4, 1, glow)
+
+
+## Pixel diamond, the gem used for markers and the power indicator.
+func gem(c: Vector2, radius: int, color: Color, hollow := false) -> void:
+	var x := roundf(c.x)
+	var y := roundf(c.y)
+	for dy in range(-radius, radius + 1):
+		var half := radius - absi(dy)
+		if hollow and half > 0:
+			fill(x - half, y + dy, 1, 1, color)
+			fill(x + half, y + dy, 1, 1, color)
+		else:
+			fill(x - half, y + dy, 2 * half + 1, 1, color)
+
+
+static func _span(radius: int, dy: int) -> int:
+	return floori(sqrt(maxf(0.0, (radius + .5) * (radius + .5) - dy * dy)))
+
+
+func disc(c: Vector2, radius: int, color: Color) -> void:
+	for dy in range(-radius, radius + 1):
+		var half := _span(radius, dy)
+		fill(roundf(c.x) - half, roundf(c.y) + dy, 2 * half + 1, 1, color)
+
+
+func ring(c: Vector2, radius: int, color: Color) -> void:
+	for dy in range(-radius, radius + 1):
+		var outer := _span(radius, dy)
+		var inner := _span(radius - 1, dy) if absi(dy) < radius else -1
+		var left := roundf(c.x) - outer
+		var y := roundf(c.y) + dy
+		if inner < 0:
+			fill(left, y, 2 * outer + 1, 1, color)
+		else:
+			fill(left, y, outer - inner, 1, color)
+			fill(roundf(c.x) + inner + 1, y, outer - inner, 1, color)
+
+
+## Small hand drawn icon. Rows use "#" for ink and any other character for gaps.
+func bitmap(rows: Array, at: Vector2, color: Color, flip := false) -> void:
+	var x0 := roundf(at.x)
+	var y0 := roundf(at.y)
+	for y in rows.size():
+		var row: String = rows[y]
+		var start := -1
+		for x in row.length() + 1:
+			var on := x < row.length() and row[x] == "#"
+			if on and start < 0:
+				start = x
+			elif not on and start >= 0:
+				var from := row.length() - x if flip else start
+				fill(x0 + from, y0 + y, x - start, 1, color)
+				start = -1
+
+
+static var _rims := {}
+
+
+## The one pixel ring around a bitmap, as bitmap rows offset by (-1, -1).
+static func rim(rows: Array) -> Array:
+	var key := "|".join(rows)
+	if not _rims.has(key):
+		var h := rows.size()
+		var w: int = rows[0].length()
+		var out := []
+		for y in h + 2:
+			var line := ""
+			for x in w + 2:
+				var hit := false
+				for dy in [-1, 0, 1]:
+					for dx in [-1, 0, 1]:
+						var sy: int = y - 1 + dy
+						var sx: int = x - 1 + dx
+						if sy >= 0 and sy < h and sx >= 0 and sx < w and rows[sy][sx] == "#":
+							hit = true
+				line += "#" if hit else "."
+			out.append(line)
+		_rims[key] = out
+	return _rims[key]
+
+
+## Bitmap with a dark outline, like the arena sprites.
+func inked(rows: Array, at: Vector2, color: Color, ink := INK) -> void:
+	bitmap(rim(rows), at - Vector2.ONE, ink)
+	bitmap(rows, at, color)
+
+
+const CHEVRON := ["#..", "##.", "###", "##.", "#.."]
+
+
+## Filled triangle pointing left or right, centred on `at`.
+func chevron(at: Vector2, right: bool, color: Color) -> void:
+	bitmap(CHEVRON, at - Vector2(1, 2), color, not right)
+
+
+## Horizontal rule with gems, for dialogs and headings.
+func divider(cx: float, y: float, half: int, color := GOLD) -> void:
+	fill(cx - half, y, half - 5, 1, Color(color, .55))
+	fill(cx + 6, y, half - 5, 1, Color(color, .55))
+	gem(Vector2(cx - half - 2, y), 1, color)
+	gem(Vector2(cx + half + 2, y), 1, color)
+	gem(Vector2(cx, y), 3, color, true)
+	gem(Vector2(cx, y), 1, color)
+
+
+## Character portrait baked for cards (26 px) or rows (16 px).
+func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> void:
+	var tex: Texture2D = FACES[hero][1 if small else 0]
+	draw_texture(tex, at.round(), tint)
+
+
+# Controller glyphs. PlayStation shapes are drawn by hand so they stay legible
 # without a symbol font. All positions are normalized SDL button names.
 const PS_COLORS := {"a": Color("80bbff"), "b": Color("ff8076"), "x": Color("ffa3db"), "y": Color("62efd4")}
 const XB_COLORS := {"a": Color("92e97d"), "b": Color("ff786b"), "x": Color("67bdff"), "y": Color("ffdb5c")}
+const PS_SHAPES := {
+	"a": ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+	"b": [".###.", "#...#", "#...#", "#...#", ".###."],
+	"x": ["#####", "#...#", "#...#", "#...#", "#####"],
+	"y": ["..#..", ".#.#.", ".#.#.", "#...#", "#####"],
+}
+const DPAD := ["..#..", "..#..", "#####", "..#..", "..#.."]
+const MENU := ["#####", ".....", "#####", ".....", "#####"]
+const SHARE := ["#.#.#", "#.#.#", ".###.", "..#.."]
+const VIEW_ICON := ["###..", "#.###", "###.#", "..#.#", "..###"]
+const SHOULDERS := ["lb", "rb", "lt", "rt"]
+const GLYPH_BG := Color("09151f")
+const GLYPH_EDGE := Color("8aa6aa")
 
 
-func icon_width(key: String, radius := 16.0) -> float:
-	return radius * (2.85 if key in ["lb", "rb", "lt", "rt"] else 2.0)
+static func glyph_width(key: String) -> int:
+	return 17 if key in SHOULDERS else 13
 
 
-func pad_icon(key: String, p: Vector2, family: String, r := 16.0, alpha := 1.0) -> void:
+## A controller button centred on `c`, 13 px round or 17×11 for shoulders.
+func pad_glyph(key: String, c: Vector2, family: String, alpha := 1.0) -> void:
 	var ps := family == "ps"
-	var bg := Color("09151f", alpha)
+	var bg := Color(GLYPH_BG, alpha)
 	var fg := Color(TEXT, alpha)
-	var edge := Color("8aa6aa", alpha)
-	var weight := maxf(1.65, r * .15)
-	if key in ["lb", "rb", "lt", "rt"]:
-		var size := Vector2(icon_width(key, r), r * 1.78)
-		strip(Rect2(p - size * .5, size), bg, edge, .32 * r, weight * .7)
+	var edge := Color(GLYPH_EDGE, alpha)
+	c = c.round()
+	if key in SHOULDERS:
+		box(Rect2(c - Vector2(8, 5), Vector2(17, 11)), bg, edge)
 		if key in ["lt", "rt"]:
-			draw_line(p + Vector2(-.85, -.65) * r, p + Vector2(.85, -.65) * r, edge, 1, true)
-		center_text(PadStyle.label(key, family), p.x, p.y + r * .38, roundi(r * 1.12), fg, BOLD, size.x)
+			fill(c.x - 5, c.y - 3, 11, 1, Color(edge, alpha * .7))
+		write(PadStyle.label(key, family), c.x + 1, c.y + 4, fg, 1, CENTER)
 		return
-	draw_circle(p, r + 1, bg, true, -1, true)
-	draw_arc(p, r, 0, TAU, 32, edge, maxf(1.2, r * .09), true)
+	disc(c, 6, bg)
+	ring(c, 6, edge)
 	if key in PS_COLORS:
 		var tint := Color(PS_COLORS[key] if ps else XB_COLORS[key], alpha)
-		if not ps:
-			center_text(key.to_upper(), p.x, p.y + .46 * r, roundi(1.34 * r), tint, BOLD, 2 * r)
-			return
-		var d := r * .47
-		match key:
-			"a":
-				for sign_x in [-1, 1]:
-					var v := Vector2(sign_x * d, d)
-					draw_line(p - v, p + v, tint, weight, true)
-			"b": draw_arc(p, .57 * r, 0, TAU, 28, tint, weight, true)
-			"x": draw_rect(Rect2(p - Vector2(d, d), Vector2(d * 2, d * 2)), tint, false, weight, true)
-			"y":
-				draw_polyline(PackedVector2Array([p - Vector2(0, r * .62), p + Vector2(.58, .43) * r,
-					p + Vector2(-.58, .43) * r, p - Vector2(0, r * .62)]), tint, weight, true)
+		if ps:
+			bitmap(PS_SHAPES[key], c - Vector2(2, 2), tint)
+		else:
+			write(key.to_upper(), c.x + 1, c.y + 4, tint, 1, CENTER)
 	elif key == "dpad":
-		for v: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-			var w := v.orthogonal() * r * .21
-			draw_colored_polygon(PackedVector2Array([p + v * r * .14, p + v * r * .32 + w,
-				p + v * r * .74 + w, p + v * r * .74 - w, p + v * r * .32 - w]), fg)
-	elif key == "menu" or (key == "select" and ps):
-		for n in [-1, 0, 1]:
-			if key == "select":
-				var axis := Vector2.UP.rotated(n * .78)
-				draw_line(p + axis * r * .13, p + axis * r * .69, fg, weight, true)
-			else:
-				var offset := Vector2(0, n * r * .36)
-				draw_line(p + offset - Vector2(.51 * r, 0), p + offset + Vector2(.51 * r, 0), fg, weight, true)
+		bitmap(DPAD, c - Vector2(2, 2), fg)
+	elif key == "menu":
+		bitmap(MENU, c - Vector2(2, 2), fg)
 	elif key == "select":
-		for offset: Vector2 in [Vector2(-.55, -.42), Vector2(-.17, -.13)]:
-			var rect := Rect2(p + offset * r, Vector2(.78, .61) * r)
-			draw_rect(rect, bg)
-			draw_rect(rect, fg, false, weight * .75, true)
+		bitmap(SHARE if ps else VIEW_ICON, c - Vector2(2, 2), fg)
 	else:
-		center_text(PadStyle.label(key, family), p.x, p.y + r * .35, roundi(r * 1.02), fg, BOLD, 2 * r)
+		write(PadStyle.label(key, family), c.x + 1, c.y + 4, fg, 1, CENTER)
 
 
-func pad_hints(hints: Array, x: float, y: float, family: String, align := RIGHT, px := 20) -> void:
-	var gap := 31.0
-	var width := -gap
-	for pair: Array in hints:
-		width += icon_width(pair[0]) + 11.0 + SANS.get_string_size(pair[1], LEFT, -1, px).x + gap
+static func hints_width(pairs: Array) -> int:
+	var width := -8
+	for pair: Array in pairs:
+		width += glyph_width(pair[0]) + (3 + measure(pair[1]) if pair[1] else 0) + 8
+	return width
+
+
+## Row of controller glyphs and captions on `baseline`. Returns the width.
+func hints(pairs: Array, x: float, baseline: float, family: String, align := RIGHT, color := TEXT,
+		ink := CLEAR) -> int:
+	var width := hints_width(pairs)
 	if align == RIGHT:
 		x -= width
 	elif align == CENTER:
-		x -= width * .5
-	for pair: Array in hints:
-		var w := icon_width(pair[0])
-		pad_icon(pair[0], Vector2(x + w * .5, y - 7), family)
-		label(pair[1], x + w + 11, y, px, TEXT, SANS, -1, LEFT, true)
-		x += w + 11.0 + SANS.get_string_size(pair[1], LEFT, -1, px).x + gap
+		x -= roundf(width * .5)
+	for pair: Array in pairs:
+		var w := glyph_width(pair[0])
+		pad_glyph(pair[0], Vector2(x + (w - 1) * .5, baseline - 4), family)
+		x += w
+		if pair[1]:
+			write(pair[1], x + 3, baseline, color, 1, LEFT, ink)
+			x += 3 + measure(pair[1])
+		x += 8
+	return width
+
+
+static func keycap_width(key: String, caption: String) -> int:
+	return maxi(13, measure(key) + 6) + 3 + measure(caption)
+
+
+## Keyboard key with its caption. Returns the x after the pair.
+func keycap(x: float, baseline: float, key: String, caption: String, bright := false, ink := CLEAR) -> float:
+	var w := maxi(13, measure(key) + 6)
+	box(Rect2(x, baseline - 9, w, 12), Color("0b2025"), GOLD if bright else EDGE)
+	write(key, x + w * .5, baseline, GOLD if bright else PALE, 1, CENTER)
+	write(caption, x + w + 3, baseline, PALE if bright or ink.a > 0 else MUTED, 1, LEFT, ink)
+	return x + w + 3 + measure(caption) + 9
+
+
+# Unit-space helpers kept for tools that draw directly on the 1600×900 canvas.
+# They convert to the pixel grid and leave the transform as they found it.
+static func _scale(px: float) -> int:
+	return 1 if px < 40 else 2 if px < 90 else 4
+
+
+func label(value: String, x: float, baseline: float, px: int, color := TEXT, _font: Font = SANS,
+		width := -1.0, align := LEFT, shadow := false) -> void:
+	px_space()
+	var at := x / PX
+	if align != LEFT and width > 0:
+		at += width / PX * (.5 if align == CENTER else 1.0)
+	write(value, at, baseline / PX, color, _scale(px), align, CLEAR, INK if shadow else CLEAR)
+	unit_space()
+
+
+func center_text(value: String, x: float, baseline: float, px: int, color := TEXT, _font: Font = BOLD,
+		_width := 720.0, shadow := false) -> void:
+	px_space()
+	write(value, x / PX, baseline / PX, color, _scale(px), CENTER, CLEAR, INK if shadow else CLEAR)
+	unit_space()
+
+
+func diamond(at: Vector2, radius: float, color: Color, outline := false) -> void:
+	px_space()
+	gem(at / PX, maxi(1, roundi(radius / PX)), color, outline)
+	unit_space()
+
+
+func strip(r: Rect2, inside: Color, stroke: Color, _cut := 8.0, _weight := 1.5) -> void:
+	px_space()
+	box(Rect2(r.position / PX, r.size / PX), inside, stroke)
+	unit_space()
+
+
+func ornament(x: float, y: float, width: float, color := GOLD) -> void:
+	px_space()
+	divider(x / PX, y / PX, roundi(width * .5 / PX), color)
+	unit_space()
+
+
+func arrow_tip(at: Vector2, right: bool, color: Color, _radius := 8.0) -> void:
+	px_space()
+	chevron(at / PX, right, color)
+	unit_space()
+
+
+## Flat fill in the average colour. The pixel style avoids gradients.
+func gradient(r: Rect2, top: Color, bottom: Color, _horizontal := false) -> void:
+	draw_rect(r, top.lerp(bottom, .5))
+
+
+func portrait(hero: String, r: Rect2, tint := Color.WHITE) -> void:
+	draw_texture_rect(FACES[hero][0], r, false, tint)
+
+
+func key_cap(x: float, y: float, key: String, caption: String, bright := false) -> float:
+	px_space()
+	var next := keycap(x / PX, y / PX, key, caption, bright)
+	unit_space()
+	return next * PX
+
+
+func icon_width(key: String, _radius := 16.0) -> float:
+	return glyph_width(key) * PX
+
+
+func pad_icon(key: String, p: Vector2, family: String, _r := 16.0, alpha := 1.0) -> void:
+	px_space()
+	pad_glyph(key, p / PX, family, alpha)
+	unit_space()
+
+
+func pad_hints(pairs: Array, x: float, y: float, family: String, align := RIGHT, _px := 20) -> void:
+	px_space()
+	hints(pairs, x / PX, y / PX, family, align, TEXT, INK)
+	unit_space()

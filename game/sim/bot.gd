@@ -30,6 +30,17 @@ var patrol := Vector2.ZERO
 var patrol_end := 0
 var melee_at := 0
 var preferred := 0.0
+## The curtain as the bot plans for it: where it will be this far ahead, and
+## the open space kept between it and the archer's body.
+const CURTAIN_LOOK := 1.2
+const CURTAIN_ROOM := 70.0
+## Start clearing the seam this many seconds before the curtain appears.
+const CURTAIN_WARN := 3.0
+## A dodge must still end clear of the curtain this far ahead.
+const CURTAIN_DODGE := 0.4
+## Planning reach and dodge reach of the curtain this tick, -1 while not coming.
+var reach := -1.0
+var near_reach := -1.0
 
 
 func _init(map_data: Maps, difficulty: String, seed_value: int) -> void:
@@ -57,6 +68,14 @@ func reset() -> void:
 
 
 func think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
+	reach = _curtain(world)
+	near_reach = R.curtain(world.mode, world.phase, world.remaining - CURTAIN_DODGE) if reach >= 0.0 else -1.0
+	var input := _think(world, f, m)
+	_shun_curtain(f, m, input)
+	return input
+
+
+func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	elapsed += 1
 	var input := {}
 	if elapsed % tune.reaction == 1:
@@ -93,7 +112,7 @@ func think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	var d := Maps.delta(f.pos, rival.pos)
 	var distance := d.length()
 	var stats: Dictionary = R.HEROES[f.hero]
-	var visible := grid.clear_line(f.pos, rival.pos)
+	var visible := grid.clear_line(f.pos, rival.pos) and not _across_curtain(world, f.pos, rival.pos)
 	var special := Vector2.ZERO
 	if elapsed >= next_ult and f.ult_cd <= 0.0 and visible:
 		special = _special(f, rival, d, stats)
@@ -244,6 +263,11 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 					goal = a.pos
 
 	var d := Maps.delta(f.pos, goal)
+	if reach >= 0.0:
+		# Both sides are closed: never route through the seam and keep the
+		# goal in the open middle with room to spare.
+		var edge := minf(reach + R.HALF.x + CURTAIN_ROOM, Maps.WIDTH * 0.5)
+		d.x = clampf(goal.x, edge, Maps.WIDTH - edge) - fposmod(f.pos.x, Maps.WIDTH)
 	# Toroidal distance can suggest jumping through the underside of the
 	# opponent's ledge forever. Once the bow has been ready for two seconds
 	# without a clear shot, take the opposite route by dropping off a ledge.
@@ -288,9 +312,9 @@ func _exit(center: Vector2, preferred: float) -> float:
 	var first := signf(preferred) if absf(preferred) > 0.01 else 1.0
 	for i in 17:
 		var offset := Vector2(first * (i + 0.5) * Maps.TILE, 0)
-		if not grid.solid(feet + offset):
+		if not grid.solid(feet + offset) and _open(feet + offset):
 			return first
-		if not grid.solid(feet - offset):
+		if not grid.solid(feet - offset) and _open(feet - offset):
 			return -first
 	return first
 
@@ -310,3 +334,78 @@ func _perch(f: Dictionary) -> Vector2:
 			weight = score
 			best = center
 	return best
+
+
+## How far the curtain will reach shortly, or -1 while it is not coming yet.
+func _curtain(world: Dictionary) -> float:
+	if world.mode not in R.CURTAIN_MODES or world.phase != "playing" \
+			or world.remaining > R.CURTAIN_TIME + CURTAIN_WARN:
+		return -1.0
+	return R.curtain(world.mode, world.phase, world.remaining - CURTAIN_LOOK)
+
+
+## Distance an airborne archer drifts while turning back from this speed.
+static func _glide(speed: float) -> float:
+	return speed * speed / (2.0 * 2550.0)
+
+
+## Whether a dodge ending here is clear of the curtain, without crossing the seam.
+func _clear(x: float, half: float) -> bool:
+	return R.curtain_gap(x, half, maxf(near_reach, 0.0)) > 12.0 and absf(x - Maps.WIDTH * 0.5) < Maps.WIDTH * 0.5
+
+
+## Whether a drop at this point stays clear of the coming curtain.
+func _open(p: Vector2) -> bool:
+	return reach < 0.0 or R.curtain_gap(p.x, R.HALF.x, reach) >= CURTAIN_ROOM
+
+
+func _across_curtain(world: Dictionary, a: Vector2, b: Vector2) -> bool:
+	return R.curtain(world.mode, world.phase, world.remaining) > 0.0 \
+			and absf(fposmod(a.x, Maps.WIDTH) - fposmod(b.x, Maps.WIDTH)) > Maps.WIDTH * 0.5
+
+
+## Runs every tick after the plan: steering, dodges, wall kicks, dash jumps
+## and lunges never carry the archer into the curtain.
+func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
+	if reach < 0.0:
+		return
+	var x := fposmod(f.pos.x, Maps.WIDTH)
+	var inward := 1.0 if x < Maps.WIDTH * 0.5 else -1.0
+	var room := R.curtain_gap(x, f.half.x, reach)
+	var stats: Dictionary = R.HEROES[f.hero]
+	var move: Vector2 = input.get("move", Vector2.ZERO)
+	var out := maxf(0.0, -f.vel.x * inward)
+	if room < CURTAIN_ROOM + _glide(out) and move.x * inward <= 0.0:
+		move.x = inward
+		if f.grounded and grid.blocked(f.pos + Vector2(inward * 4.0, 0), f.half) and m.dash == 0:
+			_jump(input)
+			input.jump_held = true
+	input.move = move
+	if input.get("dash", false):
+		# Dodge along a lane that ends clear of the curtain, upwards if none does.
+		var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
+		var speed: float = absf(dir.x) * stats.dash
+		var travel := speed * R.DASH * R.DT + _glide(speed)
+		if not _clear(x + signf(dir.x) * travel, f.half.x):
+			if _clear(x - signf(dir.x) * travel, f.half.x):
+				input.move = Vector2(-dir.x, dir.y)
+			else:
+				input.move = Vector2(0.0, 1.0 if dir.y > 0.5 else -1.0)
+	if input.get("jump", false):
+		# A dash jump launches along the dash or off a wall. In the air a
+		# press only matters at a wall, now or later from the jump buffer.
+		var push := 0.0
+		if m.dash > 0 and m.dash_x != 0 and not m.boost:
+			var rebound: bool = m.wall == m.dash_x or grid.blocked(f.pos + Vector2(f.vel.x * R.DT, 0), f.half)
+			push = -m.dash_x if rebound else m.dash_x
+		elif not f.grounded and m.wall != 0:
+			push = -m.wall
+		elif not f.grounded and m.coyote == 0:
+			# A buffered press may kick off a wall either way: assume the worst.
+			push = -inward
+		if push * inward < 0.0 and room < 280.0:
+			input.jump = false
+	if input.get("ult", false) and f.hero == "mizu":
+		var lunge: float = R.direction(input, "aim").x * stats.range
+		if lunge * inward < 0.0 and absf(lunge) > room - 20.0:
+			input.erase("ult")

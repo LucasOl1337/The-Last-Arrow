@@ -1,6 +1,5 @@
 extends "res://ui/palette.gd"
 
-const Maps := preload("res://sim/maps.gd")
 const Players := preload("res://controls/players.gd")
 const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
@@ -47,7 +46,6 @@ var _clock := 0.0
 var _entry_time := 0.0
 var _last_motion := Vector2(-100, -100)
 var _select_all_ip := false
-var _map_cache := {}
 var _distribution := {}
 var _total_before_net := Vector2i(1, 1)
 var _preview: Cast
@@ -66,8 +64,6 @@ func _ready() -> void:
 	_preview.hide()
 	pad_check = PadCheck.new()
 	add_child(pad_check)
-	for id in MAPS:
-		_map_cache[id] = Maps.platforms(id)
 	Input.joy_connection_changed.connect(_pad_changed)
 	_refresh_pads()
 
@@ -187,14 +183,15 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	items.clear()
+	px_space()
 	if page == "title":
 		_title()
 		return
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
-		draw_rect(VIEW, Color(.012, .037, .043, .70))
+		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
 	else:
-		draw_texture_rect(MAP_IMAGES[config.map], VIEW, false, Color(.44, .55, .52))
-		gradient(VIEW, Color("08181c96"), Color("041012ee"))
+		draw_texture(BACKDROPS[config.map], Vector2.ZERO, Color(.5, .6, .57))
+		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
 		"settings": _settings()
@@ -202,9 +199,9 @@ func _draw() -> void:
 			_heading("Testar controles", "Aperte um botão ou incline um analógico para escolher o controle.")
 			if using_pad:
 				var caption := PadStyle.label("menu", pad_family) + "   ·   Voltar"
-				pad_hints([["menu", caption]], 1524 if combo else 1230, 815, pad_family, RIGHT, 22)
+				hints([["menu", caption]], 457 if combo else 347, 246, pad_family, RIGHT)
 			if not combo:
-				_button("back", "Voltar  ·  Esc", Rect2(1274, 776, 250, 62))
+				_button("back", "Voltar  ·  Esc", Rect2(357, 233, 100, 19))
 		"guide": _guide()
 		"pause": _pause()
 		"result": _result()
@@ -217,162 +214,179 @@ func _draw() -> void:
 
 func _title() -> void:
 	var motion := 1.0 if prefs.motion else 0.0
-	var offset := Vector2(sin(_clock * .2) * 5, cos(_clock * .25) * 3) * motion
-	draw_texture_rect(KEY_ART, Rect2(Vector2(-8, -6) + offset, Vector2(1616, 912)), false)
-	gradient(Rect2(0, 0, 1600, 237), Color("08181caa"), Color("04141600"))
-	gradient(Rect2(0, 290, 1600, 610), Color("07181900"), Color("041215f6"))
+	draw_texture(KEY_ART, Vector2.ZERO)
 	for i in 48:
 		var t := motion * _clock
-		var at := Vector2(fposmod(i * 229.47 + t * (5 + i % 5), 1600), fposmod(i * 531.53 - t * (9 + i % 7), 900))
+		var at := Vector2(fposmod(i * 68.84 + t * (1.5 + i % 5 * .3), 480), fposmod(i * 159.46 - t * (2.7 + i % 7 * .3), 270)).floor()
 		var alpha := .42 + .34 * sin(t * 1.6 + i)
-		draw_circle(at, 6.2, Color(GOLD, alpha * .16))
-		draw_circle(at, 1.6, Color(PALE, alpha))
+		if i % 4 == 0:
+			fill(at.x - 1, at.y, 3, 1, Color(GOLD, alpha * .3))
+			fill(at.x, at.y - 1, 1, 3, Color(GOLD, alpha * .3))
+		fill(at.x, at.y, 1, 1, Color(PALE, alpha))
 	# The composition leaves both archers clear of the title.
-	var mark := Rect2(493, 37 + motion * 2.5 * sin(_clock * 1.35), 614, 255)
-	for i in 4:
-		draw_texture_rect(LOGO, Rect2(mark.position + Vector2(0, 9), mark.size).grow(i * 1.6), false, Color(0, .014, .014, .45))
-	draw_texture_rect(LOGO, mark, false)
-	var box := Rect2(568, 405, 464, 373)
-	strip(box.grow(6), Color("041216cd"), Color("dac58473"), 19)
-	strip(box, Color("071b1cec"), Color("5283798c"), 15)
-	ornament(800, 427, 162)
+	var lift := roundf(motion * sin(_clock * 1.35))
+	var mark := Vector2(147, 10 + lift)
+	draw_texture(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
+	draw_texture(LOGO, mark)
+	var frame := Rect2(166, 116, 148, 120)
+	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
+	box(frame, Color("071b1cec"), Color("5283798c"), 2)
+	divider(240, 124, 44)
 	for i in 5:
 		var id: String = ["play", "lan", "guide", "settings", "quit"][i]
 		var value: String = ["Jogar", "Duelo em rede", "Como jogar", "Opções", "Sair"][i]
-		_button(id, value, Rect2(601, 450 + i * 59, 398, 55), i == 0, true)
-	ornament(800, 756, 162)
-	label("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 46, 865, 15, Color("c0d4c9"), BOLD)
+		_button(id, value, Rect2(176, 131 + i * 18, 128, 16), i == 0, true)
+	divider(240, 227, 44)
+	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
+			Color("c0d4c9"), 1, LEFT, INK)
 	_bottom_hint(false)
 
 
 func _bottom_hint(back := true) -> void:
 	if using_pad:
-		var hints := [["dpad", "Escolher"], ["a", "Confirmar"]]
+		var pairs := [["dpad", "Escolher"], ["a", "Confirmar"]]
 		if back:
-			hints.append(["b", "Voltar"])
-		pad_hints(hints, 1550, 863, pad_family)
+			pairs.append(["b", "Voltar"])
+		hints(pairs, 466, 262, pad_family, RIGHT, TEXT, INK)
 		return
-	var x := 1554.0
-	var rows: Array = []
+	var keys: Array = []
 	if back:
-		rows.append(["Esc", "Voltar"])
-	rows.append(["Enter", "Confirmar"])
-	rows.append(["Setas", "Escolher"])
-	for pair in rows:
-		x -= SANS.get_string_size(pair[1], LEFT, -1, 19).x + maxf(32, BOLD.get_string_size(pair[0], LEFT, -1, 16).x + 20) + 10
-		key_cap(x, 865, pair[0], pair[1])
-		x -= 28
+		keys.append(["Esc", "Voltar"])
+	keys.append(["Enter", "Confirmar"])
+	keys.append(["Setas", "Escolher"])
+	var x := 466.0
+	for pair in keys:
+		x -= keycap_width(pair[0], pair[1])
+		keycap(x, 262, pair[0], pair[1], false, INK)
+		x -= 9
 
 
+## Button in interface pixels. Its click area is kept in 1600×900 units.
 func _button(id: String, value: String, rect: Rect2, primary := false, clean := false) -> void:
-	items.append({"id": id, "rect": rect, "cycle": false})
+	items.append({"id": id, "rect": to_units(rect), "cycle": false})
 	var hot := focus == id
+	var mid := rect.position.y + floorf(rect.size.y * .5)
 	if hot or primary:
-		var main := Color("f1bf63") if hot else Color("795625")
-		strip(rect, main, Color("ffe7ab") if hot else GOLD, 10, 2)
-		gradient(rect.grow(-8), Color(1, .96, .7, .18), Color(.4, .18, 0, .03))
-		for side in [-1, 1]:
-			var point := rect.get_center() + Vector2(side * (rect.size.x * .5 - 26), 0)
-			diamond(point, 5, DARK if hot else GOLD)
-			diamond(point, 9, Color(DARK if hot else GOLD, .48), true)
+		box(rect, Color("f1bf63") if hot else Color("6b4b22"), Color("ffe7ab") if hot else GOLD, 1,
+				Color(1, 1, 1, .45) if hot else Color(GOLD, .35))
+		for side: float in [rect.position.x + 7, rect.end.x - 8]:
+			gem(Vector2(side, mid), 2, DARK if hot else GOLD)
 	elif not clean:
-		strip(rect, Color("10272c"), EDGE)
-	center_text(value, rect.get_center().x, rect.get_center().y + (9 if primary else 8),
-		28 if primary else 24, DARK if hot else PALE if primary else TEXT, BOLD, rect.size.x - 44)
+		box(rect, Color("10272c"), EDGE)
+	write(value, rect.get_center().x, mid + 4, DARK if hot else PALE if primary else TEXT, 1, CENTER,
+			CLEAR, CLEAR if hot or primary or not clean else INK)
 
 
 func _heading(title: String, line: String) -> void:
-	label(title, 72, 96, 53, PALE, SERIF)
-	label(line, 76, 135, 24, TEXT)
-	draw_texture_rect(LOGO, Rect2(1284, 30, 243, 101), false)
-	draw_line(Vector2(76, 163), Vector2(1524, 163), Color(GOLD, .43), 1.5)
-	diamond(Vector2(76, 163), 5, GOLD)
-	diamond(Vector2(1524, 163), 5, GOLD)
+	write(title, 22, 27, PALE, 2, LEFT, CLEAR, INK)
+	var lines := wrap_text(line, 334)
+	for i in lines.size():
+		write(lines[i], 23, (40 if lines.size() == 1 else 37) + i * 10, TEXT)
+	draw_texture(LOGO_SMALL, Vector2(364, 6))
+	fill(23, 52, 434, 1, Color(GOLD, .43))
+	gem(Vector2(23, 52), 2, GOLD)
+	gem(Vector2(457, 52), 2, GOLD)
 
 
-func _row(id: String, title: String, value: String, r: Rect2) -> void:
+## Option row with the value between two arrows on the right.
+func _row(id: String, title: String, value: String, r: Rect2, value_w := 0.0) -> void:
 	var hot := id == focus
-	var value_w := minf(320, r.size.x * .52)
-	items.append({"id": id, "rect": r, "cycle": true, "split": r.end.x - value_w * .5 - 9})
-	strip(r, Color("183937") if hot else Color("0a2024e8"), GOLD if hot else Color("42645e"), 7, 2 if hot else 1)
-	var x := r.position.x
-	var y := r.get_center().y
-	label(title, x + 24, y + 8, 22, PALE if hot else MUTED, BOLD)
+	if value_w <= 0:
+		value_w = minf(96, roundf(r.size.x * .52))
+	var middle := r.end.x - roundf(value_w * .5) - 2
+	items.append({"id": id, "rect": to_units(r), "cycle": true, "split": middle * PX})
+	box(r, RAISED if hot else Color("0a2024e8"), GOLD if hot else Color("42645e"), 1,
+			Color(GOLD, .25) if hot else CLEAR)
+	var y := r.position.y + floorf(r.size.y * .5)
+	write(title, r.position.x + 7, y + 4, PALE if hot else MUTED)
 	var tone := GOLD if hot else TEXT
-	arrow_tip(Vector2(r.end.x - value_w + 6, y), false, tone, 6)
-	arrow_tip(Vector2(r.end.x - 24, y), true, tone, 6)
-	center_text(value, r.end.x - value_w * .5 - 9, y + 8, 22, tone, BOLD, value_w - 44)
+	chevron(Vector2(r.end.x - value_w + 3, y), false, tone)
+	chevron(Vector2(r.end.x - 6, y), true, tone)
+	write(value, middle, y + 4, tone, 1, CENTER)
 
 
 func _setup() -> void:
 	_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
-	var left := 76
-	_row("mode", "Regras", MODES[config.mode], Rect2(left, 190, 595, 58))
-	_row("map", "Arena", MAPS[config.map], Rect2(left, 259, 595, 58))
-	_map_preview(Rect2(left, 331, 595, 234))
+	var left := 23
+	_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
+	_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 100)
+	_map_preview(Rect2(left, 94, 178, 82))
 	if host_setup:
 		if config.mode != "headhunter":
-			_row("target", "Vitórias", str(config.target), Rect2(left, 582, 595, 60))
-		label("Você joga como P1 e o convidado como P2.", left, 690, 22, PALE)
-		label("A sala abre na rede local ao confirmar.", left, 723, 21, MUTED)
+			_row("target", "Vitórias", str(config.target), Rect2(left, 181, 178, 15), 60)
+		paragraph("Você joga como P1 e o convidado como P2. A sala abre na rede local ao confirmar.",
+				left, 209, 178, PALE, 10)
 	else:
-		_row("humans", "Jogadores locais", str(config.humans) if config.humans else "Só bots", Rect2(left, 580, 595, 54))
-		_row("bots", "Bots", str(config.bots), Rect2(left, 644, 595, 54))
+		_row("humans", "Jogadores locais", str(config.humans) if config.humans else "Só bots", Rect2(left, 181, 178, 15), 60)
+		_row("bots", "Bots", str(config.bots), Rect2(left, 199, 178, 15), 60)
 		if config.bots:
-			_row("difficulty", "Nível dos bots", DIFFICULTY[config.difficulty], Rect2(left, 708, 595, 54))
+			_row("difficulty", "Nível dos bots", DIFFICULTY[config.difficulty], Rect2(left, 217, 178, 15), 60)
 		elif config.mode != "headhunter":
-			_row("target", "Vitórias", str(config.target), Rect2(left, 708, 595, 54))
+			_row("target", "Vitórias", str(config.target), Rect2(left, 217, 178, 15), 60)
 	var count: int = config.humans + config.bots
-	var cx := 712
-	label("ARQUEIROS", cx, 215, 21, GOLD, BOLD)
+	var cx := 208
+	write("ARQUEIROS", cx, 67, GOLD)
 	if not host_setup and config.bots and config.mode != "headhunter":
-		_row("target", "Vitórias", str(config.target), Rect2(1260, 185, 264, 48))
+		_row("target", "Vitórias", str(config.target), Rect2(377, 56, 80, 14), 34)
 	elif config.mode == "headhunter":
-		label("2 MINUTOS", cx, 215, 19, MUTED, BOLD, 812, RIGHT)
+		write("2 MINUTOS", 457, 67, MUTED, 1, RIGHT)
 	var dy := _card_spacing(count)
 	for i in count:
 		var hero: String = config.characters[i]
 		var key := "p" + str(i)
 		var active := focus == key
-		var r := Rect2(cx, 249 + i * dy, 812, dy - 12)
-		items.append({"id":key, "rect":r, "cycle":true, "split":r.end.x - 62})
+		var r := _card(i, count)
+		items.append({"id":key, "rect":to_units(r), "cycle":true, "split":(r.end.x - 20) * PX})
 		var ink: Color = SLOT[i]
-		strip(r, Color("153630") if active else Color("061b20eb"), GOLD if active else Color(ink, .48), 9, 2)
-		var portrait_r := Rect2(r.position + Vector2(7, 7), Vector2(r.size.y - 14, r.size.y - 14))
-		portrait(hero, portrait_r)
-		var x0 := portrait_r.end.x + 24.0
-		var y0 := r.get_center().y
+		box(r, Color("153630") if active else Color("061b20eb"), GOLD if active else Color(ink, .55), 1,
+				Color(GOLD, .25) if active else CLEAR)
+		var top := r.position.y + floorf((r.size.y - 34) * .5)
+		face(hero, Vector2(r.position.x + 4, r.position.y + floorf((r.size.y - 26) * .5)))
+		var x0 := r.position.x + 35
 		var slot := ("P" if i < config.humans else "BOT ") + str(i + 1)
-		strip(Rect2(x0, y0 - 39, 69, 26), ink, Color.TRANSPARENT, 3)
-		center_text(slot, x0 + 34.5, y0 - 20, 17, DARK, BOLD, 68)
-		label(HERO[hero][0], x0 + 80, y0 - 17, 27, PALE, BOLD)
+		var plate := measure(slot) + 5
+		box(Rect2(x0, top + 1, plate, 11), ink, CLEAR)
+		write(slot, x0 + 3, top + 10, DARK)
+		write(HERO[hero][0], x0 + plate + 4, top + 10, PALE)
+		write(HERO[hero][1], x0 + plate + 10 + measure(HERO[hero][0]), top + 10, HERO[hero][3])
+		var lines := wrap_text(HERO[hero][2], int(r.end.x - 64 - x0))
+		for j in mini(lines.size(), 2):
+			write(lines[j], x0, top + 21 + 10 * j, TEXT)
 		if i < config.humans:
 			var device: String = ("Anfitrião" if i == 0 else "Convidado") if host_setup else _distribution.devices[i]
-			label(device, 1158, y0 - 19, 17, MUTED, BOLD, 126, RIGHT)
-		label(HERO[hero][1], x0, y0 + 11, 20, HERO[hero][3], BOLD)
-		label(HERO[hero][2], x0, y0 + 36, 19, TEXT)
-		arrow_tip(Vector2(r.end.x - 92, y0), false, GOLD if active else MUTED)
-		arrow_tip(Vector2(r.end.x - 32, y0), true, GOLD if active else MUTED)
-		diamond(Vector2(r.end.x - 62, y0), 4, ink)
-	_present_archers()
+			write(device, r.end.x - 6, top + 10, MUTED, 1, RIGHT)
+		var y0 := r.position.y + floorf(r.size.y * .5) + (3 if i < config.humans else 0)
+		chevron(Vector2(r.end.x - 27, y0), false, GOLD if active else MUTED)
+		chevron(Vector2(r.end.x - 11, y0), true, GOLD if active else MUTED)
+		gem(Vector2(r.end.x - 19, y0), 1, ink)
+	if dy:
+		_present_archers()
 	var ready_text := "Criar sala" if host_setup else "Assistir" if config.humans == 0 else "Começar"
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
 	if needs > 0:
 		ready_text = "Falta 1 controle" if needs == 1 else "Faltam %d controles" % needs
 	var info: String = _distribution.get("text", "")
 	if not host_setup and config.humans > 0:
-		label(info, cx, 763, 20, RED if needs else MUTED)
-	_button("back", "Voltar", Rect2(76, 799, 186, 58))
-	_button("guide", "Como jogar", Rect2(279, 799, 222, 58))
-	_button("go", ready_text, Rect2(1089, 793, 435, 68), true)
+		write(info, cx, 235, RED if needs else MUTED)
+	_button("back", "Voltar", Rect2(23, 240, 56, 18))
+	_button("guide", "Como jogar", Rect2(84, 240, 70, 18))
+	_button("go", ready_text, Rect2(337, 238, 120, 21), true)
 	if using_pad and not status:
-		pad_hints([["lb", "Regras"], ["rb", "Arqueiros"], ["menu", "Iniciar"]], 545, 835, pad_family, LEFT)
+		# Start begins the match from anywhere on this page.
+		pad_glyph("menu", Vector2(357, 248), pad_family)
+		hints([["lb", "Regras"], ["rb", "Arqueiros"]], 162, 253, pad_family, LEFT)
 	else:
-		label(status if status else "F5  ·  Iniciar partida", 536, 837, 20, RED if status else PALE)
+		write(status if status else "F5  ·  Iniciar partida", 162, 253, RED if status else PALE)
 
 
 static func _card_spacing(count: int) -> int:
-	return 121 if count == 4 else 149 if count == 3 else 188
+	return 39 if count == 4 else 46 if count == 3 else 56
+
+
+## Archer card of the setup page, in interface pixels.
+static func _card(i: int, count: int) -> Rect2:
+	var dy := _card_spacing(count)
+	return Rect2(208, 71 + i * dy, 249, dy - 3)
 
 
 func _present_archers() -> void:
@@ -381,7 +395,6 @@ func _present_archers() -> void:
 	_preview_time = _clock
 	var actors := []
 	var count: int = config.humans + config.bots
-	var dy := _card_spacing(count)
 	for i in count:
 		var hero: String = config.characters[i]
 		var action := "idle"
@@ -396,38 +409,35 @@ func _present_archers() -> void:
 			elif t < 2.06:
 				action = "shoot"
 				t -= 1.85
-		var y := 249 + i * dy + (dy - 12) * .5 + 37
-		actors.append({"id":i,"hero":hero,"action":action,"anim":t,"pos":Vector2(1350,y - 32),
+		var r := _card(i, count)
+		# Feet on a whole pixel, left of the arrows.
+		var feet := Vector2(r.end.x - 48, r.end.y - 3) * PX
+		actors.append({"id":i,"hero":hero,"action":action,"anim":t,"pos":feet - Vector2(0, Cast.R.HALF.y),
 				"half":Cast.R.HALF,"alive":true,"grounded":true,"facing":1,"invuln":0.0,
 				"aim":Vector2.RIGHT,"vel":Vector2(410,0)})
 	_preview.present({"phase":"preview","fighters":actors,"echoes":[]}, _clock if prefs.motion else 0.0)
 
 
+## Thumbnail of the chosen arena, baked from the game's backdrop and platforms.
 func _map_preview(r: Rect2) -> void:
-	var tex: Texture2D = MAP_IMAGES[config.map]
-	draw_texture_rect_region(tex, r, Rect2(0, tex.get_height() * .14, tex.get_width(), tex.get_height() * .72), Color(.70, .79, .75))
-	gradient(r, Color("071d204c"), Color("05161bd1"))
-	var dims := Vector2(388, 218)
-	var origin := r.get_center() - dims * .5
-	for segment: Rect2 in _map_cache[config.map]:
-		var area := Rect2(origin + segment.position * dims / VIEW.size, segment.size * dims / VIEW.size)
-		draw_rect(area.grow(1), DARK)
-		draw_rect(area, Color("d2cdb1"))
-		draw_rect(Rect2(area.position, Vector2(area.size.x, 2)), GOLD)
-	draw_rect(r, Color("72948780"), false, 1.5)
+	var image: Texture2D = MAP_CARDS[config.map]
+	var at := (r.get_center() - image.get_size() * .5).floor()
+	box(r, DARK, Color("72948780"))
+	box(Rect2(at - Vector2.ONE, image.get_size() + Vector2(2, 2)), INK, Color(GOLD, .35))
+	draw_texture(image, at)
 
 
 func _settings() -> void:
 	_heading("Opções", "O controle usa mira em oito direções. Veja os botões em Como jogar.")
 	var titles := {"layout":"Teclado de P1", "pad_layout":"Esquema do controle", "icons":"Ícones do controle",
 		"rumble":"Vibração", "music":"Música", "sfx":"Efeitos sonoros", "muted":"Silenciar tudo",
-		"fullscreen":"Tela cheia", "vsync":"Sincronização vertical", "close_view":"Câmera solo e em rede",
+		"fullscreen":"Tela cheia", "vsync":"Sincronização vertical",
 		"motion":"Efeitos de movimento", "names":"Nomes sobre os arqueiros"}
 	var keys := titles.keys()
 	if combo:
 		keys.erase("layout")
 		keys.erase("fullscreen")
-	var step := 56 if combo else 47
+	var step := 17 if combo else 15
 	for i in keys.size():
 		var k: String = keys[i]
 		var value := ""
@@ -439,18 +449,16 @@ func _settings() -> void:
 			value = PadStyle.NAMES[prefs[k]]
 			if prefs.icons == "auto":
 				value += "  ·  " + PadStyle.NAMES[pad_family]
-		elif k == "close_view":
-			value = "Próxima" if prefs[k] else "Ampla"
 		elif k in ["music", "sfx"]:
 			value = "%d%%" % (prefs[k] * 10)
 		else:
 			value = "Sim" if prefs[k] else "Não"
-		_row(k, titles[k], value, Rect2(325, 184 + i * step, 950, step - 5))
-	_button("back", "Voltar", Rect2(325, 769, 270, 59))
-	_button("test_pad", "Testar controles", Rect2(620, 769, 360, 59))
+		_row(k, titles[k], value, Rect2(97, 57 + i * step, 286, step - 2), 140)
+	_button("back", "Voltar", Rect2(97, 230, 81, 18))
+	_button("test_pad", "Testar controles", Rect2(186, 230, 108, 18))
 	if using_pad:
-		pad_icon("y", Vector2(682, 799), pad_family)
-	_button("credits", "Créditos", Rect2(1005, 769, 270, 59))
+		pad_glyph("y", Vector2(200, 238), pad_family)
+	_button("credits", "Créditos", Rect2(302, 230, 81, 18))
 	_bottom_hint()
 
 
@@ -459,7 +467,7 @@ func _guide() -> void:
 		_controller_guide()
 		return
 	_heading("Como jogar", "Um acerto elimina. Atravesse qualquer borda para voltar pelo lado oposto.")
-	strip(Rect2(76, 192, 1448, 405), Color("071c20f2"), EDGE)
+	box(Rect2(23, 57, 434, 110), Color("071c20f2"), EDGE)
 	var platform: bool = prefs.layout == "platform"
 	var classic: bool = prefs.layout == "classic"
 	var columns := [
@@ -469,37 +477,47 @@ func _guide() -> void:
 		["CONTROLE", "Mira em 8 direções", "a", "x", "lb", "b", "y", "menu"],
 	]
 	for row in 8:
+		var y := 59 + row * 13
 		if row % 2 == 1:
-			draw_rect(Rect2(85, 202 + row * 48, 1430, 48), Color("87cac70e"))
+			fill(25, y, 430, 13, Color("87cac70e"))
 		for col in 4:
 			if col == 3 and row >= 2:
-				_guide_icons(row, Vector2(1203, 226 + row * 48))
+				_guide_icons(row, Vector2(363, y + 6))
 				continue
-			label(columns[col][row], [108, 417, 838, 1183][col], 234 + row * 48, 20 if row == 0 else 22, GOLD if row == 0 else PALE if col == 0 else TEXT, BOLD if col == 0 or row == 0 else SANS)
+			var tone := GOLD if row == 0 else PALE if col == 0 else TEXT
+			write(columns[col][row], [32, 124, 248, 357][col], y + 10, tone)
+	var tips := [
+		["Recupere as flechas", "Segure para mirar e solte para disparar. Pegue as cravadas ou esquive em direção às que estiverem voando."],
+		["Domine o impulso", "Pule na esquiva junto ao chão ou à parede. Segure o pulo para subir mais. Use a queda para pisar em um rival."],
+		["Escolha a hora certa", "Corte flechas com o golpe corpo a corpo. Seu poder volta em 10 segundos. A joia dourada no placar indica quando usar."],
+	]
 	for i in 3:
-		var x := 80 + i * 493
-		diamond(Vector2(x + 5, 645), 5, GOLD)
-		label(["Recupere as flechas", "Domine o impulso", "Escolha a hora certa"][i], x + 23, 653, 24, GOLD, BOLD)
-		label(["Segure para mirar e solte para disparar.", "Pule na esquiva junto ao chão ou à parede.", "Corte flechas com o golpe corpo a corpo."][i], x, 692, 21, TEXT)
-		label(["Pegue as cravadas ou esquive em direção", "Segure o pulo para subir mais. Use a queda", "Seu poder volta em 10 segundos. A joia"][i], x, 720, 21, TEXT)
-		label(["às que estiverem voando.", "para pisar em um rival.", "dourada no placar indica quando usar."][i], x, 748, 21, TEXT)
-	_button("back", "Voltar", Rect2(76, 800, 234, 59), true)
-	label("C   ·   Câmera no solo e na rede", 365, 838, 20, PALE)
+		var x := 24 + i * 148
+		gem(Vector2(x + 2, 177), 2, GOLD)
+		write(tips[i][0], x + 8, 181, GOLD)
+		paragraph(tips[i][1], x, 193, 140, TEXT, 10)
+	_button("back", "Voltar", Rect2(23, 240, 70, 18), true)
 	_bottom_hint()
 
 
-func _dialog(title: String, sub: String, top: float, height: float, w := 680.0) -> void:
-	strip(Rect2(800 - w * .5, top, w, height), Color("071a1dfa"), Color("bfaa73"), 19, 1.6)
-	ornament(800, top + 28, 140)
-	center_text(title, 800, top + 91, 42, PALE, SERIF, w - 32)
-	center_text(sub, 800, top + 136, 22, MUTED, SANS, w - 38)
+func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) -> float:
+	var left := 240 - roundf(w * .5)
+	box(Rect2(left, top, w, height), Color("071a1dfa"), Color("bfaa73"), 2)
+	divider(240, top + 9, roundi(w * .25))
+	write(title, 240, top + 32, PALE, 2, CENTER, CLEAR, INK)
+	var y := top + 45
+	for line in wrap_text(sub, int(w - 16)):
+		write(line, 240, y, MUTED, 1, CENTER)
+		y += 10
+	return y
 
 
 func _pause() -> void:
 	var sub := "O outro jogador continua na arena." if in_duel else "O combate espera por você."
-	_dialog("Duelo em rede" if in_duel else "Pausa", status if status else sub, 188, 519)
+	_dialog("Duelo em rede" if in_duel else "Pausa", status if status else sub, 56, 158)
 	for i in 4:
-		_button(["continue","guide","settings","home"][i], ["Continuar","Como jogar","Opções","Sair da partida"][i], Rect2(566, 370 + 74*i, 468, 60), i == 0)
+		_button(["continue","guide","settings","home"][i], ["Continuar","Como jogar","Opções","Sair da partida"][i],
+				Rect2(170, 111 + 22 * i, 140, 18), i == 0)
 
 
 func _result() -> void:
@@ -507,26 +525,28 @@ func _result() -> void:
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
 	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
 	var count: int = match_state.fighters.size()
-	var top := 184 - (count - 2) * 32
-	_dialog(title, MAPS[match_state.map] + "    /    " + MODES[match_state.mode], top, 553 + (count - 2) * 64, 910)
+	var height := 117 + 19 * count
+	var top := 128 - roundf(height * .5)
+	_dialog(title, MAPS[match_state.map] + "    /    " + MODES[match_state.mode], top, height, 316)
 	for j in 4:
-		label(["Pontos", "Abates", "Capturas", "Pisões"][j], 814 + j * 104, top + 194, 18, GOLD, BOLD, 104, CENTER)
+		write(["Pontos", "Abates", "Capturas", "Pisões"][j], 242 + j * 41, top + 66, GOLD, 1, CENTER)
 	for i in count:
 		var hero: String = match_state.fighters[i].hero
-		var y := top + 205 + i * 64
-		draw_rect(Rect2(390, y, 820, 60), Color(SLOT[i], .16 if winner == i else .045))
-		portrait(hero, Rect2(396, y + 4, 52, 52))
-		label(("P%d" if match_state.fighters[i].human else "BOT %d") % (i + 1), 461, y + 37, 18, SLOT[i], BOLD)
-		label(HERO[hero][0], 530, y + 39, 24, PALE, BOLD)
+		var y := top + 70 + i * 19
+		fill(90, y, 300, 18, Color(SLOT[i], .16 if winner == i else .05))
+		face(hero, Vector2(91, y + 1), true)
+		write(("P%d" if match_state.fighters[i].human else "BOT %d") % (i + 1), 112, y + 13, SLOT[i])
+		write(HERO[hero][0], 146, y + 13, PALE)
 		for j in 4:
-			label(str(match_state.fighters[i][["score", "kills", "catches", "stomps"][j]]), 814 + j * 104, y + 39, 25, GOLD if j == 0 else TEXT, BOLD, 104, CENTER)
-	var buttons_y := top + 250 + 64 * count
-	_button("again", "Revanche", Rect2(392, buttons_y, 380, 64), true)
+			var stat := str(match_state.fighters[i][["score", "kills", "catches", "stomps"][j]])
+			write(stat, 242 + j * 41, y + 13, GOLD if j == 0 else TEXT, 1, CENTER)
+	var buttons_y := top + 76 + 19 * count
+	_button("again", "Revanche", Rect2(110, buttons_y, 120, 19), true)
 	if can_replay:
-		_button("replay", "Rever último lance", Rect2(790, buttons_y, 420, 64))
-	_button("home", "Voltar ao menu", Rect2(578, buttons_y + 82, 444, 56), false, true)
+		_button("replay", "Rever último lance", Rect2(238, buttons_y, 132, 19))
+	_button("home", "Voltar ao menu", Rect2(175, buttons_y + 23, 130, 17), false, true)
 	if status:
-		center_text(status, 800, buttons_y - 13, 19, HINT)
+		write(status, 240, buttons_y - 4, HINT, 1, CENTER)
 
 
 func _network() -> void:
@@ -534,35 +554,41 @@ func _network() -> void:
 		_number_pad()
 		return
 	if page == "waiting":
-		_dialog("Duelo em rede", status, 260, 388, 960)
-		center_text("UDP  ·  %d" % server_port, 800, 465, 22, HINT)
-		_button("back", "Cancelar", Rect2(580, 533, 440, 58))
+		var y := _dialog("Duelo em rede", status, 78, 116, 288)
+		write("UDP  ·  %d" % server_port, 240, maxf(140, y + 4), HINT, 1, CENTER)
+		_button("back", "Cancelar", Rect2(174, 162, 132, 18))
 		return
-	_dialog("Duelo em rede", "Conecte dois computadores pela rede local ou privada.", 151, 610, 880)
-	_button("host", "Criar uma sala", Rect2(532, 323, 536, 64), true)
-	ornament(800, 419, 220)
-	label("IP DO ANFITRIÃO", 532, 462, 18, GOLD, BOLD)
-	var field := Rect2(532, 477, 536, 62)
-	items.append({"id":"ip","rect":field,"cycle":false})
-	strip(field, Color("10292d"), GOLD if focus == "ip" else EDGE)
+	_dialog("Duelo em rede", "Conecte dois computadores pela rede local ou privada.", 45, 183, 300)
+	_button("host", "Criar uma sala", Rect2(160, 98, 160, 19), true)
+	divider(240, 126, 33)
+	write("IP DO ANFITRIÃO", 160, 140, GOLD)
+	var field := Rect2(160, 143, 160, 18)
+	items.append({"id":"ip","rect":to_units(field),"cycle":false})
+	box(field, Color("10292d"), GOLD if focus == "ip" else EDGE)
 	var hint := "Abrir teclado numérico" if using_pad else "Digite o endereço IPv4"
-	label(address if address else hint, 550, 516, 23, TEXT if address else MUTED)
-	_button("join", "Entrar na sala", Rect2(532, 557, 536, 58))
-	center_text(status if status else "A sala usa a porta UDP %d." % server_port, 800, 658, 21, RED if status else MUTED)
-	_button("back", "Voltar", Rect2(582, 674, 436, 56), false, true)
+	write(address if address else hint, 166, 156, TEXT if address else MUTED)
+	if focus == "ip" and not using_pad and fmod(_clock, 1.0) < .55:
+		fill(167 + measure(address), 148, 1, 9, GOLD if address else MUTED)
+	_button("join", "Entrar na sala", Rect2(160, 166, 160, 18))
+	write(status if status else "A sala usa a porta UDP %d." % server_port, 240, 198, RED if status else MUTED, 1, CENTER)
+	_button("back", "Voltar", Rect2(175, 204, 130, 17), false, true)
 
 
 func _confirm() -> void:
-	_dialog("Sair do jogo?", "As preferências ficam salvas.", 275, 340)
-	_button("back", "Continuar", Rect2(505, 483, 278, 64), true)
-	_button("exit", "Sair", Rect2(816, 483, 278, 64))
+	_dialog("Sair do jogo?", "As preferências ficam salvas.", 83, 102)
+	_button("back", "Continuar", Rect2(152, 145, 83, 19), true)
+	_button("exit", "Sair", Rect2(245, 145, 83, 19))
 
 
 func _credits() -> void:
-	_dialog("The Last Arrow", "Uma criação de Lucas Oliveira", 165, 570, 880)
-	for i in 5:
-		center_text(["Mizu    /    Storm Dragon    /    Kaze    /    Akane    /    Tsuki", "Música    ·    Iron Dragon", "Motor    ·    Godot Engine", "Tipografia    ·    Cinzel e Barlow", "Licenças disponíveis na pasta licenses do jogo."][i], 800, 375 + i * 48, 23, TEXT, SANS, 808)
-	_button("back", "Voltar", Rect2(638, 629, 324, 62))
+	_dialog("The Last Arrow", "Uma criação de Lucas Oliveira", 50, 171, 300)
+	var lines := ["Mizu  /  Storm Dragon  /  Kaze  /  Akane  /  Tsuki", "Música    ·    Iron Dragon",
+			"Motor    ·    Godot Engine", "Tipografia    ·    Ark Pixel Font, de TakWolf",
+			"e Micro 5, de Sarah Cadigan-Fried", "Licenças disponíveis na pasta licenses do jogo."]
+	for i in lines.size():
+		write(lines[i], 240, 111 + i * 12 + (3 if i == 5 else 0), TEXT, 1, CENTER)
+	_button("back", "Voltar", Rect2(191, 189, 98, 19))
+
 
 func _move(step: int) -> void:
 	if items.is_empty():
@@ -788,73 +814,77 @@ func handle_event(e: InputEvent) -> void:
 
 
 func _guide_icons(row: int, p: Vector2) -> void:
-	var keys: Array = [[], [], ["a"], ["x"], ["lb", "rb", "lt", "rt"], ["b"], ["y"], ["menu"], ["select"]][row]
+	var keys: Array = [[], [], ["a"], ["x"], ["lb", "rb", "lt", "rt"], ["b"], ["y"], ["menu"]][row]
 	if prefs.pad_layout == "triggers":
 		keys = {2:["a", "lt"], 3:["x", "rt"], 4:["lb"], 6:["y", "rb"]}.get(row, keys)
 	for key: String in keys:
-		pad_icon(key, p, pad_family, 17)
-		if key in ["menu", "select"]:
-			label(PadStyle.label(key, pad_family), p.x + 37, p.y + 7, 19, MUTED, BOLD)
-		p.x += 59
+		var w := glyph_width(key)
+		pad_glyph(key, p + Vector2((w - 1) * .5, 0), pad_family)
+		if key == "menu":
+			write(PadStyle.label(key, pad_family), p.x + w + 4, p.y + 4, MUTED)
+		p.x += w + 3
 
 
 func _controller_guide() -> void:
 	var scheme: String = PadStyle.SCHEMES[prefs.pad_layout]
 	_heading("Como jogar", PadStyle.NAMES[pad_family] + "    /    " + scheme + "    ·    Um acerto elimina. Atravesse uma borda para voltar pela outra.")
-	strip(Rect2(76, 192, 840, 570), Color("071c20f2"), EDGE)
-	strip(Rect2(944, 192, 580, 570), Color("071c20f2"), EDGE)
-	label("COMANDOS", 111, 235, 20, GOLD, BOLD)
-	label("MIRA DIRECIONAL", 984, 235, 20, GOLD, BOLD)
+	box(Rect2(23, 57, 274, 176), Color("071c20f2"), EDGE)
+	box(Rect2(302, 57, 155, 176), Color("071c20f2"), EDGE)
+	write("COMANDOS", 33, 70, GOLD)
+	write("MIRA DIRECIONAL", 312, 70, GOLD)
 	var actions := ["Andar e mirar", "Mirar sem mudar a corrida", "Pular", "Segurar para mirar e soltar para atirar",
-			"Esquivar e capturar flechas", "Golpe corpo a corpo", "Poder especial", "Pausar", "Alternar câmera no solo e na rede"]
+			"Esquivar e capturar flechas", "Golpe corpo a corpo", "Poder especial", "Pausar"]
 	for i in actions.size():
-		var y := 279 + i * 54
+		var y := 84 + i * 18
 		if i % 2 == 0:
-			draw_rect(Rect2(88, y - 26, 816, 52), Color("87cac70e"))
+			fill(26, y - 8, 268, 17, Color("87cac70e"))
 		if i == 0:
-			pad_icon("dpad", Vector2(136, y), pad_family, 18)
-			pad_icon("left", Vector2(195, y), pad_family, 18)
+			pad_glyph("dpad", Vector2(36, y), pad_family)
+			pad_glyph("left", Vector2(52, y), pad_family)
 		elif i == 1:
-			pad_icon("right", Vector2(136, y), pad_family, 18)
+			pad_glyph("right", Vector2(36, y), pad_family)
 		else:
-			_guide_icons(i, Vector2(136, y))
-		label(actions[i], 372, y + 8, 23, PALE, BOLD)
-	var origin := Vector2(1234, 381)
+			_guide_icons(i, Vector2(30, y))
+		write(actions[i], 112, y + 4, PALE)
+	var origin := Vector2(379, 108)
 	for i in 8:
 		var d := Vector2.from_angle(i * PI / 4)
-		var tip := origin + d * 104
 		var c := GOLD if i == 7 else FINE
-		draw_line(origin + d * 37, tip, c, 2.5, true)
-		draw_polyline(PackedVector2Array([tip - d.rotated(.63) * 15, tip, tip - d.rotated(-.63) * 15]), c, 3, true)
-	pad_icon("left", origin, pad_family, 24)
-	center_text("8 direções", 1234, 524, 25, PALE)
-	draw_line(Vector2(986, 547), Vector2(1482, 547), Color(GOLD, .35))
-	for i in 3:
-		var y := 583 + i * 67
-		diamond(Vector2(991, y - 6), 5, GOLD)
-		label(["Segure o tiro e escolha a direção.", "Pule logo após a esquiva para ganhar", "O aro dourado indica poder pronto."][i], 1011, y, 21)
-		label(["Solte o botão para disparar.", "impulso no chão ou na parede.", "A recarga leva dez segundos."][i], 1011, y + 26, 20, MUTED)
-	_button("back", "Voltar", Rect2(76, 800, 234, 59), true)
-	label("Altere os gatilhos e os ícones em Opções.", 352, 838, 21, MUTED)
-	pad_hints([["b", "Voltar"]], 1519, 837, pad_family)
+		for step in range(11, 26):
+			fill(roundf(origin.x + d.x * step), roundf(origin.y + d.y * step), 1, 1, c)
+		gem((origin + d * 28).round(), 2, c)
+	pad_glyph("left", origin, pad_family)
+	write("8 direções", 379, 149, PALE, 1, CENTER)
+	fill(312, 155, 135, 1, Color(GOLD, .35))
+	var tips := ["Segure o tiro, escolha a direção e solte.",
+			"Pule após a esquiva para ganhar impulso.",
+			"Joia dourada no placar: poder pronto."]
+	var y := 167.0
+	for tip: String in tips:
+		gem(Vector2(313, y - 4), 1, GOLD)
+		y = paragraph(tip, 318, y, 134, TEXT, 10) + 2
+	_button("back", "Voltar", Rect2(23, 240, 70, 18), true)
+	write("Altere os gatilhos e os ícones em Opções.", 102, 253, MUTED)
+	hints([["b", "Voltar"]], 457, 253, pad_family)
 
 
 const DIGITS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "OK"]
 
 
 func _number_pad() -> void:
-	_dialog("IP do anfitrião", address if address else "Digite o endereço IPv4", 102, 693, 670)
+	_dialog("IP do anfitrião", address if address else "Digite o endereço IPv4", 31, 208, 201)
 	for i in DIGITS.size():
-		var x := 536 + (i % 3) * 182
-		var y := 277 + floori(i / 3.0) * 88
+		var x := 161 + (i % 3) * 55
+		var y := 84 + floori(i / 3.0) * 26
 		var hot := i == _digit
-		strip(Rect2(x, y, 164, 75), GOLD if hot else Color("10292d"), PALE if hot else EDGE)
-		center_text(DIGITS[i], x + 82, y + 49, 32, DARK if hot else TEXT, BOLD, 156)
+		box(Rect2(x, y, 49, 22), GOLD if hot else Color("10292d"), PALE if hot else EDGE, 1,
+				Color(1, 1, 1, .4) if hot else CLEAR)
+		write(DIGITS[i], x + 25, y + 18, DARK if hot else TEXT, 2, CENTER)
 	if _select_all_ip and status.is_empty():
-		center_text("Digite para substituir o endereço.", 800, 665, 21, MUTED)
+		write("Digite para substituir o endereço.", 240, 200, MUTED, 1, CENTER)
 	else:
-		center_text(status, 800, 665, 22, RED)
-	pad_hints([["a", "Escolher"], ["x", "Apagar"], ["b", "Cancelar"], ["menu", "Pronto"]], 800, 732, pad_family, CENTER)
+		write(status, 240, 200, RED, 1, CENTER)
+	hints([["a", "Escolher"], ["x", "Apagar"], ["b", "Cancelar"], ["menu", "Pronto"]], 240, 222, pad_family, CENTER)
 
 
 func _digit_key(action: String) -> void:

@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4102
+const VERSION := 0x544c4103
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -23,7 +23,7 @@ const ARROWS := ["normal", "bolt", "bomb"]
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
 		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "thread"]
 const KINDS := ARROWS + HEROES + ["melee"]
-const CAUSES := ["arrow", "bolt", "bomb", "stomp", "echo", "melee"] + HEROES
+const CAUSES := ["arrow", "bolt", "bomb", "stomp", "echo", "melee"] + HEROES + ["curtain"]
 const OPTIONAL := ["target", "kind", "cause", "dir", "point", "radius", "delay"]
 
 var _io := StreamPeerBuffer.new()
@@ -180,7 +180,9 @@ func _event(e: Dictionary) -> Dictionary:
 		_valid = false
 	if event.type == "explosion" and event.get("kind") not in ["bomb", "storm", "kaze", "akane"]:
 		_valid = false
-	if event.actor == -1 and event.type not in ["chest_spawn", "round", "victory"]:
+	# Only the closing curtain kills without an attacker.
+	if event.actor == -1 and event.type not in ["chest_spawn", "round", "victory"] \
+			and not (event.type == "kill" and event.get("cause") == "curtain"):
 		_valid = false
 	if event.type == "kill" and not event.has_all(["target", "cause"]):
 		_valid = false

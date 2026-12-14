@@ -8,7 +8,9 @@ const Landscape := preload("res://render/landscape.gd")
 const Framing := preload("res://render/framing.gd")
 const Cast := preload("res://render/cast.gd")
 const Effects := preload("res://render/effects.gd")
+const Curtain := preload("res://render/curtain.gd")
 const Replay := preload("res://render/replay.gd")
+const PixelScreen := preload("res://render/pixel_screen.gd")
 const Hud := preload("res://ui/hud.gd")
 const Players := preload("res://controls/players.gd")
 const Mixer := preload("res://audio/mixer.gd")
@@ -20,6 +22,7 @@ enum { LOCAL = -1, HOST, GUEST }
 var level := Landscape.new()
 var cast := Cast.new()
 var effects := Effects.new()
+var curtain := Curtain.new()
 var hud := Hud.new()
 var menu := Menu.new()
 var audio := Mixer.new()
@@ -52,11 +55,15 @@ var _applied_pad := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
-	add_child(field)
-	for layer in [level, cast, effects]:
+	var world := PixelScreen.make(self, PixelScreen.WORLD, false)
+	world.add_child(field)
+	# The curtain covers the whole arena, under the HUD's own canvas.
+	for layer in [level, cast, effects, curtain]:
 		field.add_child(layer)
-	add_child(hud)
-	add_child(menu)
+	curtain.closing.connect(audio.play.bind("curtain"))
+	var interface := PixelScreen.make(self, PixelScreen.UI, true)
+	interface.add_child(hud)
+	interface.add_child(menu)
 	add_child(audio)
 	field.hide()
 	hud.hide()
@@ -147,6 +154,7 @@ func _apply_preferences(save := true) -> void:
 	hud.names = menu.prefs.names
 	hud.muted = menu.prefs.muted
 	effects.motion = menu.prefs.motion
+	curtain.motion = menu.prefs.motion
 	if not menu.prefs.motion:
 		field.position = framing.view.origin
 	if DisplayServer.get_name() != "headless":
@@ -229,14 +237,6 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
-	if (key and event.keycode == KEY_C) or (pad and event.button_index == JOY_BUTTON_BACK):
-		if _can_follow():
-			menu.prefs.close_view = not menu.prefs.close_view
-			_apply_preferences()
-			hud.notify_player("Câmera próxima" if menu.prefs.close_view else "Câmera ampla")
-		else:
-			hud.notify_player("A câmera ampla mantém todos os arqueiros à vista.")
-		return
 	players.handle_event(event)
 
 
@@ -280,6 +280,7 @@ func _command(action: String) -> void:
 				_elapsed = 0.0
 				hud.reset()
 				cast.reset()
+				curtain.reset()
 				effects.reset(state.map)
 				audio.set_quiet(false)
 				hud.show()
@@ -297,6 +298,7 @@ func _home() -> void:
 	state = {}
 	framing.reset()
 	cast.reset()
+	curtain.reset()
 	hud.reset()
 	replay.reset()
 	audio.set_quiet(true)
@@ -320,6 +322,7 @@ func _start(options: Dictionary) -> void:
 	_end_time = 0.0
 	replay.reset()
 	cast.reset()
+	curtain.reset()
 	effects.reset(state.map)
 	level.arrange(state.map)
 	hud.reset()
@@ -358,6 +361,7 @@ func _show_result() -> void:
 	menu.open("result")
 	if was_replay:
 		cast.reset()
+		curtain.reset()
 		effects.reset(state.map)
 		hud.reset()
 		_draw_world(state, 0.0)
@@ -502,16 +506,13 @@ func _advance_replay(dt: float) -> void:
 		_show_result()
 
 
-func _can_follow() -> bool:
-	return mode == "playing" and (role != LOCAL or active_config.humans == 1)
-
-
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
 	cast.present(view, _elapsed)
-	var follow := _can_follow() and bool(menu.prefs.close_view)
-	field.transform = framing.follow(view, 1 if role == GUEST else 0, follow, menu.prefs.motion, dt)
+	curtain.present(view, _elapsed)
+	# The pixel grid has no zoom: the whole arena stays in view at scale 1.
+	field.transform = framing.follow(view, 1 if role == GUEST else 0, false, menu.prefs.motion, dt)
 	field.position += effects.present(view, _elapsed, dt)
 	hud.view = framing.view
 	hud.present(view, dt)

@@ -1,18 +1,19 @@
 extends Node2D
 
 ## Side-view character renderer. The simulation owns positions, ages and interactions.
-## A single atlas per hero holds the authored colors above a matching outline mask.
-const Art = preload("res://render/cast_atlas.gd")
+## Each hero is pixel art baked at its final size by tools/cast_px.py: one texel is one
+## pixel of the 480x270 arena. A sheet holds the colors above a matching 1 px rim mask.
+const Art = preload("res://art/cast_px/atlas.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
+const PixelScreen = preload("res://render/pixel_screen.gd")
 const TEXTURES := {
-	"mizu": preload("res://art/cast/mizu.png"),
-	"storm": preload("res://art/cast/storm.png"),
-	"kaze": preload("res://art/cast/kaze.png"),
-	"akane": preload("res://art/cast/akane.png"),
-	"tsuki": preload("res://art/cast/tsuki.png"),
+	"mizu": preload("res://art/cast_px/mizu.png"),
+	"storm": preload("res://art/cast_px/storm.png"),
+	"kaze": preload("res://art/cast_px/kaze.png"),
+	"akane": preload("res://art/cast_px/akane.png"),
+	"tsuki": preload("res://art/cast_px/tsuki.png"),
 }
-const HEIGHTS := {"mizu": 79.0, "storm": 71.0, "kaze": 84.0, "akane": 83.0, "tsuki": 79.0}
 const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kaze": 3, "akane": 7, "tsuki": 8}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
@@ -23,11 +24,14 @@ const ACCENTS := {
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
-const SPRITE_HEIGHT := 72.0
+const SHADE := Color(0.02, 0.04, 0.07)
 
 var _state: Dictionary = {}
 var _clock := 0.0
 var _final_since := -1.0
+# Canvas transform to device pixels and the local length of one sprite texel.
+var _device := Transform2D.IDENTITY
+var _texel := PixelScreen.UNIT
 
 
 func _init() -> void:
@@ -54,6 +58,7 @@ func present(state: Dictionary, clock: float) -> void:
 func _draw() -> void:
 	if _state.is_empty():
 		return
+	_measure()
 	# Shadows, delayed slashes and fallen archers stay behind the live silhouettes.
 	for f: Dictionary in _state.fighters:
 		_shadow(f)
@@ -100,11 +105,14 @@ func _shadow(f: Dictionary) -> void:
 				height = minf(height, fposmod(p.position.y - soles.y, Maps.HEIGHT))
 		if height >= 90.0:
 			return
-	var weight := 1.0 - height / 90.0
+	# Three flat steps instead of a fade, so the shadow stays a pixel shape.
+	var weight := ceilf((1.0 - height / 90.0) * 3.0) / 3.0
+	var half := roundi(5.0 + weight * 2.5)
 	for point: Vector2 in _wraps(soles + Vector2(0, height)):
-		draw_set_transform(point, 0, Vector2(0.65 + weight * 0.35, 0.21))
-		draw_circle(Vector2.ZERO, 25, Color(0.02, 0.04, 0.07, weight * 0.25), true, -1, true)
-		draw_circle(Vector2.ZERO, 17, Color(0.01, 0.02, 0.05, weight * 0.57), true, -1, true)
+		var at := _snap(point)
+		_cells(at, [Vector3i(-half, -1, half * 2), Vector3i(1 - half, 0, half * 2 - 2)],
+				Color(SHADE, weight * 0.3))
+		_cells(at, [Vector3i(2 - half, -1, half * 2 - 4)], Color(SHADE, weight * 0.4))
 
 
 static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
@@ -177,7 +185,8 @@ func _fighter(f: Dictionary) -> void:
 	if _final_since >= 0.0:
 		age += _clock - _final_since
 	var action: String = f.action if f.alive else "death"
-	var alpha := 1.0 if f.alive else 1.0 - smoothstep(0.72, 1.1, age)
+	# Fallen archers fade in four flat steps.
+	var alpha := 1.0 if f.alive else ceilf((1.0 - smoothstep(0.72, 1.1, age)) * 4.0) / 4.0
 	if alpha <= 0.0:
 		return
 	var t := _elapsed(f, action, age)
@@ -191,65 +200,102 @@ func _fighter(f: Dictionary) -> void:
 	elif action in ["aim", "shoot", "melee", "ult"] and absf(f.aim.x) > 0.01:
 		left = f.aim.x < 0
 	var frame := _pose(f, action, t, left)
-	var scale_xy: Vector2 = Vector2.ONE * (SPRITE_HEIGHT / HEIGHTS[id])
-	if left and not Art.CLIPS[id].has("idle_left"):
-		scale_xy.x *= -1.0
-	if action == "crouch":
-		# The kneeling web poses already sit at half height. The original
-		# anticipation frames need a shorter stance to fit the low collider.
-		if id in ["mizu", "storm"]:
-			scale_xy.y = f.half.y * 2.36 / (frame[3] - 4.0)
-	elif f.half.y < R.HALF.y:
-		scale_xy.y *= f.half.y / R.HALF.y
-	elif action == "idle" and id in ["mizu", "storm"]:
-		scale_xy.y *= 1.0 + sin(_clock * 3.6 + f.id * 1.7) * 0.011
+	var flip: bool = left and not Art.CLIPS[id].has("idle_left")
+	# Crouch poses are baked at the low height. Other actions under a low ceiling
+	# drop whole rows instead of resampling, so the pixels stay square.
+	var squash := 1.0
+	if action != "crouch" and f.half.y < R.HALF.y and frame[5] > 0:
+		squash = maxf(1.0, roundf(frame[5] * f.half.y / R.HALF.y)) / frame[5]
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
-	var rim := Color(slot, 0.73 * alpha)
+	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
+	# player and hero, including new ones. The rim mask stays off: a second edge made
+	# the outline 2 px thick. Players are told apart by the HUD and name tags.
+	var rim := Color.TRANSPARENT
 	var surge := action == "ult" or action == "dash"
-	if surge:
-		rim = Color(slot.lerp(accent, 0.46), 0.93)
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
+		var at := _snap(feet)
 		if surge:
-			_aura(feet, action, f, t, tex, frame, scale_xy, accent)
-		draw_set_transform(feet.round(), 0.0, scale_xy)
-		_sprite(tex, frame, rim, fade)
+			_aura(at, action, f, t, tex, frame, flip, squash, accent)
+		_sprite(tex, frame, at, flip, squash, rim, fade)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
-			draw_set_transform(feet - Vector2(0, f.half.y))
-			draw_arc(Vector2.ZERO, f.half.y + 9.0, 0, TAU, 36, Color(slot, pulse), 1.6, true)
+			var radius := roundi((f.half.y + 9.0) / _texel)
+			_ring(_snap(feet - Vector2(0, f.half.y)), radius, Color(slot, snappedf(pulse, 0.1)))
 
 
-func _sprite(tex: Texture2D, frame: Array, rim: Color, tint: Color) -> void:
+# Reads how this canvas maps to device pixels, so every texel covers whole pixels:
+# one in the arena, two in the menus and the nearest whole number when scaled.
+func _measure() -> void:
+	_device = get_viewport().get_final_transform() * get_global_transform_with_canvas()
+	var zoom := _device.get_scale().x
+	_texel = maxf(1.0, roundf(PixelScreen.UNIT * zoom)) / zoom
+
+
+# Rounds a point to the device pixel grid of this canvas.
+func _snap(point: Vector2) -> Vector2:
+	return _device.affine_inverse() * (_device * point).round()
+
+
+func _sprite(tex: Texture2D, frame: Array, at: Vector2, flip: bool, squash: float,
+		rim: Color, tint: Color) -> void:
 	var src := Rect2(frame[0], frame[1], frame[2], frame[3])
 	var dest := Rect2(-frame[4], -frame[5], frame[2], frame[3])
-	var mask := src
-	mask.position.y += tex.get_height() * 0.5
-	draw_texture_rect_region(tex, dest, mask, rim)
+	draw_set_transform(at, 0.0, Vector2(-_texel if flip else _texel, _texel * squash))
+	if rim.a > 0.0:
+		var mask := src
+		mask.position.y += tex.get_height() * 0.5
+		draw_texture_rect_region(tex, dest, mask, rim)
 	if tint.a > 0.0:
 		draw_texture_rect_region(tex, dest, src, tint)
+	draw_set_transform(Vector2.ZERO)
 
 
-func _aura(feet: Vector2, action: String, f: Dictionary, t: float, tex: Texture2D,
-		frame: Array, scale_xy: Vector2, accent: Color) -> void:
+# Rows of texels around `at`: x = first column, y = row, z = length.
+func _cells(at: Vector2, rows: Array, color: Color) -> void:
+	for row: Vector3i in rows:
+		draw_rect(Rect2(at + Vector2(row.x, row.y) * _texel, Vector2(row.z, 1) * _texel), color)
+
+
+func _dot(at: Vector2, size: int, color: Color) -> void:
+	draw_rect(Rect2(at - Vector2.ONE * floorf(size * 0.5) * _texel, Vector2.ONE * size * _texel), color)
+
+
+# A 1-texel circle without antialiasing.
+func _ring(center: Vector2, radius: int, color: Color) -> void:
+	var points := {}
+	for x in range(-radius, radius + 1):
+		var y := roundi(sqrt(float(radius * radius - x * x)))
+		for p: Vector2i in [Vector2i(x, y), Vector2i(x, -y), Vector2i(y, x), Vector2i(-y, x)]:
+			points[p] = true
+	for p: Vector2i in points:
+		_dot(center + Vector2(p) * _texel, 1, color)
+
+
+func _aura(at: Vector2, action: String, f: Dictionary, t: float, tex: Texture2D,
+		frame: Array, flip: bool, squash: float, accent: Color) -> void:
 	if action == "dash":
 		# Original Mizu/Storm frames already include motion trails.
 		if f.hero in ["kaze", "akane", "tsuki"]:
 			for n in [2, 1]:
 				var delta: Vector2 = f.vel * minf(0.023 * n, t * R.DASH * R.DT)
-				draw_set_transform(feet - delta, 0.0, scale_xy)
-				_sprite(tex, frame, Color(accent, (3.0 - n) * 0.11), Color.TRANSPARENT)
+				_sprite(tex, frame, _snap(at - delta), flip, squash,
+						Color(accent, (3.0 - n) * 0.11), Color.TRANSPARENT)
 		return
-	draw_set_transform(feet - Vector2(0, f.half.y))
+	var center := at - Vector2(0, f.half.y)
 	var intensity := sin(PI * t)
+	# Five sparks orbit the archer, each with two trailing pixels instead of an arc.
 	for n in 5:
 		var a := t * TAU + n * TAU / 5.0
-		var center := Vector2.from_angle(a) * (30.0 + intensity * 8.0)
-		draw_circle(center, 2.5 * intensity, Color(accent, 0.8), true, -1, true)
-		draw_arc(Vector2.ZERO, center.length(), a - 0.5, a, 8, Color(accent, intensity * 0.65), 1.5, true)
+		var reach := 30.0 + intensity * 8.0
+		for k in 3:
+			var point := center + Vector2.from_angle(a - k * 0.22) * reach
+			var size := 2 if k == 0 and intensity > 0.5 else 1
+			var alpha := 0.8 if k == 0 else intensity * (0.55 - k * 0.15)
+			_dot(_snap(point), size, Color(accent, snappedf(alpha, 0.2)))
 
 
 func _echo(e: Dictionary) -> void:
@@ -260,8 +306,9 @@ func _echo(e: Dictionary) -> void:
 	var clips: Dictionary = Art.CLIPS.mizu
 	var frames: Array = clips["ult_left" if left else "ult"] if ready else clips["idle_left" if left else "idle"]
 	var frame: Array = frames[1 if ratio < 0.5 else 2] if ready else frames[0]
-	var opacity: float = 0.80 if ready else 0.36 + 0.28 * (1.0 - e.delay / (R.ECHO_DELAY * R.DT))
-	var scale_xy: Vector2 = Vector2.ONE * (SPRITE_HEIGHT / HEIGHTS.mizu)
+	# The echo brightens in steps while it waits, then holds.
+	var wait: float = 1.0 - e.delay / (R.ECHO_DELAY * R.DT)
+	var opacity: float = 0.80 if ready else 0.36 + 0.28 * floorf(wait * 3.0) / 3.0
 	for feet: Vector2 in _wraps(e.pos + Vector2(0, R.HALF.y)):
-		draw_set_transform(feet, 0.0, scale_xy)
-		_sprite(TEXTURES.mizu, frame, Color(ECHO, opacity), Color(0.14, 0.85, 1.0, 0.58))
+		_sprite(TEXTURES.mizu, frame, _snap(feet), false, 1.0, Color(ECHO, opacity),
+				Color(0.14, 0.85, 1.0, 0.58))

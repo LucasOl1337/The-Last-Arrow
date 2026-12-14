@@ -22,6 +22,8 @@ func _initialize() -> void:
 	_lunar_thread()
 	_treasure_and_modes()
 	_covered_opponent()
+	_curtain()
+	_seeking()
 	_replay()
 	print("Simulation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
@@ -54,6 +56,21 @@ func _event(a: Arena, kind: String) -> Dictionary:
 		if e.type == kind:
 			return e
 	return {}
+
+
+## Counts the chests spawned before the round clock runs out. Each one is
+## removed at once, so the limit on screen never holds the next one back.
+func _chests_in_round(a: Arena) -> int:
+	var spawned := 0
+	var round: int = a.state.round
+	for i in R.COUNTDOWN + R.ROUND_DURATION:
+		a.step([])
+		if a.state.round != round:
+			break
+		if not _event(a, "chest_spawn").is_empty():
+			spawned += 1
+		a.state.chests.clear()
+	return spawned
 
 
 func _wait_for(a: Arena, kind: String, ticks: int) -> Dictionary:
@@ -100,7 +117,14 @@ func _maps_and_clock() -> void:
 	_expect(game.state.phase == "playing" and game.state.remaining == 90.0, "exact countdown")
 	game.step([DASH])
 	_expect(player.invuln > 0.8, "dash preserves spawn protection")
-	_run(game, 90 * R.HZ - 1)
+	_run(game, 60)
+	var mirror: Dictionary = game.state.fighters[1]
+	mirror.pos = Vector2(Maps.WIDTH - player.pos.x, player.pos.y)
+	# Idle archers on mirrored spawns meet the curtain on the same tick.
+	for tick in 90 * R.HZ - 1:
+		if game.state.phase != "playing":
+			break
+		game.step([])
 	_expect(game.state.phase == "roundover" and game.state.winner == -1 and player.score == 0,
 			"no point on timeout")
 	_run(game, R.ROUND_OVER)
@@ -402,6 +426,13 @@ func _treasure_and_modes() -> void:
 	a.step([])
 	_expect(_event(a, "chest_open").get("kind") == chest.kind and f.ammo.back() == chest.kind,
 			"treasure appends to quiver")
+	for players in [2, 3, 4]:
+		var full := Arena.new()
+		full.setup({"humans": players, "bots": 0, "mode": "versus", "seed": 7})
+		_expect(_chests_in_round(full) == players + R.CHEST_BONUS,
+				"a versus round offers players + 2 chests with %d archers" % players)
+	a = _arena("mizu", "headhunter")
+	_expect(_chests_in_round(a) > 4 + R.CHEST_BONUS, "headhunter keeps chests coming")
 	a = _arena("mizu", "last")
 	_run(a, 15 * R.HZ)
 	_expect(a.state.chests.is_empty() and a.state.fighters[0].ammo.size() == 1, "no chest in last arrow")
@@ -442,6 +473,146 @@ func _covered_opponent() -> void:
 	_expect(a.state.winner == 1, "bot reaches stationary rival behind cover")
 
 
+## Runs a fresh round until `seconds` remain on the clock.
+func _until(a: Arena, seconds: float) -> void:
+	while a.state.phase == "playing" and a.state.remaining > seconds + 0.000001:
+		a.step([])
+
+
+func _curtain() -> void:
+	# Timing and shape come from the clock alone.
+	_expect(R.curtain("versus", "playing", 31.0) == 0.0 and R.curtain("versus", "playing", R.CURTAIN_TIME) == 0.0,
+			"no curtain before the last 30 seconds")
+	_expect(R.curtain("versus", "countdown", 0.0) == 0.0 and R.curtain("versus", "roundover", 1.0) == 0.0,
+			"curtain only while playing")
+	var previous := 0.0
+	var growing := true
+	for tick in range(int(R.CURTAIN_TIME * R.HZ), -1, -1):
+		var reach := R.curtain("last", "playing", tick * R.DT)
+		if reach < previous or (tick < R.CURTAIN_TIME * R.HZ and reach <= previous):
+			growing = false
+		previous = reach
+	_expect(growing, "curtain grows every tick and never recedes")
+	_expect(is_equal_approx(R.curtain("versus", "playing", 0.0), Maps.WIDTH * 0.5), "curtain meets in the centre at zero")
+	_expect(R.curtain("versus", "playing", 20.0) < R.curtain("versus", "playing", 10.0) - R.curtain("versus", "playing", 20.0),
+			"slow start, tighter end")
+	_expect(R.curtain("headhunter", "playing", 0.0) == 0.0 and "headhunter" not in R.CURTAIN_MODES,
+			"no curtain in Caçada")
+
+	# An archer straddling the seam dies on the first tick the curtain exists.
+	var a := _arena()
+	var f: Dictionary = a.state.fighters[0]
+	var rival: Dictionary = a.state.fighters[1]
+	f.pos.x = 10.0
+	rival.pos.x = 800.0
+	_until(a, R.CURTAIN_TIME)
+	_expect(f.alive and a.state.remaining == R.CURTAIN_TIME, "nothing before the last 30 seconds")
+	a.step([])
+	var e := _event(a, "kill")
+	_expect(not f.alive and e.get("cause") == "curtain" and e.get("actor") == -1 and e.get("target") == 0,
+			"curtain closes the seam")
+	_expect(rival.kills == 0 and f.kills == 0 and f.score == 0, "curtain credits nobody")
+	_run(a, 2)
+	_expect(a.state.phase == "roundover" and a.state.winner == 1 and rival.score == 1,
+			"last archer standing still wins the round")
+	var corpse_arrows := 0
+	for arrow: Dictionary in a.state.arrows:
+		if R.in_curtain(arrow.pos.x, 0.0, R.curtain("versus", "playing", R.CURTAIN_TIME - 3 * R.DT)):
+			corpse_arrows += 1
+	_expect(corpse_arrows == 0, "dropped quiver inside the curtain is gone")
+
+	# A dodge and spawn protection do not save an archer at the right edge.
+	a = _arena()
+	f = a.state.fighters[0]
+	rival = a.state.fighters[1]
+	f.pos.x = 600.0
+	rival.pos.x = 1000.0
+	_until(a, 10.0)
+	var reach := R.curtain("versus", "playing", 10.0 - R.DT)
+	f.pos = Vector2(Maps.WIDTH - reach - R.HALF.x - 14.0, 768)
+	f.invuln = R.PROTECTION
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	_expect(f.alive and f.action == "dash", "dodge starts outside the curtain")
+	a.step([{"move": Vector2.RIGHT}])
+	_expect(not f.alive and _event(a, "kill").get("cause") == "curtain" and f.invuln > 0.0,
+			"dodge and protection do not stop the curtain")
+
+	# Arrows vanish the moment they enter, stuck or flying.
+	a = _arena()
+	f = a.state.fighters[0]
+	rival = a.state.fighters[1]
+	f.pos.x = 600.0
+	rival.pos.x = 1000.0
+	_until(a, 15.0)
+	reach = R.curtain("versus", "playing", 15.0)
+	a.state.arrows.append({"id": 900, "owner": 1, "kind": "normal", "pos": Vector2(reach * 0.5, 300),
+			"vel": Vector2.ZERO, "angle": 0.0, "stuck": true, "age": 1.0, "hits": 0,
+			"last_open": Vector2(reach * 0.5, 300)})
+	f.aim = Vector2.LEFT
+	a.step([{"shoot": true, "aim": Vector2.LEFT}])
+	a.step([{"aim": Vector2.LEFT}])
+	_expect(a.state.arrows.size() == 1 and a.state.arrows[0].id != 900, "stuck arrow in the curtain is gone")
+	var gone := false
+	for tick in 60:
+		a.step([])
+		if a.state.arrows.is_empty():
+			gone = true
+			break
+		_expect(not R.in_curtain(a.state.arrows[0].pos.x, 0.0,
+				R.curtain("versus", "playing", a.state.remaining)), "no arrow survives inside")
+	_expect(gone and f.alive, "flying arrow vanishes in the curtain")
+
+	# Chests never spawn inside, and go once completely covered.
+	a = _arena()
+	a.state.fighters[0].pos.x = 700.0
+	a.state.fighters[1].pos.x = 900.0
+	_until(a, R.CURTAIN_TIME)
+	var spawned := 0
+	var outside := true
+	for tick in int(R.CURTAIN_TIME * R.HZ):
+		a.state.chests.clear()
+		a.step([])
+		if a.state.phase != "playing":
+			break
+		var c := _event(a, "chest_spawn")
+		if not c.is_empty():
+			spawned += 1
+			if R.in_curtain(c.pos.x, R.CHEST_HALF, R.curtain("versus", "playing", a.state.remaining)):
+				outside = false
+	_expect(spawned > 0 and outside, "chests never spawn inside the curtain")
+	a = _arena()
+	a.state.fighters[0].pos.x = 700.0
+	a.state.fighters[1].pos.x = 900.0
+	_until(a, 12.0)
+	reach = R.curtain("versus", "playing", 12.0 - R.DT)
+	a.state.chests.append({"pos": Vector2(reach - R.CHEST_HALF - 2, 300), "kind": "bolt"})
+	a.state.chests.append({"pos": Vector2(reach + 5, 300), "kind": "bomb"})
+	a.step([])
+	var kinds: Array = a.state.chests.map(func(c: Dictionary) -> String: return c.kind)
+	_expect("bolt" not in kinds and "bomb" in kinds, "covered chest is gone")
+
+	# Survivors meet the closed curtain: a draw with no points, in both modes.
+	for mode: String in ["versus", "last"]:
+		a = _arena("mizu", mode)
+		a.state.fighters[0].pos.x = 790.0
+		a.state.fighters[1].pos.x = 810.0
+		var killed := 0
+		while a.state.phase == "playing":
+			a.step([])
+			for k: Dictionary in a.events:
+				if k.type == "kill" and k.cause == "curtain":
+					killed += 1
+		_expect(a.state.phase == "roundover" and a.state.winner == -1 and killed == 2
+				and a.state.fighters[0].score + a.state.fighters[1].score == 0, mode + ": closed curtain draws")
+
+	# Caçada keeps its full clock with the curtain switched off.
+	a = _arena("mizu", "headhunter")
+	f = a.state.fighters[0]
+	f.pos.x = 10.0
+	_until(a, 1.0)
+	_expect(f.alive and a.state.phase == "playing", "Caçada has no curtain")
+
+
 func _replay() -> void:
 	var a := Arena.new()
 	var b := Arena.new()
@@ -469,3 +640,56 @@ func _replay() -> void:
 	_expect(plain, "dynamic state and events retain string keys")
 	_expect(saved.tick == 0 and saved.phase == "countdown", "deep snapshot stays isolated")
 	_expect(bytes_to_var(var_to_bytes(a.state)) == a.state, "display state serializes losslessly")
+
+
+# Returns how far one tick turned a fresh arrow beyond gravity, in radians.
+func _bend(a: Arena, from: Vector2, heading: Vector2, owner := 0) -> float:
+	a.state.arrows.clear()
+	var arrow := a._combat._arrow(owner, "normal", from, heading.normalized() * R.SPEED)
+	var straight: Vector2 = arrow.vel + Vector2(0, R.GRAVITY * R.DT)
+	a._combat._projectiles()
+	return straight.angle_to(arrow.vel)
+
+
+func _seeking() -> void:
+	var a := _arena()
+	var rival: Dictionary = a.state.fighters[1]
+	rival.pos = Vector2(400, 768)
+	var turn := R.SEEK_TURN * R.DT
+	var lift := Vector2.RIGHT.rotated(-0.3)
+	_expect(is_equal_approx(_bend(a, Vector2(200, 768), lift), turn), "arrow bends toward a rival ahead")
+	_expect(is_zero_approx(_bend(a, Vector2(200, 768), Vector2(1, -1))), "no bend outside the cone")
+	_expect(is_zero_approx(_bend(a, Vector2(100, 768), lift)), "no bend beyond range")
+	_expect(is_zero_approx(_bend(a, Vector2(600, 768), lift)), "no bend toward a rival behind")
+	a.state.fighters[0].alive = false
+	_expect(is_zero_approx(_bend(a, Vector2(200, 768), lift)), "the arrow of a dead archer flies straight")
+	a.state.fighters[0].alive = true
+	rival.alive = false
+	_expect(is_zero_approx(_bend(a, Vector2(200, 768), lift)), "no bend toward the fallen")
+	rival.alive = true
+	var stuck := a._combat._arrow(0, "normal", Vector2(300, 768), Vector2.ZERO)
+	stuck.stuck = true
+	a._combat._projectiles()
+	_expect(stuck.vel == Vector2.ZERO, "stuck arrows stay put")
+	# Across the seam the rival is near, but the closing curtain lies between.
+	rival.pos = Vector2(40, 768)
+	var arrow := a._combat._arrow(0, "normal", Vector2(1500, 768), lift * R.SPEED)
+	var before: Vector2 = arrow.vel
+	a._combat._seek(arrow, 0.0)
+	_expect(not arrow.vel.is_equal_approx(before), "bends across the seam without curtain")
+	arrow.vel = before
+	a._combat._seek(arrow, 30.0)
+	_expect(arrow.vel == before, "never bends across the curtain seam")
+	var wall := Arena.new()
+	wall.setup({"humans": 2, "bots": 0, "map": "totem", "seed": 7})
+	_run(wall, R.COUNTDOWN)
+	var hidden := Vector2(1150, 425)
+	wall.state.fighters[1].pos = hidden
+	wall.state.fighters[0].pos = Vector2(100, 100)
+	var path: Vector2 = hidden - Vector2(950, 425)
+	_expect(not wall._map.solid(hidden) and not wall._map.clear_line(Vector2(950, 425), hidden)
+			and is_zero_approx(_bend(wall, Vector2(950, 425), path.rotated(-0.3))), "no bend through walls")
+	wall.state.fighters[1].pos = Vector2(1150, 275)
+	_expect(wall._map.clear_line(Vector2(950, 275), Vector2(1150, 275))
+			and is_equal_approx(_bend(wall, Vector2(950, 275), Vector2.RIGHT.rotated(0.3)), -turn), "bends in clear air over a wall")
+

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Maps = preload("res://sim/maps.gd")
+
 ## The simulation advances by integer ticks. Durations here are in ticks,
 ## velocities in pixels per second and accelerations in pixels per second².
 const HZ := 120
@@ -12,7 +14,14 @@ const RESPAWN := 180
 const PROTECTION := 0.9
 const FIRST_CHEST := 660
 const CHEST_INTERVAL := 10 * HZ
+## A Versus round offers at most one chest per participant plus this many,
+## counting bots: 4 with two archers, 5 with three and 6 with four. The same
+## on every arena for now.
+const CHEST_BONUS := 2
 const MAX_AMMO := 6
+## Fighter-to-chest distance that opens it. The chest share of each axis was
+## scaled with the 13×11 pixel sprite (52→43.3 wide, 38→36.7 tall).
+const CHEST_REACH := Vector2(17.0 + 22.0 * 43.3 / 52.0, 32.0 + 14.0 * 36.7 / 38.0)
 const HALF := Vector2(17, 32)
 const LOW := Vector2(17, 19)
 const DASH := 18
@@ -25,6 +34,24 @@ const SPEED := 1260.0
 const GRAVITY := 425.0
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
+## Arrows in flight bend lightly toward the nearest living rival ahead, the
+## assist that makes up for aiming in eight lanes. Range in arena units, cone
+## in radians on each side of the heading, turn in radians per second.
+const SEEK_RANGE := 240.0
+const SEEK_CONE := 0.55
+const SEEK_TURN := 2.0
+## Closing curtain. In the last CURTAIN_TIME seconds of a round a lethal wall
+## grows from both sides of the arena and meets in the middle as the clock
+## runs out. Reach grows as progress^CURTAIN_CURVE: a curve above 1 starts
+## slow and tightens at the end, a curve of 1 closes at a constant speed.
+const CURTAIN_TIME := 30.0
+const CURTAIN_CURVE := 2.0
+const CURTAIN_MODES := ["versus", "last"]
+## Chests never spawn where the curtain will be in this many seconds, and
+## vanish once the curtain covers the whole 13-pixel sprite (43.3 units).
+## A spawn skipped this way does not use up the round's chest budget.
+const CURTAIN_CHEST_LEAD := 2.0
+const CHEST_HALF := 43.3 * 0.5
 const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
@@ -72,3 +99,23 @@ static func direction(input: Dictionary, key: String) -> Vector2:
 	if value is Vector2 and value.is_finite():
 		return value.limit_length()
 	return Vector2.ZERO
+
+
+## Distance in arena units the curtain covers from each side, 0 when absent.
+## Derived only from public state, so a guest draws it without extra fields.
+static func curtain(mode: String, phase: String, remaining: float) -> float:
+	if phase != "playing" or mode not in CURTAIN_MODES or remaining >= CURTAIN_TIME:
+		return 0.0
+	var progress := 1.0 - maxf(remaining, 0.0) / CURTAIN_TIME
+	return Maps.WIDTH * 0.5 * pow(progress, CURTAIN_CURVE)
+
+
+## Both sides meet across the seam, so the curtain is one band around x = 0.
+## Returns how far a box of this half width is from touching it (negative inside).
+static func curtain_gap(x: float, half: float, reach: float) -> float:
+	var wrapped := fposmod(x, Maps.WIDTH)
+	return minf(wrapped, Maps.WIDTH - wrapped) - half - reach
+
+
+static func in_curtain(x: float, half: float, reach: float) -> bool:
+	return reach > 0.0 and curtain_gap(x, half, reach) < 0.0

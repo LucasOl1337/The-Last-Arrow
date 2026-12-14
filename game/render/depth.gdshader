@@ -1,48 +1,95 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-uniform vec4 tint : source_color = vec4(1.0);
-uniform bool waterfalls = false;
+// Pixel waterfalls over the falls backdrop (art/bg_px/falls.png). Works on
+// whole texels with a four-colour ramp and a few steps per second. Open
+// strands and dithered edges keep the water from reading as a solid column.
+// flow_time held at zero freezes it.
 uniform float flow_time = 0.0;
+uniform vec4 deep : source_color = vec4(0.149, 0.247, 0.420, 1.0);
+uniform vec4 body : source_color = vec4(0.235, 0.384, 0.580, 1.0);
+uniform vec4 light : source_color = vec4(0.400, 0.600, 0.749, 1.0);
+uniform vec4 foam : source_color = vec4(0.627, 0.808, 0.878, 1.0);
 
-// A soft curtain of water underneath the solid, high-contrast playfield.
-float ribbon(float x, float width) {
-	return 1.0 - smoothstep(width * 0.6, width, abs(x));
+const float MARGIN = 3.0;
+const float STEPS = 8.0;
+
+float hash(float n) {
+	return fract(sin(n * 12.9898) * 43758.5453);
 }
 
-vec3 falls(vec3 stone, vec2 uv) {
-	float t = flow_time;
-	float x = uv.x + 0.002 * sin(17.0 * uv.y + 1.3 * t);
-	float from_center = abs(x - 0.5);
-	float side = ribbon(from_center - 0.19, 0.047) * smoothstep(0.26, 0.31, uv.y);
-	float front = ribbon(from_center, 0.065 + 0.024 * uv.y) * smoothstep(0.49, 0.55, uv.y);
-	float veil = 0.36 * ribbon(from_center - 0.32, 0.029) * smoothstep(0.0, 0.08, uv.y);
-	float streams = (front + side + veil) * (1.0 - smoothstep(0.83, 0.97, uv.y));
-	float cell = floor(x * 480.0);
-	float lane = fract(sin(cell * 7.219) * 3521.62);
-	float streak = sin(uv.y * (17.0 + lane * 24.0) - t * (8.0 + lane * 17.0) + cell);
-	float light = 0.45 + 0.25 * lane + 0.11 * streak + 0.19 * cos(x * 620.0);
-	vec3 water = mix(vec3(0.11, 0.29, 0.44), vec3(0.44, 0.85, 0.96), light);
-	vec3 result = mix(stone * vec3(0.82, 0.94, 1.12), water, streams * 0.65);
-	float mist = ribbon(uv.y - 0.80 - 0.018 * sin(12.0 * uv.x + 0.66 * t), 0.19);
-	return mix(result, vec3(0.37, 0.57, 0.73), 0.31 * mist);
+// Per-pixel noise that changes every step, for foam and spray.
+float churn(vec2 p, float tick) {
+	return hash(floor(p.x) * 7.31 + floor(p.y) * 3.17 + mod(tick, 64.0) * 1.73);
 }
 
-// Separate the painted ruins from the hard edges of playable platforms.
-void fragment() {
-	vec2 offset = 1.9 * TEXTURE_PIXEL_SIZE;
-	vec3 c = texture(TEXTURE, UV).rgb * 0.20;
-	c += texture(TEXTURE, UV + offset * vec2(1.0, 1.0)).rgb * 0.13;
-	c += texture(TEXTURE, UV + offset * vec2(-1.0, 1.0)).rgb * 0.13;
-	c += texture(TEXTURE, UV + offset * vec2(1.0, -1.0)).rgb * 0.13;
-	c += texture(TEXTURE, UV - offset).rgb * 0.13;
-	c += texture(TEXTURE, UV + offset * vec2(1.8, 0.0)).rgb * 0.07;
-	c += texture(TEXTURE, UV - offset * vec2(1.8, 0.0)).rgb * 0.07;
-	c += texture(TEXTURE, UV + offset * vec2(0.0, 1.8)).rgb * 0.07;
-	c += texture(TEXTURE, UV - offset * vec2(0.0, 1.8)).rgb * 0.07;
-	vec3 painted = c * tint.rgb;
-	if (waterfalls) {
-		painted = falls(painted, UV);
+// One fall: its axis column, half width, top and bottom rows. Alpha is zero
+// where the backdrop shows through. Every fall stays clear of the blocks in
+// sim/maps.gd: they land on painted ledges, never on a platform.
+vec4 fall(vec2 p, float axis, float half_width, float top, float bottom, float tick) {
+	float d = abs(p.x - axis);
+	float column = floor(p.x);
+	float lane = hash(column * 1.31 + axis);
+	// A ragged lip, and foam whose depth changes per column and step.
+	float foam_top = bottom - 1.0 - floor(hash(column * 0.7 + tick) * 3.0);
+	if (d >= half_width || p.y < top + floor(lane * 3.0) || p.y > bottom) {
+		return vec4(0.0);
 	}
-	COLOR = vec4(painted, 1.0);
+	if (p.y >= foam_top) {
+		return churn(p, tick) < 0.6 ? vec4(foam.rgb, 1.0) : vec4(light.rgb, 1.0);
+	}
+	float speed = 3.0 + floor(lane * 3.0);
+	float period = 7.0 + floor(lane * 9.0);
+	float v = mod(p.y - tick * speed + lane * 40.0, period);
+	// Some columns carry only their streaks, so the water reads as strands
+	// over the backdrop. The outer columns are dithered.
+	bool gap = lane < 0.3;
+	if (d >= half_width - 1.0) {
+		gap = mod(floor(p.x) + floor(p.y), 2.0) < 1.0;
+	}
+	if (v < 1.0) {
+		return vec4((lane > 0.6 ? foam : light).rgb, 1.0);
+	}
+	if (v < 3.0 && lane > 0.35) {
+		return vec4(light.rgb, 1.0);
+	}
+	if (gap) {
+		return vec4(0.0);
+	}
+	return vec4((lane < 0.55 ? deep : body).rgb, 1.0);
+}
+
+// Loose droplets around a landing, thinning out with distance.
+vec4 spray(vec2 p, float axis, float half_width, float bottom, float tick) {
+	float out_x = abs(p.x - axis) - half_width;
+	float rise = bottom - p.y;
+	if (out_x > 4.0 || rise > 4.0 || rise < -1.0) {
+		return vec4(0.0);
+	}
+	float density = 0.32 * (1.0 - max(out_x, 0.0) / 5.0) * (1.0 - max(rise, 0.0) / 5.0);
+	return churn(p + vec2(0.0, 11.0), tick) < density ? vec4(foam.rgb, 1.0) : vec4(0.0);
+}
+
+vec4 over(vec4 base, vec4 water) {
+	return water.a > 0.5 ? water : base;
+}
+
+void fragment() {
+	vec2 texel = floor(UV / TEXTURE_PIXEL_SIZE);
+	vec4 c = texelFetch(TEXTURE, ivec2(texel), 0);
+	vec2 p = texel - MARGIN + 0.5;
+	float tick = floor(flow_time * STEPS);
+	// Two tiers off the outer temple terraces on each side, then the mouth
+	// of the totem pouring onto the altar, above the middle platform.
+	c = over(c, fall(p, 71.0, 5.0, 110.0, 150.0, tick));
+	c = over(c, fall(p, 71.0, 4.0, 156.0, 200.0, tick));
+	c = over(c, fall(p, 409.0, 5.0, 110.0, 150.0, tick));
+	c = over(c, fall(p, 409.0, 4.0, 156.0, 200.0, tick));
+	c = over(c, fall(p, 240.0, 14.0 + floor((p.y - 142.0) / 12.0), 142.0, 179.0, tick));
+	c = over(c, spray(p, 71.0, 5.0, 150.0, tick));
+	c = over(c, spray(p, 71.0, 4.0, 200.0, tick));
+	c = over(c, spray(p, 409.0, 5.0, 150.0, tick));
+	c = over(c, spray(p, 409.0, 4.0, 200.0, tick));
+	c = over(c, spray(p, 240.0, 17.0, 179.0, tick));
+	COLOR = vec4(c.rgb, 1.0);
 }

@@ -2,6 +2,7 @@ extends SceneTree
 
 const Protocol = preload("res://net/protocol.gd")
 const Arena = preload("res://sim/arena.gd")
+const Rules = preload("res://sim/rules.gd")
 
 var wire := Protocol.new()
 var failures := 0
@@ -63,6 +64,12 @@ func _validation() -> void:
 	body.events[0]["point"] = Vector2(310, 210)
 	var thread := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
 	_check(thread.events[0].point == Vector2(310, 210), "Segmento do Fio Lunar recebido")
+	body.events = [{"type": "kill", "actor": -1, "target": 1, "cause": "curtain", "pos": Vector2.ONE}]
+	var curtain := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
+	_check(not curtain.is_empty() and curtain.events[0].cause == "curtain" and curtain.events[0].actor == -1,
+			"Abate da cortina sem autor")
+	body.events[0].cause = "arrow"
+	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Só a cortina mata sem autor")
 	body.events = []
 	state.fighters[1].ammo.resize(7)
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Aljava acima do limite")
@@ -97,6 +104,10 @@ func _render_frames(heroes: Array, arena_id: String, mode: String, seed_value: i
 		for e in frame.events:
 			seen[e.type] = true
 		_check(frame.state.tick == state.tick and frame.state.phase == state.phase, "Tempo do duelo")
+		# The guest derives the curtain from fields it already receives.
+		var reach := Rules.curtain(state.mode, state.phase, state.remaining)
+		_check(absf(Rules.curtain(mode, frame.state.phase, frame.state.remaining) - reach) < 0.01,
+				"Cortina igual no convidado")
 		_check(frame.state.fighters[1].pos == state.fighters[1].pos and frame.state.fighters[0].ammo == state.fighters[0].ammo, "Posição e munição")
 		_check(frame.state.arrows.size() == state.arrows.size() and frame.state.echoes.size() == state.echoes.size(), "Flechas e ecos")
 		if not frame.state.arrows.is_empty():

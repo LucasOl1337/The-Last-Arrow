@@ -330,11 +330,14 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 		var mouse_aim := slot == 0 and uses_mouse()
 		if mouse_aim and not fighters.is_empty() and mouse.is_finite():
 			var origin: Vector2 = fighters[0].get("pos", mouse)
+			# The cursor picks the nearest of the same eight lanes as a stick. Arrows
+			# then bend slightly toward rivals in flight, so no finer angles exist.
 			if origin.distance_squared_to(mouse) > 16.0:
-				aim = origin.direction_to(mouse)
+				var lane := snappedf(origin.direction_to(mouse).angle(), PI / 4.0)
+				aim = Vector2.from_angle(lane).round().normalized()
 		if move == Vector2.ZERO:
 			move = keys.direction()
-		var frame := {"move": move, "aim": aim, "crouch": move.y > 0, "directional": not mouse_aim,
+		var frame := {"move": move, "aim": aim, "crouch": move.y > 0, "directional": true,
 				"plant": _devices[slot] >= 0 and not pad.independent_aim()}
 		for action in ["jump", "shoot", "melee", "ult", "dash"]:
 			frame[action] = keys.edges.has(action) or pad.edges.has(action)

@@ -2,7 +2,7 @@
 
 <p align="center"><img src="game/art/ui/logo.png" width="470" alt="The Last Arrow"></p>
 
-**0.5.1 • Linux x86-64 • Godot 4.7.2**
+**0.7.0 • Linux x86-64 • Godot 4.7.2**
 
 Cinco arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
@@ -20,7 +20,7 @@ No repositório, use `./jogar`. Ele prefere o pacote em `build/linux`. Se o paco
 
 Duas pessoas podem dividir o teclado. Para três ou quatro pessoas, conecte controles adicionais. A tela de partida indica quem usa cada dispositivo.
 
-Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.5.1 nos dois computadores. A 0.4.0 usava outro formato de comandos.
+Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.7.0 nos dois computadores. A 0.4.0 usava outro formato de comandos.
 
 ## Regras
 
@@ -29,6 +29,10 @@ Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, es
 | Versus | Comece com três flechas. O último sobrevivente marca um ponto. Vence quem chegar a 3, 5 ou 7. |
 | Última Flecha | Mesma disputa com uma flecha por participante e sem baús. |
 | Caçada | Some abates durante dois minutos. Os arqueiros voltam após a eliminação. |
+
+A mira tem oito direções, como no controle. Em voo, a flecha curva de leve na direção do rival mais próximo à frente, se não houver parede no caminho.
+
+No Versus e na Última Flecha, uma cortina mortal surge nas laterais nos últimos 30 segundos e fecha no centro quando o tempo acaba. Encostar nela elimina na hora. Se ninguém vencer antes, a rodada empata.
 
 A arena continua pela borda oposta. Segure o pulo para subir mais, salte na parede ou aproveite o impulso logo após a esquiva. Você pode aparar uma flecha com o golpe corpo a corpo e eliminar um rival ao cair sobre ele. A joia dourada no placar indica que o poder está pronto.
 
@@ -56,7 +60,6 @@ No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só
 | Golpe corpo a corpo e voltar | ○ | B |
 | Poder | △ | Y |
 | Iniciar e pausar | Options | Menu |
-| Alternar câmera no solo ou na rede | Create ou Share | View |
 
 No chão, segure o disparo para firmar os pés e escolher uma das oito direções. Para correr enquanto mira, use o analógico direito. Pule logo depois de uma esquiva horizontal para ganhar impulso. A mira mantém a direção quando você solta o direcional e o tiro juntos.
 
@@ -73,17 +76,18 @@ Ligue os controles antes de abrir o jogo pelo Combo. Em **Opções**, pressione 
 
 ## Teclado no PC
 
-| Ação | P1 clássico | P2 |
+| Ação | P1 teclado e mouse | P2 |
 | --- | --- | --- |
-| Andar e mirar | WASD | IJKL |
+| Andar | WASD | IJKL |
+| Mirar | Mouse | IJKL |
 | Pular | Espaço | Enter |
-| Atirar | Q | Ctrl direito |
+| Atirar | Q ou clique esquerdo | Ctrl direito |
 | Esquivar | Shift esquerdo | Shift direito ou M |
-| Golpe corpo a corpo | E | Alt direito |
+| Golpe corpo a corpo | E ou clique direito | Alt direito |
 | Poder | R | P |
 | Pausar | Esc | Esc |
 
-Fora do Combo, P1 pode escolher **Teclado e mouse** ou **Plataforma** em **Opções**. Nos dois casos o mouse mira, o clique esquerdo dispara e o direito golpeia. Em Plataforma, W pula e Espaço esquiva. **C** alterna a câmera, **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
+No PC, P1 começa em **Teclado e mouse**. Segure Q ou o clique esquerdo para armar o arco, aponte com o mouse e solte para atirar. A mira trava na mais próxima das oito direções. Em **Opções → Teclado de P1**, **Clássico** mira com WASD e **Plataforma** pula com W e esquiva com Espaço, mantendo a mira no mouse. Em Plataforma, W pula e Espaço esquiva. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
 
 ## Desenvolvimento
 
