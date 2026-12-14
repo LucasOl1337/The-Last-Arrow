@@ -9,6 +9,7 @@ const Framing := preload("res://render/framing.gd")
 const Cast := preload("res://render/cast.gd")
 const Effects := preload("res://render/effects.gd")
 const Replay := preload("res://render/replay.gd")
+const PixelScreen := preload("res://render/pixel_screen.gd")
 const Hud := preload("res://ui/hud.gd")
 const Players := preload("res://controls/players.gd")
 const Mixer := preload("res://audio/mixer.gd")
@@ -52,11 +53,13 @@ var _applied_pad := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
-	add_child(field)
+	var world := PixelScreen.make(self, PixelScreen.WORLD, false)
+	world.add_child(field)
 	for layer in [level, cast, effects]:
 		field.add_child(layer)
-	add_child(hud)
-	add_child(menu)
+	var interface := PixelScreen.make(self, PixelScreen.UI, true)
+	interface.add_child(hud)
+	interface.add_child(menu)
 	add_child(audio)
 	field.hide()
 	hud.hide()
