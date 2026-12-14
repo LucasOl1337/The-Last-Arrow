@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the pixel art of the five arenas.
+"""Bake the pixel art of the five forest arenas. The ice fortress has its own: tools/pixel_ice.py.
 
 Backgrounds: game/art/bg/*.jpg -> game/art/bg_px/<map>.png (486x276, 3 px of
 wrap margin around the 480x270 world). Each map gets a graded, low-contrast

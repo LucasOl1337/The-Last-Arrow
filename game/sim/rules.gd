@@ -52,6 +52,12 @@ const CURTAIN_MODES := ["versus", "last"]
 ## A spawn skipped this way does not use up the round's chest budget.
 const CURTAIN_CHEST_LEAD := 2.0
 const CHEST_HALF := 43.3 * 0.5
+## Ice fortress. On slippery ice the feet grip with these accelerations
+## instead of the usual 4750: gathering speed and braking or turning. Cracked
+## ice gives way CRACK_FUSE ticks after an archer first stands on it.
+const ICE_PUSH := 1700.0
+const ICE_GRIP := 760.0
+const CRACK_FUSE := 36
 const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.

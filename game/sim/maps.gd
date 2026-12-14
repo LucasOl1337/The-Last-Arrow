@@ -1,6 +1,9 @@
 extends RefCounted
 
-## Static map data from our five arenas. A solid tile wraps at both boundaries.
+## Static map data. A solid tile wraps at both boundaries. Most arenas hold a
+## single layout; the ice fortress deals one of its seven layouts per round.
+## In a layout `#` is stone, `=` slippery ice and `x` cracked ice, which breaks
+## a moment after an archer stands on it and returns in the next round.
 const WIDTH := 1600.0
 const HEIGHT := 900.0
 const TILE := 50
@@ -107,6 +110,146 @@ const LAYOUTS := {
 		"..####....................####..",
 		"................................",
 	],
+	"ice_hall": [
+		"##...######################...##",
+		"##.......##############.......##",
+		"............########............",
+		"...............##...............",
+		"...............##...............",
+		"...............##...............",
+		"####...........##...........####",
+		"##.............##.............##",
+		"##.........==========.........##",
+		"##.........#...##...#.........##",
+		"##............................##",
+		"####........................####",
+		"##.....##..............##.....##",
+		"##.....##..............##.....##",
+		"##.....##.....####.....##.....##",
+		"##.....##....######....##.....##",
+		"##...######################...##",
+		"##...######################...##",
+	],
+	"ice_cave": [
+		"#############......#############",
+		"#####...#####......#####...#####",
+		"####.....##..........##.....####",
+		"###..........................###",
+		"###..........................###",
+		"###..........................###",
+		"##.........##......##.........##",
+		"##........####....####........##",
+		"##............................##",
+		"##............................##",
+		"####........................####",
+		"######........====........######",
+		"##............................##",
+		"##.......##..........##.......##",
+		"##......####........####......##",
+		"##.....######......######.....##",
+		"####...#######xxxx#######...####",
+		"##############....##############",
+	],
+	"ice_chapel": [
+		"###..........................###",
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		"####.......###....###.......####",
+		"##.......###........###.......##",
+		"##.....###............###.....##",
+		"##............................##",
+		"##............................##",
+		"#####......................#####",
+		"................................",
+		"................................",
+		"..............####..............",
+		"............########............",
+		"#####......##########......#####",
+		"######...##############...######",
+		"######...##############...######",
+	],
+	"ice_wall": [
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		".....####..............####.....",
+		"................................",
+		"................................",
+		"................................",
+		"####......##========##......####",
+		"##............................##",
+		"##............................##",
+		"................................",
+		".......###............###.......",
+		"................................",
+		"................................",
+		"................................",
+		"#####.......########.......#####",
+		"................................",
+	],
+	"ice_mine": [
+		"###...####################...###",
+		"##..........########..........##",
+		"##..........########..........##",
+		"##............................##",
+		"##............................##",
+		"####x......................x####",
+		"##............................##",
+		"##......================......##",
+		"##............................##",
+		"##............................##",
+		"######....................######",
+		"................................",
+		"................................",
+		"................................",
+		"........##............##........",
+		"##......##...xx##xx...##......##",
+		"##......##...######...##......##",
+		"###...####################...###",
+	],
+	"ice_night": [
+		"#####......##########......#####",
+		"##............................##",
+		"##............................##",
+		"##............................##",
+		"##............................##",
+		"##............................##",
+		"##............................##",
+		"##.....##################.....##",
+		"##.....##....######....##.....##",
+		"##............####............##",
+		"##............................##",
+		"#####......................#####",
+		"................................",
+		"................................",
+		"................................",
+		".........###........###.........",
+		"######...###========###...######",
+		"######...##############...######",
+	],
+	"ice_storm": [
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		"####........########........####",
+		"##............................##",
+		"##............................##",
+		"##............................##",
+		"##.....##..............##.....##",
+		"####...##..............##...####",
+		"##.....##==============##.....##",
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		"###.......##........##.......###",
+		"####...######......######...####",
+		"###########..........###########",
+	],
 }
 
 # Feet in tile coordinates. The middle pair rotates into the outside pair's
@@ -117,27 +260,79 @@ const STARTS := {
 	"canopy": [Vector2(5, 4), Vector2(27, 4), Vector2(11, 15), Vector2(21, 15)],
 	"falls": [Vector2(4, 15), Vector2(28, 15), Vector2(12, 9), Vector2(20, 9)],
 	"roots": [Vector2(4, 6), Vector2(28, 6), Vector2(11.5, 11), Vector2(20.5, 11)],
+	"ice_hall": [Vector2(2.5, 6), Vector2(29.5, 6), Vector2(14.5, 14), Vector2(17.5, 14)],
+	"ice_cave": [Vector2(2.5, 10), Vector2(29.5, 10), Vector2(9.5, 13), Vector2(22.5, 13)],
+	"ice_chapel": [Vector2(2.5, 10), Vector2(29.5, 10), Vector2(14.5, 13), Vector2(17.5, 13)],
+	"ice_wall": [Vector2(2.5, 8), Vector2(29.5, 8), Vector2(6.5, 4), Vector2(25.5, 4)],
+	"ice_mine": [Vector2(3.5, 10), Vector2(28.5, 10), Vector2(8.5, 14), Vector2(23.5, 14)],
+	"ice_night": [Vector2(2.5, 16), Vector2(29.5, 16), Vector2(10.5, 15), Vector2(21.5, 15)],
+	"ice_storm": [Vector2(3.5, 16), Vector2(28.5, 16), Vector2(7.5, 8), Vector2(24.5, 8)],
 }
 
+const STONE := 1
+const ICE := 2
+const CRACK := 3
+const KINDS := {"#": STONE, "=": ICE, "x": CRACK}
+
+## Arenas offered in the menus and the layouts each one deals, in order.
+const ARENAS := {
+	"moss": ["moss"], "totem": ["totem"], "canopy": ["canopy"], "falls": ["falls"], "roots": ["roots"],
+	"ice": ["ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm"],
+}
+## Every layout with a fixed index, so the network can name the current one.
+const LEVELS := ["moss", "totem", "canopy", "falls", "roots",
+		"ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm"]
+
+var level := ""
 var cells := PackedByteArray()
 var starts: Array
 var blocks: Array
 var safe_feet: Array[Vector2] = []
 var ledges: Array[Rect2] = []
+## Cracked cells of the layout in reading order. `broken` marks those gone.
+var cracks: Array[Vector2i] = []
+var broken := 0
 
 
-static func platforms(map_id: String) -> Array:
-	var layout: Array = LAYOUTS.get(map_id, LAYOUTS.moss)
-	var result: Array = []
+## The layouts an arena deals. A bare layout id is an arena of its own.
+static func levels(map_id: String) -> Array:
+	if ARENAS.has(map_id):
+		return ARENAS[map_id]
+	return [map_id] if LAYOUTS.has(map_id) else ARENAS.moss
+
+
+static func platforms(map_id: String, gone := 0) -> Array:
+	return _runs(_fill(levels(map_id)[0] if ARENAS.has(map_id) else map_id, gone))
+
+
+static func _fill(level_id: String, gone: int) -> PackedByteArray:
+	var layout: Array = LAYOUTS.get(level_id, LAYOUTS.moss)
+	var grid := PackedByteArray()
+	grid.resize(COLS * ROWS)
+	var crack := 0
 	for y in ROWS:
 		var row: String = layout[y]
+		for x in COLS:
+			var kind: int = KINDS.get(row[x], 0)
+			if kind == CRACK:
+				if gone & (1 << crack):
+					kind = 0
+				crack += 1
+			grid[y * COLS + x] = kind
+	return grid
+
+
+## Horizontal runs of solid cells, row by row, as collision rectangles.
+static func _runs(grid: PackedByteArray) -> Array:
+	var result: Array = []
+	for y in ROWS:
 		var left := 0
 		while left < COLS:
-			if row[left] == ".":
+			if grid[y * COLS + left] == 0:
 				left += 1
 				continue
 			var end := left + 1
-			while end < COLS and row[end] == "#":
+			while end < COLS and grid[y * COLS + end] != 0:
 				end += 1
 			result.append(Rect2(left * TILE, y * TILE, (end - left) * TILE, TILE))
 			left = end
@@ -145,21 +340,85 @@ static func platforms(map_id: String) -> Array:
 
 
 func _init(map_id: String) -> void:
-	starts = STARTS.get(map_id, STARTS.moss)
-	blocks = platforms(map_id)
-	cells.resize(COLS * ROWS)
-	for block: Rect2 in blocks:
-		var y := int(block.position.y / TILE)
-		for x in range(int(block.position.x / TILE), int(block.end.x / TILE)):
-			cells[y * COLS + x] = 1
-	for block: Rect2 in blocks:
-		if solid(block.position + Vector2(1, -1)):
-			continue
-		ledges.append(block)
-		for x in range(int(block.position.x + TILE * 0.5), int(block.end.x), TILE):
-			var foot := Vector2(x, block.position.y)
-			if not solid(foot - Vector2(0, TILE + 1)):
-				safe_feet.append(foot)
+	load_level(levels(map_id)[0])
+
+
+## Replace the geometry in place, so every holder of this grid follows it.
+func load_level(level_id: String) -> void:
+	level = level_id if LAYOUTS.has(level_id) else "moss"
+	starts = STARTS[level]
+	cells = _fill(level, 0)
+	broken = 0
+	cracks.clear()
+	for i in cells.size():
+		if cells[i] == CRACK:
+			cracks.append(Vector2i(i % COLS, i / COLS))
+	_index()
+
+
+## Ledges are runs of standing surface: solid cells with open air above,
+## wrapping like the world. Safe feet also need a second open cell above.
+func _index() -> void:
+	blocks = _runs(cells)
+	ledges.clear()
+	safe_feet.clear()
+	for y in ROWS:
+		var left := 0
+		while left < COLS:
+			if not _surface(left, y):
+				left += 1
+				continue
+			var end := left + 1
+			while end < COLS and _surface(end, y):
+				end += 1
+			ledges.append(Rect2(left * TILE, y * TILE, (end - left) * TILE, TILE))
+			for x in range(left, end):
+				if _open(x, y - 2) and cells[y * COLS + x] != CRACK:
+					safe_feet.append(Vector2((x + 0.5) * TILE, y * TILE))
+			left = end
+
+
+func _open(x: int, y: int) -> bool:
+	return cells[posmod(y, ROWS) * COLS + posmod(x, COLS)] == 0
+
+
+func _surface(x: int, y: int) -> bool:
+	return not _open(x, y) and _open(x, y - 1)
+
+
+## Remove a cracked cell. Returns false if it is not an intact crack.
+func shatter(cell: Vector2i) -> bool:
+	var i := cracks.find(cell)
+	if i < 0 or broken & (1 << i):
+		return false
+	broken |= 1 << i
+	cells[cell.y * COLS + cell.x] = 0
+	_index()
+	return true
+
+
+func kind(p: Vector2) -> int:
+	return cells[posmod(floori(p.y / TILE), ROWS) * COLS + posmod(floori(p.x / TILE), COLS)]
+
+
+## Solid cells right under a body's feet, wrapped into the grid.
+func under(p: Vector2, half: Vector2) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	var y := posmod(floori((p.y + half.y + 1.0) / TILE), ROWS)
+	for x in range(floori((p.x - half.x + 0.001) / TILE), floori((p.x + half.x - 0.001) / TILE) + 1):
+		var cell := Vector2i(posmod(x, COLS), y)
+		if cells[y * COLS + cell.x] != 0:
+			found.append(cell)
+	return found
+
+
+## True when everything a body stands on is slippery ice.
+func on_ice(p: Vector2, half: Vector2) -> bool:
+	var feet := under(p, half)
+	for cell in feet:
+		if cells[cell.y * COLS + cell.x] != ICE:
+			return false
+	return not feet.is_empty()
 
 
 static func wrap_pos(p: Vector2) -> Vector2:

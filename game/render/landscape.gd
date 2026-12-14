@@ -4,6 +4,9 @@ extends Node2D
 ## backdrop (art/bg_px) and the platforms stitched once from the arena atlas
 ## (art/tex) by their neighbours. tools/pixel_arenas.py bakes both. Collision
 ## comes only from sim/maps.gd; painted detail never changes it.
+## The ice fortress is painted ahead per layout (tools/pixel_ice.py, art/ice):
+## a backdrop, the stone and smooth ice, and the cracked ice drawn cell by cell
+## so a broken cell simply stops being drawn.
 const PixelScreen := preload("res://render/pixel_screen.gd")
 const GRID := preload("res://sim/maps.gd")
 const BACKDROPS := {
@@ -12,6 +15,17 @@ const BACKDROPS := {
 	"canopy": preload("res://art/bg_px/canopy.png"),
 	"falls": preload("res://art/bg_px/falls.png"),
 	"roots": preload("res://art/bg_px/roots.png"),
+}
+const ICE := {
+	"ice_hall": [preload("res://art/ice/ice_hall_bg.png"), preload("res://art/ice/ice_hall_blocks.png"), null],
+	"ice_cave": [preload("res://art/ice/ice_cave_bg.png"), preload("res://art/ice/ice_cave_blocks.png"),
+			preload("res://art/ice/ice_cave_cracks.png")],
+	"ice_chapel": [preload("res://art/ice/ice_chapel_bg.png"), preload("res://art/ice/ice_chapel_blocks.png"), null],
+	"ice_wall": [preload("res://art/ice/ice_wall_bg.png"), preload("res://art/ice/ice_wall_blocks.png"), null],
+	"ice_mine": [preload("res://art/ice/ice_mine_bg.png"), preload("res://art/ice/ice_mine_blocks.png"),
+			preload("res://art/ice/ice_mine_cracks.png")],
+	"ice_night": [preload("res://art/ice/ice_night_bg.png"), preload("res://art/ice/ice_night_blocks.png"), null],
+	"ice_storm": [preload("res://art/ice/ice_storm_bg.png"), preload("res://art/ice/ice_storm_blocks.png"), null],
 }
 # Imported as Image: tiles, tufts, hangings and props, laid out as below.
 const ATLASES := {
@@ -46,6 +60,10 @@ var _layer: ImageTexture
 var _sheet: ImageTexture
 var _lamps: Array[Vector2i] = []
 var _frame := 0
+## Painted layers of an ice layout, drawn wrapped instead of baked.
+var _painted: Texture2D
+var _cracks: Texture2D
+var _broken := 0
 
 
 func _init() -> void:
@@ -57,12 +75,30 @@ func _init() -> void:
 	add_child(_bg)
 
 
-func arrange(id: String) -> void:
+## Show a layout, given by its own id or by its arena. `broken` hides the
+## cracked cells already gone, as in the simulation state.
+func arrange(id: String, broken := 0) -> void:
+	id = GRID.levels(id)[0] if GRID.ARENAS.has(id) or not GRID.LAYOUTS.has(id) else id
 	if arena_id == id:
+		if broken != _broken:
+			_broken = broken
+			queue_redraw()
 		return
 	arena_id = id
 	_grid = GRID.new(id)
 	blocks = GRID.platforms(id)
+	_broken = broken
+	_lamps.clear()
+	if ICE.has(id):
+		_bg.texture = ICE[id][0]
+		_bg.material = null
+		_painted = ICE[id][1]
+		_cracks = ICE[id][2]
+		_layer = null
+		queue_redraw()
+		return
+	_painted = null
+	_cracks = null
 	_bg.texture = BACKDROPS[id]
 	_bg.material = _water if id == "falls" else null
 	_water.set_shader_parameter("flow_time", 0.0)
@@ -88,14 +124,34 @@ func set_flow_time(clock: float) -> void:
 
 
 func _draw() -> void:
+	var unit := PixelScreen.UNIT
+	if _painted != null:
+		_draw_painted(unit)
+		return
 	if _layer == null:
 		return
-	var unit := PixelScreen.UNIT
 	draw_texture_rect(_layer, Rect2(Vector2.ONE * -MARGIN * unit, Vector2(_layer.get_size()) * unit), false)
 	for i in _lamps.size():
 		var slot := 1 + LAMP + posmod(_frame + i * 3, FLAMES)
 		draw_texture_rect_region(_sheet, Rect2(Vector2(_lamps[i]) * unit, Vector2(T, 16) * unit),
 				Rect2(slot * T, PROP_Y, T, 16))
+
+
+func _draw_painted(unit: float) -> void:
+	var world := Vector2(GRID.COLS, GRID.ROWS) * T
+	# Wrapped copies only matter for the few pixels of margin around the world.
+	for dy in [-world.y, 0.0, world.y]:
+		for dx in [-world.x, 0.0, world.x]:
+			draw_texture_rect(_painted, Rect2(Vector2(dx, dy) * unit, world * unit), false)
+	if _cracks == null:
+		return
+	for i in _grid.cracks.size():
+		if _broken & (1 << i):
+			continue
+		# The cell with its snow cap above and its icicles below.
+		var region := Rect2(Vector2(_grid.cracks[i]) * T - Vector2(0, T), Vector2(T, 3 * T))
+		region = region.intersection(Rect2(Vector2.ZERO, world))
+		draw_texture_rect_region(_cracks, Rect2(region.position * unit, region.size * unit), region)
 
 
 func _solid(x: int, y: int) -> bool:

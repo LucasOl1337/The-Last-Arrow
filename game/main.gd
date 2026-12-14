@@ -508,6 +508,8 @@ func _advance_replay(dt: float) -> void:
 
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
+	# Arenas with several layouts deal a new one each round.
+	level.arrange(view.get("level", view.map), view.get("broken", 0))
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
 	cast.present(view, _elapsed)
 	curtain.present(view, _elapsed)
