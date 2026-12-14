@@ -30,14 +30,17 @@ var patrol := Vector2.ZERO
 var patrol_end := 0
 var melee_at := 0
 var preferred := 0.0
-var reach := -1.0
-var near_reach := -1.0
 ## The curtain as the bot plans for it: where it will be this far ahead, and
 ## the open space kept between it and the archer's body.
 const CURTAIN_LOOK := 1.2
 const CURTAIN_ROOM := 70.0
 ## Start clearing the seam this many seconds before the curtain appears.
 const CURTAIN_WARN := 3.0
+## A dodge must still end clear of the curtain this far ahead.
+const CURTAIN_DODGE := 0.4
+## Planning reach and dodge reach of the curtain this tick, -1 while not coming.
+var reach := -1.0
+var near_reach := -1.0
 
 
 func _init(map_data: Maps, difficulty: String, seed_value: int) -> void:
@@ -66,7 +69,7 @@ func reset() -> void:
 
 func think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	reach = _curtain(world)
-	near_reach = R.curtain(world.mode, world.phase, world.remaining - 0.4) if reach >= 0.0 else -1.0
+	near_reach = R.curtain(world.mode, world.phase, world.remaining - CURTAIN_DODGE) if reach >= 0.0 else -1.0
 	var input := _think(world, f, m)
 	_shun_curtain(f, m, input)
 	return input
@@ -346,6 +349,7 @@ static func _glide(speed: float) -> float:
 	return speed * speed / (2.0 * 2550.0)
 
 
+## Whether a dodge ending here is clear of the curtain, without crossing the seam.
 func _clear(x: float, half: float) -> bool:
 	return R.curtain_gap(x, half, maxf(near_reach, 0.0)) > 12.0 and absf(x - Maps.WIDTH * 0.5) < Maps.WIDTH * 0.5
 

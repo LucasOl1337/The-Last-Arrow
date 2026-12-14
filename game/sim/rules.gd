@@ -42,9 +42,10 @@ const CURTAIN_TIME := 30.0
 const CURTAIN_CURVE := 2.0
 const CURTAIN_MODES := ["versus", "last"]
 ## Chests never spawn where the curtain will be in this many seconds, and
-## vanish once the curtain covers them completely.
+## vanish once the curtain covers the whole 13-pixel sprite (43.3 units).
+## A spawn skipped this way does not use up the round's chest budget.
 const CURTAIN_CHEST_LEAD := 2.0
-const CHEST_HALF := 27.0
+const CHEST_HALF := 43.3 * 0.5
 const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.

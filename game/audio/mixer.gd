@@ -14,7 +14,7 @@ const CLIPS := {
 }
 # Start at a consistent peak. The original Mizu release peaks near −31 dBFS.
 const GAIN := {"mizu_shoot": 19.0, "storm_shoot": -10.0, "mizu_melee": -11.0,
-	"storm_melee": -14.0, "mizu_dash": -13.0, "storm_dash": -13.0, "storm_ult": -14.0}
+	"storm_melee": -14.0, "mizu_dash": -13.0, "storm_dash": -13.0, "storm_ult": -14.0, "curtain": -7.0}
 const NOTES := {
 	"navigate": [620, 850, .055, .03], "accept":[540, 1080, .15, .02],
 	"jump":[206, 444, .09, .13], "boost":[245, 712, .18, .24],
@@ -27,6 +27,8 @@ const NOTES := {
 	"count":[333, 352, .16, .06], "start":[530, 1060, .30, .12],
 	"kaze":[1180, 304, .52, .38], "akane":[110, 592, .47, .18], "mizu":[220, 1240, .29, .15],
 	"tsuki":[392, 1176, .30, .04], "thread":[1568, 784, .42, .11],
+	# A low, noisy groan as the closing curtain appears.
+	"curtain":[88, 36, 1.25, .55],
 }
 var _music := AudioStreamPlayer.new()
 var _pool: Array[AudioStreamPlayer] = []
