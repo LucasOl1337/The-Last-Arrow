@@ -1,0 +1,30 @@
+; The Last Arrow • edição nativa
+config_version=5
+
+[application]
+config/name="The Last Arrow"
+config/version="0.5.1"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+run/main_scene="res://main.tscn"
+config/icon="res://art/icon.png"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="The Last Arrow"
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+window/vsync/vsync_mode=1
+
+[physics]
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=16
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/default_filters/use_nearest_mipmap_filter=false
+environment/defaults/default_clear_color=Color(0.022,0.056,0.068,1)

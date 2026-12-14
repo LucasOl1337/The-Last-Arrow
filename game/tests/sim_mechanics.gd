@@ -1,0 +1,471 @@
+extends SceneTree
+
+const Arena = preload("res://sim/arena.gd")
+const Maps = preload("res://sim/maps.gd")
+const R = preload("res://sim/rules.gd")
+const RIGHT := {"move": Vector2.RIGHT}
+const JUMP := {"jump": true, "jump_held": true}
+const DASH := {"dash": true, "move": Vector2.RIGHT}
+const SHOT := {"shoot": true, "aim": Vector2.RIGHT}
+const ULT := {"ult": true, "aim": Vector2.RIGHT}
+
+var checks := 0
+var failures := 0
+
+
+func _initialize() -> void:
+	_maps_and_clock()
+	_movement()
+	_aim_and_ammo()
+	_duels()
+	_abilities()
+	_lunar_thread()
+	_treasure_and_modes()
+	_covered_opponent()
+	_replay()
+	print("Simulation: %d checks, %d failures" % [checks, failures])
+	quit(1 if failures else 0)
+
+
+func _expect(valid: bool, note: String) -> void:
+	checks += 1
+	if not valid:
+		failures += 1
+		push_error(note)
+
+
+func _arena(hero := "mizu", mode := "versus") -> Arena:
+	var a := Arena.new()
+	a.setup({"humans": 2, "bots": 0, "characters": [hero, "storm"], "mode": mode, "seed": 7})
+	_run(a, R.COUNTDOWN)
+	for f: Dictionary in a.state.fighters:
+		f.invuln = 0.0
+		f.pos = Vector2(100 + f.id * 300, 768)
+	return a
+
+
+func _run(a: Arena, ticks: int, inputs: Array = []) -> void:
+	for i in ticks:
+		a.step(inputs)
+
+
+func _event(a: Arena, kind: String) -> Dictionary:
+	for e: Dictionary in a.events:
+		if e.type == kind:
+			return e
+	return {}
+
+
+func _wait_for(a: Arena, kind: String, ticks: int) -> Dictionary:
+	for i in ticks:
+		a.step([])
+		var e := _event(a, kind)
+		if not e.is_empty():
+			return e
+	return {}
+
+
+func _plain(v: Variant) -> bool:
+	if v is Array:
+		for element: Variant in v:
+			if not _plain(element):
+				return false
+	if v is Dictionary:
+		for key: Variant in v:
+			if not key is String or not _plain(v[key]):
+				return false
+	return not (v is Object or v is StringName)
+
+
+func _maps_and_clock() -> void:
+	for id: String in Maps.LAYOUTS:
+		var grid := Maps.new(id)
+		var a := Arena.new()
+		a.setup({"humans": 4, "map": id})
+		_expect(a.state.platforms == Maps.platforms(id), id + ": preview geometry")
+		_expect(_plain(a.state), id + ": plain state with string keys")
+		for f: Dictionary in a.state.fighters:
+			_expect(not grid.blocked(f.pos, f.half) and grid.blocked(f.pos + Vector2.DOWN, f.half),
+					id + ": safe spawn on a platform")
+		for foot: Vector2 in grid.safe_feet:
+			_expect(not grid.blocked(foot - Vector2(0, R.HALF.y), R.HALF), id + ": safe respawn")
+	var game := Arena.new()
+	game.setup({"humans": 2, "bots": 0, "target": 3})
+	var player: Dictionary = game.state.fighters[0]
+	var start: Vector2 = player.pos
+	_run(game, R.COUNTDOWN - 1, [SHOT, JUMP])
+	_expect(game.state.phase == "countdown" and player.pos == start and game.state.arrows.is_empty(),
+			"countdown ignores attacks")
+	game.step([DASH])
+	_expect(game.state.phase == "playing" and game.state.remaining == 90.0, "exact countdown")
+	game.step([DASH])
+	_expect(player.invuln > 0.8, "dash preserves spawn protection")
+	_run(game, 90 * R.HZ - 1)
+	_expect(game.state.phase == "roundover" and game.state.winner == -1 and player.score == 0,
+			"no point on timeout")
+	_run(game, R.ROUND_OVER)
+	_expect(game.state.round == 2 and player.alive and player.ammo.size() == 3 and player.pos != start,
+			"fresh round rotates spawn")
+
+
+func _movement() -> void:
+	var a := _arena()
+	var f: Dictionary = a.state.fighters[0]
+	a.step([DASH])
+	_run(a, 7, [RIGHT])
+	a.step([JUMP])
+	_expect(not _event(a, "boost").is_empty() and f.vel.x > 750.0 and f.vel.y < -770.0, "dash jump")
+	_expect(f.invuln > 0.0 and f.invuln <= 0.09 and f.dash_cd > 0.5, "remaining catch window")
+	a.step([JUMP])
+	_expect(_event(a, "boost").is_empty() and _event(a, "jump").is_empty(), "no second jump")
+	a.step([DASH])
+	_expect(_event(a, "dash").is_empty() and f.vel.y > -315.0, "cooldown and variable jump height")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos = Vector2(650, 675)
+	f.grounded = false
+	a.step([DASH])
+	a.step([JUMP])
+	_expect(_event(a, "boost").is_empty() and is_zero_approx(f.vel.y), "no free boost in the air")
+	a = _arena()
+	f = a.state.fighters[0]
+	a.step([{"dash": true, "jump": true, "jump_held": true}])
+	_run(a, 4, [{"jump_held": true}])
+	_expect(f.action == "dash" and f.grounded, "only a fresh jump edge can launch")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos = Vector2(233, 625)
+	f.grounded = false
+	a.step([DASH])
+	a.step([JUMP])
+	_expect(f.vel.x < -745.0 and f.vel.y < -780.0, "rebound away from a wall")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos = Vector2(233, 625)
+	f.grounded = false
+	f.vel.y = 450.0
+	_run(a, 2, [RIGHT])
+	_expect(f.vel.y <= 155 and f.pos.x == 233, "wall collision and slide")
+	a.step([JUMP])
+	_expect(f.vel.x < 0.0 and f.vel.y < -750.0, "wall jump")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos.x = 516
+	f.vel.x = 450
+	_run(a, 3, [RIGHT])
+	_expect(not f.grounded, "ran off ledge")
+	a.step([JUMP])
+	_expect(f.vel.y < -750.0, "coyote jump")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.grounded = false
+	f.pos.y = 760
+	f.vel.y = 550
+	a.step([JUMP])
+	_run(a, 2, [{"jump_held": true}])
+	_expect(f.vel.y < -750.0, "buffered jump on landing")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos.x = 1599
+	f.vel.x = 430
+	a.step([RIGHT])
+	_expect(f.pos.x < 5, "horizontal wrap")
+	f.pos = Vector2(620, 899)
+	f.vel = Vector2(0, 370)
+	f.grounded = false
+	a.step([])
+	_expect(f.pos.y < 6, "vertical wrap")
+	a = _arena()
+	f = a.state.fighters[0]
+	a.step([{"crouch": true}])
+	_expect(f.half == R.LOW and f.pos.y + f.half.y == 800.0, "crouch locks feet")
+	a.step([])
+	_expect(f.half == R.HALF and f.pos.y == 768.0, "stand with headroom")
+
+
+func _aim_and_ammo() -> void:
+	for hero: String in R.ROSTER:
+		var a := _arena(hero)
+		var f: Dictionary = a.state.fighters[0]
+		a.step([{"shoot_held": true, "move": Vector2.LEFT, "aim": Vector2(4, -3)}])
+		_expect(f.charging and f.ammo.size() == 3 and f.aim.is_equal_approx(Vector2(0.8, -0.6)),
+				hero + ": strafe and aim")
+		a.step([{"cancel": true}])
+		_expect(not f.charging and f.ammo.size() == 3 and a.state.arrows.is_empty(), "cancel draw")
+		f.vel = Vector2(190, -280)
+		f.grounded = false
+		a.step([SHOT])
+		var arrow: Dictionary = a.state.arrows[0]
+		var expected: Vector2 = Vector2.RIGHT * R.SPEED + f.vel * R.HEROES[hero].inherit
+		expected.y += R.GRAVITY * R.DT
+		_expect(arrow.vel.is_equal_approx(expected), hero + ": full vector inheritance")
+		a.step([SHOT])
+		_expect(f.ammo.size() == 2, hero + ": shot cooldown")
+		for j in 8:
+			var lane := Vector2.from_angle(j * PI * .25)
+			var scene := _arena(hero)
+			var player: Dictionary = scene.state.fighters[0]
+			player.vel = Vector2(365, -455)
+			player.grounded = false
+			scene.step([{"shoot":true, "directional":true, "aim":lane}])
+			_expect(_event(scene, "shoot").dir.is_equal_approx(lane), hero + " preserves lane " + str(j))
+			scene.step([{"move":Vector2.LEFT}])
+			_expect(player.aim.is_equal_approx(lane), "bow holds follow-through during recovery")
+			scene.step([{"ult":true, "aim":-lane}])
+			_expect(player.aim.is_equal_approx(-lane), "immediate power can retarget")
+	var a := _arena()
+	var f: Dictionary = a.state.fighters[0]
+	a.step([{"shoot_held": true, "aim": Vector2.DOWN}])
+	a.step([])
+	_expect(a.state.arrows.size() == 1 and f.ammo.size() == 2, "release fires once")
+	_expect(not _wait_for(a, "impact", 6).is_empty(), "solid impact")
+	_expect(not _wait_for(a, "pickup", 15).is_empty() and f.ammo.size() == 3, "recover embedded arrow")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos = Vector2(300, 768)
+	a.state.fighters[1].pos = Vector2(300, 568)
+	f.ammo = ["bolt", "normal"]
+	a.step([{"shoot": true, "aim": Vector2.UP}])
+	var e := _wait_for(a, "kill", 25)
+	_expect(e.get("cause") == "bolt" and f.ammo == ["normal"], "FIFO piercing shot")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.ammo = ["bomb"]
+	a.step([{"shoot": true, "aim": Vector2.DOWN}])
+	e = _wait_for(a, "kill", 5)
+	_expect(e.get("cause") == "bomb" and not f.alive and f.kills == 0, "bomb splash and self-hit")
+
+
+func _duels() -> void:
+	var a := _arena()
+	var f: Dictionary = a.state.fighters[0]
+	var other: Dictionary = a.state.fighters[1]
+	a.step([SHOT])
+	var e := _wait_for(a, "kill", 35)
+	_expect(e.get("cause") == "arrow" and e.get("target") == 1, "clean shot kills")
+	_expect(f.score == 1 and f.kills == 1 and other.ammo.is_empty() and a.state.arrows.size() == 4,
+			"corpse drops ammunition")
+	a = _arena()
+	other = a.state.fighters[1]
+	a.step([SHOT])
+	_run(a, 17)
+	a.step([{}, {"dash": true, "move": Vector2.LEFT}])
+	_expect(not _wait_for(a, "catch", 9).is_empty() and other.catches == 1 and other.ammo.size() == 4,
+			"timed dodge catches")
+	a = _arena()
+	a.step([SHOT])
+	_run(a, 14)
+	a.step([{}, {"melee": true, "aim": Vector2.LEFT}])
+	_expect(_wait_for(a, "clash", 10).get("kind") == "melee" and a.state.fighters[1].alive,
+			"frontal strike cuts incoming arrow")
+	a = _arena()
+	a.step([SHOT, {"shoot": true, "aim": Vector2.LEFT}])
+	_expect(_wait_for(a, "clash", 20).get("kind") == "normal", "opposing normal arrows clash")
+	_expect(a.state.arrows.size() == 2 and a.state.arrows[0].stuck and a.state.arrows[1].stuck,
+			"both arrows stay recoverable")
+	a = _arena()
+	a.state.fighters[1].pos = Vector2(160, 768)
+	a.step([{"melee": true, "aim": Vector2.RIGHT}, {"melee": true, "aim": Vector2.LEFT}])
+	_expect(a.state.winner == -1 and a.state.phase == "roundover", "simultaneous strike is a draw")
+	_expect(a.state.fighters[0].kills == 1 and a.state.fighters[1].kills == 1, "both attacks resolve")
+	a = _arena()
+	f = a.state.fighters[0]
+	f.pos = Vector2(400, 702)
+	f.grounded = false
+	f.vel.y = 650
+	a.step([])
+	_expect(f.stomps == 1 and f.vel.y < 0 and _event(a, "kill").get("cause") == "stomp",
+			"falling contact stomps and rebounds")
+	a = _arena()
+	a.state.fighters[0].pos = Vector2(25, 768)
+	a.state.fighters[1].pos = Vector2(1490, 768)
+	a.step([{"shoot": true, "aim": Vector2.LEFT}])
+	_expect(_wait_for(a, "kill", 15).get("cause") == "arrow", "projectile crosses seam")
+
+
+func _abilities() -> void:
+	var a := _arena()
+	a.state.fighters[1].pos.x = 258
+	a.step([ULT])
+	_expect(_event(a, "ult").get("kind") == "mizu" and a.state.echoes.size() == 1, "Mizu telegraphs echo")
+	_expect(_wait_for(a, "kill", 30).get("cause") == "mizu", "Mizu lunge")
+	a = _arena()
+	a.state.fighters[1].pos.x = 345
+	a.step([ULT])
+	_run(a, R.ECHO_DELAY - 1)
+	_expect(is_equal_approx(a.state.fighters[0].pos.x, 232.0) and a.state.fighters[1].alive,
+			"lunge travels 132 px, no premature echo")
+	a.step([])
+	_expect(_event(a, "echo").get("actor") == 0, "echo departs at 0.5s")
+	_expect(_wait_for(a, "kill", 26).get("cause") == "echo", "shadow follows original lane")
+	a = _arena("storm")
+	a.state.fighters[1].pos.x = 240
+	a.step([ULT])
+	_run(a, R.HEROES.storm.impact - 1)
+	_expect(a.state.fighters[1].alive, "Storm telegraph gives time to dodge")
+	a.step([])
+	_expect(_event(a, "kill").get("cause") == "storm" and _event(a, "explosion").get("radius") == 155.0,
+			"Storm radial discharge")
+	a = _arena("kaze")
+	a.state.fighters[1].pos.x = 440
+	a.step([ULT, {"shoot": true, "aim": Vector2.LEFT}])
+	_expect(_wait_for(a, "clash", R.HEROES.kaze.impact).get("kind") == "kaze" and a.state.arrows[0].owner == 0,
+			"Kaze reverses ownership")
+	var return_distance: float = a.state.fighters[1].pos.x - a.state.arrows[0].pos.x
+	var hit := _wait_for(a, "kill", ceili(return_distance / (R.SPEED * R.DT)))
+	_expect(hit.get("actor") == 0 and hit.get("target") == 1 and hit.get("cause") == "arrow",
+			"returned shot credits deflector")
+	a = _arena("kaze")
+	a.state.fighters[1].pos.x = 260
+	a.step([ULT])
+	_expect(is_equal_approx(_event(a, "ult").delay, 0.20), "Kaze allows a 200ms reaction")
+	_run(a, R.HEROES.kaze.impact - 6)
+	a.step([{}, {"dash": true, "move": Vector2.LEFT}])
+	_run(a, 5)
+	_expect(_event(a, "explosion").get("kind") == "kaze" and a.state.fighters[1].alive,
+			"opponent can evade a wind slash while inside the cone")
+	a = _arena("akane")
+	a.step([ULT])
+	_expect(a.state.fighters[0].ult_point == Vector2(340, 768), "Akane marks point along aim ray")
+	_run(a, R.HEROES.akane.impact - 1)
+	_expect(a.state.fighters[1].alive, "Akane gives a warning")
+	a.step([])
+	_expect(_event(a, "kill").get("cause") == "akane", "Akane delayed detonation")
+	a = _arena("akane")
+	a.state.fighters[0].pos = Vector2(300, 768)
+	a.state.fighters[1].pos = Vector2(300, 568)
+	a.step([{"aim": Vector2.UP, "ult": true}])
+	_expect(a.state.fighters[0].ult_point.y > 650.0, "target point stops before terrain")
+	_run(a, 76)
+	a.step([ULT])
+	_expect(a.state.fighters[1].alive and _event(a, "ult").is_empty(), "cover blocks blast and cooldown holds")
+
+
+func _lunar_thread() -> void:
+	var ticks: int = R.HEROES.tsuki.impact
+	var a := _arena("tsuki")
+	a.step([ULT])
+	var hero: Dictionary = a.state.fighters[0]
+	_expect(hero.ult_point == Vector2(466, 768) and _event(a, "ult").kind == "tsuki", "thread range and origin")
+	_run(a, ticks - 1, [{"aim":Vector2.LEFT}])
+	_expect(a.state.fighters[1].alive and hero.aim == Vector2.RIGHT, "wind-up locks direction")
+	a.step([])
+	_expect(_event(a, "thread").get("point") == hero.ult_point and _event(a, "kill").get("cause") == "tsuki",
+			"thread and damage land together on tick 34")
+	a = _arena("tsuki")
+	a.state.fighters[0].pos = Vector2(300, 768)
+	a.state.fighters[1].pos = Vector2(300, 568)
+	a.step([{"ult":true, "aim":Vector2.UP}])
+	_run(a, ticks)
+	_expect(_event(a, "thread").point.y > 650.0 and a.state.fighters[1].alive, "stone truncates both line and damage")
+	_run(a, 60)
+	a.step([ULT])
+	_expect(_event(a, "ult").is_empty(), "cooldown between threads")
+	a = _arena("tsuki")
+	a.state.fighters[0].pos.x = 1490
+	a.state.fighters[1].pos.x = 25
+	a.step([ULT])
+	_run(a, ticks)
+	_expect(_event(a, "thread").point.x < 300 and _event(a, "kill").get("cause") == "tsuki", "thread crosses seam")
+	a = _arena("tsuki")
+	a.step([ULT])
+	_run(a, ticks - 4)
+	a.step([{}, {"dash":true, "move":Vector2.LEFT}])
+	_run(a, 3)
+	_expect(not _event(a, "thread").is_empty() and a.state.fighters[1].alive, "dodge protects in lane")
+	a = _arena("tsuki")
+	a.state.fighters[1].pos.x = 725
+	hero = a.state.fighters[0]
+	hero.ammo = []
+	a.step([ULT])
+	_run(a, ticks - 1)
+	for p in [Vector2(280,768), Vector2(290,735), Vector2(320,734), Vector2(480,768), Vector2(35,768)]:
+		a._combat._arrow(0, "bolt" if p.x == 280 else "normal", p, Vector2.ZERO).stuck = true
+	a._combat._arrow(0, "normal", Vector2(360,768), Vector2.RIGHT * 820.0)
+	a.step([])
+	_expect(hero.ammo == ["normal", "bolt"] and a.state.arrows.size() == 4,
+			"return only dropped arrows on segment, including specials and edge, never airborne, behind or out of reach")
+	hero.ammo = ["normal","normal","normal","normal","normal","normal"]
+	var spare := a._combat._arrow(0, "normal", Vector2(330,768), Vector2.ZERO)
+	spare.stuck = true
+	a._combat._lunar_thread(hero, R.HEROES.tsuki)
+	_expect(hero.ammo.size() == R.MAX_AMMO and spare in a.state.arrows, "a full quiver leaves uncollected arrows")
+
+
+func _treasure_and_modes() -> void:
+	var a := _arena()
+	_run(a, R.FIRST_CHEST)
+	var f: Dictionary = a.state.fighters[0]
+	_expect(a.state.chests.size() == 1 and not _event(a, "chest_spawn").is_empty(), "chest spawns")
+	var chest: Dictionary = a.state.chests[0]
+	f.pos = chest.pos - Vector2(0, 10)
+	a.step([])
+	_expect(_event(a, "chest_open").get("kind") == chest.kind and f.ammo.back() == chest.kind,
+			"treasure appends to quiver")
+	a = _arena("mizu", "last")
+	_run(a, 15 * R.HZ)
+	_expect(a.state.chests.is_empty() and a.state.fighters[0].ammo.size() == 1, "no chest in last arrow")
+	a = _arena("mizu", "headhunter")
+	var other: Dictionary = a.state.fighters[1]
+	a.step([SHOT])
+	_wait_for(a, "kill", 35)
+	_expect(a.state.phase == "playing" and a.state.fighters[0].score == 1 and other.respawn == 1.5,
+			"headhunter scores without a round break")
+	_run(a, R.RESPAWN - 1)
+	_expect(not other.alive, "no early respawn")
+	a.step([])
+	_expect(other.alive and other.invuln > 0.85 and other.ammo.size() == 3, "safe respawn")
+	a = _arena("mizu", "headhunter")
+	_run(a, R.HUNT_DURATION)
+	_expect(a.state.phase == "matchover" and a.state.winner == -1, "tied headhunter")
+	var final: Dictionary = a.state.duplicate(true)
+	a.step([SHOT])
+	_expect(a.state == final and a.events.is_empty(), "terminal step cannot score twice")
+
+
+func _covered_opponent() -> void:
+	# The lower archer is closer through the top seam but the platform
+	# under their feet blocks that route. Seek the upper ledge's open exit.
+	var a := Arena.new()
+	a.setup({"seed": 7, "humans": 1, "bots": 1, "characters": ["mizu", "kaze"], "map": "moss"})
+	_run(a, R.COUNTDOWN)
+	a.state.fighters[0].pos = Vector2(1350, 768)
+	var kaze: Dictionary = a.state.fighters[1]
+	kaze.pos = Vector2(1350, 218)
+	a._brains[1].ready = -2 * R.HZ
+	a.step([])
+	_expect(kaze.vel.x > 0.0 and kaze.grounded, "bot commits to real exit, not blocked seam")
+	for tick in 30 * R.HZ:
+		a.step([])
+		if a.state.phase != "playing":
+			break
+	_expect(a.state.winner == 1, "bot reaches stationary rival behind cover")
+
+
+func _replay() -> void:
+	var a := Arena.new()
+	var b := Arena.new()
+	var settings := {"humans": 0, "bots": 4, "seed": 811, "map": "roots", "mode": "last"}
+	a.setup(settings)
+	b.setup(settings)
+	var saved: Dictionary = a.state.duplicate(true)
+	var matched := true
+	var economy := true
+	var plain := true
+	for tick in 15 * R.HZ:
+		a.step([])
+		b.step([])
+		if a.events != b.events or a.state != b.state:
+			matched = false
+		var total: int = a.state.arrows.size()
+		for f: Dictionary in a.state.fighters:
+			total += f.ammo.size()
+		if total != 4:
+			economy = false
+		if not a.events.is_empty() and (not _plain(a.state) or not _plain(a.events)):
+			plain = false
+	_expect(matched, "identical seeds produce identical states and events")
+	_expect(economy, "last-arrow economy is conserved across a full combat sequence")
+	_expect(plain, "dynamic state and events retain string keys")
+	_expect(saved.tick == 0 and saved.phase == "countdown", "deep snapshot stays isolated")
+	_expect(bytes_to_var(var_to_bytes(a.state)) == a.state, "display state serializes losslessly")

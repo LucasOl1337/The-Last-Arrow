@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")"
+if [[ -x build/linux/TheLastArrow.x86_64 && -s build/linux/TheLastArrow.pck ]]; then
+    exec ./build/linux/TheLastArrow.x86_64 "$@"
+fi
+godot=${GODOT:-godot}
+if ! command -v "$godot" >/dev/null; then
+    echo "Exporte a versão Linux com tools/build-linux.sh ou instale Godot 4.7.2." >&2
+    exit 1
+fi
+if [[ ! -d game/.godot/imported ]]; then
+    "$godot" --headless --path game --import
+fi
+exec "$godot" --path game "$@"

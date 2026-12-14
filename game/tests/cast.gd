@@ -1,0 +1,152 @@
+extends SceneTree
+
+## godot --headless --path game --script res://tests/cast.gd
+## For thumbnails add -- --capture on a graphics bench without --headless.
+const Cast = preload("res://render/cast.gd")
+const R = preload("res://sim/rules.gd")
+const HEROES := R.ROSTER
+const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
+var failures := 0
+var checks := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		push_error(message)
+		failures += 1
+
+
+func _actor(id: int, action: String, feet: Vector2, facing: int) -> Dictionary:
+	var h := R.LOW if action == "crouch" else R.HALF
+	return {
+		"hero": HEROES[id], "id": id % 4, "alive": action != "death", "half": h,
+		"pos": feet - Vector2(0, h.y), "vel": Vector2(400 * facing, 0), "grounded": true,
+		"facing": facing, "aim": Vector2(facing, 0), "invuln": 0.0, "action": action, "anim": 0.0,
+	}
+
+
+func _check_atlas(id: int) -> void:
+	var hero: String = HEROES[id]
+	var clips: Dictionary = Cast.Art.CLIPS[hero]
+	var tex: Texture2D = Cast.TEXTURES[hero]
+	var image := tex.get_image()
+	var bounds := Rect2i(0, 0, image.get_width(), image.get_height() >> 1)
+	var total := 0
+	for seq: Array in clips.values():
+		for frame: Array in seq:
+			var rect := Rect2i(frame[0], frame[1], frame[2], frame[3])
+			_check(bounds.encloses(rect), hero + " fora do atlas")
+			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem imagem")
+			rect.position.y += bounds.size.y
+			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
+			total += 1
+	_check(total == [164, 218, 115, 117, 205][id], "Total de poses de " + hero)
+	for left: bool in [false, true]:
+		for action: String in ACTIONS:
+			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
+			for t: float in [0.0, 0.47, 0.99]:
+				var frame := Cast._pose(actor, action, t, left)
+				_check(frame.size() == 6, hero + " na pose " + action)
+				if action in ["run","idle","aim"]:
+					_check(frame[5] == frame[3] - 2, hero + " deve apoiar os pés")
+				if action in ["jump", "fall"]:
+					_check(frame[3] > 49, hero + " precisa aparecer de corpo inteiro no ar")
+			if action in ["aim","shoot"] or (hero == "tsuki" and action == "ult"):
+				for j in 5:
+					actor.aim = Vector2.from_angle((j - 2) * PI * .25)
+					if left:
+						actor.aim.x *= -1
+					var key: String = action + Cast.ELEVATION[j]
+					if left and clips.has("idle_left"):
+						key += "_left"
+					var pose := Cast._pose(actor, action, .62, left)
+					_check(pose in clips[key], hero + " deve apontar em " + key)
+					_check(pose[5] == pose[3] - 2, hero + " com pés fixos em " + key)
+	var stats: Dictionary = R.HEROES[hero]
+	var impact := float(stats.impact) / float(stats.ult)
+	var before := Cast._pose({"hero":hero}, "ult", impact - 0.001, false)
+	var after := Cast._pose({"hero":hero}, "ult", impact, false)
+	_check(before != after, hero + " precisa trocar de pose ao atingir")
+	var age := 0.0
+	for tick in stats.impact:
+		age += R.DT
+	var actor := _actor(id, "ult", Vector2.ZERO, 1)
+	var timed := Cast._pose(actor, "ult", Cast._elapsed(actor, "ult", age), false)
+	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
+	if hero == "storm":
+		_check(after == clips.ult[3] and after[2] >= 170, "Descarga de Storm incompleta")
+
+
+func _sheet(facing: int) -> Dictionary:
+	var state := {"fighters": [], "platforms": [], "echoes": [], "phase":"playing"}
+	for id in HEROES.size():
+		var baseline := 131 + id * 154
+		var stats: Dictionary = R.HEROES[HEROES[id]]
+		state.platforms.append(Rect2(0, baseline, 1600, 8))
+		var actions := ["idle", "run", "jump", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
+		for i in actions.size():
+			var f := _actor(id, actions[i], Vector2(80 + i * 160, baseline), facing)
+			f.anim = 0.28
+			match f.action:
+				"ult": f.anim = (stats.impact + 3) * R.DT
+				"melee": f.anim = stats.melee * R.DT * 0.35
+				"dash": f.anim = 0.075
+				"shoot": f.anim = 0.03
+				"death": f.anim = 0.71
+				"jump":
+					f.grounded = false
+					f.pos.y -= 36
+			state.fighters.append(f)
+	state.echoes.append({"pos":Vector2(550, 857),"aim":Vector2(facing,0),"age":0.21,"delay":0.29,"owner":0})
+	state.echoes.append({"pos":Vector2(760, 857),"aim":Vector2(facing,0),"age":0.65,"delay":0.0,"owner":0})
+	state.fighters.append(_actor(3, "idle", Vector2(1598, 886), facing))
+	return state
+
+
+func _background() -> void:
+	var backdrop := TextureRect.new()
+	backdrop.texture = preload("res://art/bg/ruins.jpg")
+	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	backdrop.size = Vector2(1600,900)
+	backdrop.modulate = Color(0.49,0.55,0.58)
+	root.add_child(backdrop)
+	for id in HEROES.size():
+		var line := ColorRect.new()
+		line.position = Vector2(0, 131 + id * 154)
+		line.size = Vector2(1600, 8)
+		line.color = Color("589586")
+		root.add_child(line)
+
+
+func _run() -> void:
+	for i in HEROES.size():
+		_check_atlas(i)
+	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")
+	_check(Cast._wraps(Vector2(0,400)).has(Vector2(1600,400)), "Borda horizontal")
+	_check(Cast._wraps(Vector2(1599,899)).has(Vector2(-1,-1)), "Canto oposto")
+	var capture := "--capture" in OS.get_cmdline_user_args()
+	if capture:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../.local/cast"))
+		_background()
+	var cast := Cast.new()
+	root.add_child(cast)
+	for facing: int in [1,-1]:
+		var state := _sheet(facing)
+		var original := state.duplicate(true)
+		cast.present(state, 1.0)
+		await process_frame
+		await process_frame
+		if capture:
+			await RenderingServer.frame_post_draw
+			var file := ProjectSettings.globalize_path("res://../.local/cast/poses-%d.png" % facing)
+			_check(root.get_texture().get_image().save_png(file) == OK, file)
+		_check(state == original, "A apresentação não deve alterar a simulação")
+		cast.reset()
+		await process_frame
+	print("Animações: %d verificações, %d falhas." % [checks, failures])
+	quit(1 if failures else 0)
