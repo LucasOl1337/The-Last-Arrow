@@ -36,14 +36,21 @@ def hexrgb(h: str) -> tuple[int, int, int]:
 
 # ---------------------------------------------------------------- backgrounds
 # source, flip, colours, saturation, contrast, brightness, atmosphere, haze,
-# bottom darkening, then hand fixes applied in source UV space.
+# bottom darkening. "fade" lists hand-picked boxes in output pixels (with the
+# margin) whose painted structures must not read as playable floor.
 BACKDROPS = {
 	"moss": dict(src="ruins.jpg", flip=False, colors=22, sat=.70, contrast=.72, gain=.74,
 			air="1c3a36", haze=.20, floor=.35),
 	"totem": dict(src="templo.jpg", flip=False, colors=22, sat=.66, contrast=.70, gain=.70,
 			air="0f2a3a", haze=.22, floor=.30),
 	"canopy": dict(src="copas.jpg", flip=False, colors=24, sat=.74, contrast=.68, gain=.74,
-			air="4a2a30", haze=.18, floor=.32),
+			air="4a2a30", haze=.18, floor=.32, fade=[
+				(199, 52, 284, 64),  # deck between the rope bridges
+				(112, 60, 202, 92), (280, 60, 372, 92),  # rope bridges
+				(28, 73, 120, 89), (364, 73, 454, 89),  # upper side ledges
+				(56, 141, 152, 157), (188, 141, 296, 158), (328, 141, 428, 157),  # middle ledges
+				(56, 187, 424, 213),  # long plank bridge
+			]),
 	"falls": dict(src="templo.jpg", flip=True, colors=20, sat=.60, contrast=.68, gain=.70,
 			air="1a2250", haze=.30, floor=.30, hue="4a5ab8", hue_mix=.26),
 	"roots": dict(src="canopy.jpg", flip=False, colors=16, sat=.64, contrast=1.0, gain=.64,
@@ -87,6 +94,36 @@ def grade(c: np.ndarray, o: dict) -> np.ndarray:
 	ramp = np.clip((np.arange(h) / h - .62) / .38, 0, 1)[:, None, None]
 	c = c * (1 - o["floor"] * ramp)
 	return np.clip(c, 0, 1)
+
+
+def blur(a: np.ndarray, radius: float) -> np.ndarray:
+	if a.ndim == 3:
+		return np.stack([blur(a[..., i], radius) for i in range(a.shape[2])], -1)
+	# Separable Gaussian with edge padding.
+	r = int(np.ceil(radius * 3))
+	k = np.exp(-.5 * (np.arange(-r, r + 1) / radius) ** 2)
+	k /= k.sum()
+	a = np.pad(a, r, mode="edge")
+	a = np.apply_along_axis(lambda v: np.convolve(v, k, "valid"), 0, a)
+	return np.apply_along_axis(lambda v: np.convolve(v, k, "valid"), 1, a)
+
+
+def fade(c: np.ndarray, boxes: list) -> np.ndarray:
+	# Paint out decks, bridges and ledges: fill each box from its border by
+	# repeated neighbour averaging, then keep only a faint ghost of the
+	# original so the scene still hints at them without a lit walking edge.
+	mask = np.zeros(c.shape[:2], bool)
+	for x0, y0, x1, y1 in boxes:
+		mask[y0:y1, x0:x1] = True
+	fill = c.copy()
+	fill[mask] = blur(c, 4)[mask]
+	for _ in range(400):
+		pad = np.pad(fill, ((1, 1), (1, 1), (0, 0)), mode="edge")
+		avg = (pad[:-2, 1:-1] + pad[2:, 1:-1] + pad[1:-1, :-2] + pad[1:-1, 2:]) / 4
+		fill[mask] = avg[mask]
+	ghost = fill + (c - fill) * .22
+	soft = np.clip(blur(mask.astype(float), 1.5) * 1.6, 0, 1)[..., None]
+	return c * (1 - soft) + ghost * soft
 
 
 def to_lab(c: np.ndarray) -> np.ndarray:
@@ -167,6 +204,8 @@ def backdrop(name: str, o: dict) -> Image.Image:
 	if o["flip"]:
 		img = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 	c = grade(downscale(img), o)
+	if "fade" in o:
+		c = fade(c, o["fade"])
 	q = quantize(c, o["colors"], seed=sum(map(ord, name)))
 	return Image.fromarray(np.uint8(np.round(q * 255)))
 

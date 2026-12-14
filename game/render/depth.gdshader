@@ -13,27 +13,30 @@ uniform vec4 foam : source_color = vec4(0.627, 0.808, 0.878, 1.0);
 
 const float MARGIN = 3.0;
 const float STEPS = 8.0;
-const float BAYER[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0,
-		3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 float hash(float n) {
 	return fract(sin(n * 12.9898) * 43758.5453);
 }
 
-float bayer(vec2 p) {
-	ivec2 i = ivec2(mod(p, 4.0));
-	return (BAYER[i.y * 4 + i.x] + 0.5) / 16.0;
+// Per-pixel noise that changes every step, for foam and spray.
+float churn(vec2 p, float tick) {
+	return hash(floor(p.x) * 7.31 + floor(p.y) * 3.17 + mod(tick, 64.0) * 1.73);
 }
 
 // One fall: its axis column, half width, top and bottom rows. Alpha is zero
-// where the backdrop shows through.
+// where the backdrop shows through. Every fall stays clear of the blocks in
+// sim/maps.gd: they land on painted ledges, never on a platform.
 vec4 fall(vec2 p, float axis, float half_width, float top, float bottom, float tick) {
 	float d = abs(p.x - axis);
 	float column = floor(p.x);
 	float lane = hash(column * 1.31 + axis);
-	// A ragged lip and a churning pool instead of straight caps.
-	if (d >= half_width || p.y < top + floor(lane * 3.0) || p.y > bottom + floor(hash(column + tick) * 2.0)) {
+	// A ragged lip, and foam whose depth changes per column and step.
+	float foam_top = bottom - 1.0 - floor(hash(column * 0.7 + tick) * 3.0);
+	if (d >= half_width || p.y < top + floor(lane * 3.0) || p.y > bottom) {
 		return vec4(0.0);
+	}
+	if (p.y >= foam_top) {
+		return churn(p, tick) < 0.6 ? vec4(foam.rgb, 1.0) : vec4(light.rgb, 1.0);
 	}
 	float speed = 3.0 + floor(lane * 3.0);
 	float period = 7.0 + floor(lane * 9.0);
@@ -43,9 +46,6 @@ vec4 fall(vec2 p, float axis, float half_width, float top, float bottom, float t
 	bool gap = lane < 0.3;
 	if (d >= half_width - 1.0) {
 		gap = mod(floor(p.x) + floor(p.y), 2.0) < 1.0;
-	}
-	if (p.y > bottom - 3.0) {
-		return bayer(p + vec2(tick * 3.0, 0.0)) < 0.6 ? vec4(foam.rgb, 1.0) : vec4(0.0);
 	}
 	if (v < 1.0) {
 		return vec4((lane > 0.6 ? foam : light).rgb, 1.0);
@@ -59,6 +59,17 @@ vec4 fall(vec2 p, float axis, float half_width, float top, float bottom, float t
 	return vec4((lane < 0.55 ? deep : body).rgb, 1.0);
 }
 
+// Loose droplets around a landing, thinning out with distance.
+vec4 spray(vec2 p, float axis, float half_width, float bottom, float tick) {
+	float out_x = abs(p.x - axis) - half_width;
+	float rise = bottom - p.y;
+	if (out_x > 4.0 || rise > 4.0 || rise < -1.0) {
+		return vec4(0.0);
+	}
+	float density = 0.32 * (1.0 - max(out_x, 0.0) / 5.0) * (1.0 - max(rise, 0.0) / 5.0);
+	return churn(p + vec2(0.0, 11.0), tick) < density ? vec4(foam.rgb, 1.0) : vec4(0.0);
+}
+
 vec4 over(vec4 base, vec4 water) {
 	return water.a > 0.5 ? water : base;
 }
@@ -68,14 +79,17 @@ void fragment() {
 	vec4 c = texelFetch(TEXTURE, ivec2(texel), 0);
 	vec2 p = texel - MARGIN + 0.5;
 	float tick = floor(flow_time * STEPS);
-	// Side falls from the temple ledges, then the mouth of the totem.
-	c = over(c, fall(p, 149.0, 5.0, 86.0, 238.0, tick));
-	c = over(c, fall(p, 331.0, 5.0, 86.0, 238.0, tick));
-	c = over(c, fall(p, 240.0, 11.0 + floor((p.y - 142.0) / 30.0), 142.0, 244.0, tick));
-	// Spray where each fall lands, a little wider than the fall.
-	float spray = min(min(abs(p.x - 149.0), abs(p.x - 331.0)) - 5.0, abs(p.x - 240.0) - 14.0);
-	if (spray < 3.0 && abs(p.y - 238.0) < 3.0 && bayer(p + vec2(tick * 5.0, tick)) < 0.25) {
-		c = foam;
-	}
+	// Two tiers off the outer temple terraces on each side, then the mouth
+	// of the totem pouring onto the altar, above the middle platform.
+	c = over(c, fall(p, 71.0, 5.0, 110.0, 150.0, tick));
+	c = over(c, fall(p, 71.0, 4.0, 156.0, 200.0, tick));
+	c = over(c, fall(p, 409.0, 5.0, 110.0, 150.0, tick));
+	c = over(c, fall(p, 409.0, 4.0, 156.0, 200.0, tick));
+	c = over(c, fall(p, 240.0, 14.0 + floor((p.y - 142.0) / 12.0), 142.0, 179.0, tick));
+	c = over(c, spray(p, 71.0, 5.0, 150.0, tick));
+	c = over(c, spray(p, 71.0, 4.0, 200.0, tick));
+	c = over(c, spray(p, 409.0, 5.0, 150.0, tick));
+	c = over(c, spray(p, 409.0, 4.0, 200.0, tick));
+	c = over(c, spray(p, 240.0, 17.0, 179.0, tick));
 	COLOR = vec4(c.rgb, 1.0);
 }
