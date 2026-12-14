@@ -2,30 +2,30 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dsm7fgykvua5t"
-path="res://.godot/imported/Barlow-Bold.ttf-1ce0f715c508d6fe9d86bb5c68cff767.fontdata"
+uid="uid://fn4k4wqam3uk"
+path="res://.godot/imported/Micro5-Regular.ttf-fc2d9d60e1d72155a1038983a0004854.fontdata"
 
 [deps]
 
-source_file="res://art/fonts/Barlow-Bold.ttf"
-dest_files=["res://.godot/imported/Barlow-Bold.ttf-1ce0f715c508d6fe9d86bb5c68cff767.fontdata"]
+source_file="res://art/fonts/Micro5-Regular.ttf"
+dest_files=["res://.godot/imported/Micro5-Regular.ttf-fc2d9d60e1d72155a1038983a0004854.fontdata"]
 
 [params]
 
 Rendering=null
-antialiasing=1
+antialiasing=0
 generate_mipmaps=false
 disable_embedded_bitmaps=true
 multichannel_signed_distance_field=false
 msdf_pixel_range=8
 msdf_size=48
-allow_system_fallback=true
+allow_system_fallback=false
 force_autohinter=false
 modulate_color_glyphs=false
-hinting=3
-subpixel_positioning=4
-keep_rounding_remainders=true
-oversampling=0.0
+hinting=0
+subpixel_positioning=0
+keep_rounding_remainders=false
+oversampling=1.0
 Fallbacks=null
 fallbacks=[]
 Compress=null

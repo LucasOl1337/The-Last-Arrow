@@ -14,7 +14,14 @@ const RESPAWN := 180
 const PROTECTION := 0.9
 const FIRST_CHEST := 660
 const CHEST_INTERVAL := 10 * HZ
+## A Versus round offers at most one chest per participant plus this many,
+## counting bots: 4 with two archers, 5 with three and 6 with four. The same
+## on every arena for now.
+const CHEST_BONUS := 2
 const MAX_AMMO := 6
+## Fighter-to-chest distance that opens it. The chest share of each axis was
+## scaled with the 13×11 pixel sprite (52→43.3 wide, 38→36.7 tall).
+const CHEST_REACH := Vector2(17.0 + 22.0 * 43.3 / 52.0, 32.0 + 14.0 * 36.7 / 38.0)
 const HALF := Vector2(17, 32)
 const LOW := Vector2(17, 19)
 const DASH := 18

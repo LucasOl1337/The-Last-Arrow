@@ -23,6 +23,7 @@ case "$command" in
         ;;
     animacoes)
         node tools/cast.mjs "$@"
+        python3 tools/cast_px.py
         "$godot" --headless --path game --import
         exec "$godot" --headless --path game --script res://tests/cast.gd
         ;;

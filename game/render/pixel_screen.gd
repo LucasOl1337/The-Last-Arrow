@@ -8,8 +8,8 @@ extends RefCounted
 ## Change it only together with the baked sprites in art/cast_px and art/bg_px.
 const VIEW := Vector2i(1600, 900)
 const WORLD := Vector2i(480, 270)
-## UI: menus and HUD. Text needs twice the density of the arena to stay legible.
-const UI := Vector2i(960, 540)
+## UI: menus and HUD share the arena grid. The pixel font stays legible at 1x.
+const UI := Vector2i(480, 270)
 ## Arena units per screen pixel. Snap drawn shapes to multiples of this.
 const UNIT := float(VIEW.x) / WORLD.x
 

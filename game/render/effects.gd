@@ -40,22 +40,25 @@ const STEEL := Color("eef3ea")
 enum { SPARSE, QUARTER, HALF }
 const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
-## Chest drawn from rows of palette keys; K takes the color of the arrows inside.
+## Closed chest, one character per world pixel. Every kind looks alike until
+## it is opened. R.CHEST_REACH was scaled to this 13×11 sprite.
 const CHEST := [
-	".oooooooooooooo.",
-	"oKKKKKKKKKKKKKKo",
-	"oHHHGHHHHHHGHHHo",
-	"oLLLGLLLLLLGLLLo",
-	"oDDDGDDooDDGDDDo",
-	"oBBBGBoKKoBGBBBo",
-	"oBBBGBoKKoBGBBBo",
-	"oBBBGBBooBBGBBBo",
-	"obbbGbbbbbbGbbbo",
-	".oooooooooooooo.",
+	"  kkkkkkkkk  ",
+	" kLOkmmmkOLk ",
+	"kLOOkbbbkOODk",
+	"kkkkkkkkkkkkk",
+	"kOLOOOkOOOLDk",
+	"kkkkkhyhkkkkk",
+	"kbmmbgkgbmmbk",
+	"kbmmbgkgbmmbk",
+	"kkkkkhghkkkkk",
+	"kOLOOODOOOLDk",
+	"kkkkkkkkkkkkk",
 ]
 const CHEST_INK := {
-	"o": Color("221613"), "H": Color("d08a50"), "L": Color("ba7141"), "G": Color("df9b44"),
-	"D": Color("3c2414"), "B": Color("844328"), "b": Color("5e2c1c"),
+	"k": Color("1c0d08"), "L": Color("f8a04a"), "O": Color("dd7128"), "D": Color("a94a19"),
+	"m": Color("8b3a1f"), "b": Color("5c2414"), "y": Color("ffd75c"), "g": Color("e3a72d"),
+	"h": Color("9b6a17"),
 }
 
 var _state: Dictionary = {}
@@ -339,25 +342,11 @@ func _lights() -> void:
 		_px(q, c if strength > .3 else dim)
 
 
-func _chest(p: Vector2, kind: String) -> void:
-	var c: Color = ARROW[kind]
-	var ink := CHEST_INK.duplicate()
-	ink["K"] = c
-	var o := _cell(p)
-	_sprite(CHEST, ink, o + Vector2i(-8, -4))
-	# Twinkles around the chest replace the soft halo.
-	for k in 4:
-		var phase := fposmod(_clock * 1.3 + k * .27, 1.0)
-		var at := o + Vector2i(-11 if k % 2 == 0 else 10, -6 if k < 2 else 3)
-		if phase < .14:
-			_spark(_center(at), c, 1)
-		elif phase < .3:
-			_px(at, c)
-	var bob := 1 if sin(_clock * 3.0) > 0.0 else 0
-	var at := o + Vector2i(0, -9 - bob)
-	var chevron: Array[Vector2i] = [at + Vector2i(-2, -2), at + Vector2i(2, -2), at + Vector2i(-1, -1),
-		at + Vector2i(1, -1), at]
-	_outlined(chevron, c)
+func _chest(p: Vector2, _kind: String) -> void:
+	# Every kind shares one closed chest standing on the floor below the
+	# simulation point. Nothing around it reveals the contents.
+	var o := _cell(p + Vector2(0, 22.0)) + Vector2i(-CHEST[0].length() / 2, -CHEST.size())
+	_sprite(CHEST, CHEST_INK, o)
 
 
 func _guide(f: Dictionary) -> void:
@@ -601,6 +590,8 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 	var c: Color = Paint.SLOT[e.actor] if e.actor >= 0 and e.actor < 4 else Paint.GOLD
 	if e.type == "kill":
 		c = Paint.SLOT[e.target]
+	elif e.type == "chest_spawn":
+		pass  # Chests look alike until opened. Their sparks never reveal the contents.
 	elif e.has("kind"):
 		if Paint.HERO.has(e.kind):
 			c = Paint.HERO[e.kind][3]

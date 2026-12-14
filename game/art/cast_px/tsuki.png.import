@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://s27awm8qhstp"
-path="res://.godot/imported/portrait_mizu.jpg-efda1f5f4ce5ef7d849c7e258b6e51d7.ctex"
+uid="uid://b1cskptsmplq3"
+path="res://.godot/imported/tsuki.png-8c22415a36f6b76b10766dbe3d6924e4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/portrait_mizu.jpg"
-dest_files=["res://.godot/imported/portrait_mizu.jpg-efda1f5f4ce5ef7d849c7e258b6e51d7.ctex"]
+source_file="res://art/cast_px/tsuki.png"
+dest_files=["res://.godot/imported/tsuki.png-8c22415a36f6b76b10766dbe3d6924e4.ctex"]
 
 [params]
 
