@@ -144,11 +144,15 @@ class Preview extends "res://ui/palette.gd":
 					bearing = angle
 					choose()
 
+	# Whole-number zoom only, with the 1 px rim the match draws in the player color.
 	func sprite(frame: Array, feet: Vector2, factor: float, alpha: float) -> void:
 		var texture: Texture2D = Cast.TEXTURES[HEROES[actor]]
 		var src := Rect2(frame[0], frame[1], frame[2], frame[3])
 		var dst := Rect2(-frame[4], -frame[5], frame[2], frame[3])
+		var mask := src
+		mask.position.y += texture.get_height() * 0.5
 		draw_set_transform(feet.round(), 0, Vector2(-factor if mirror else factor, factor))
+		draw_texture_rect_region(texture, dst, mask, Color(HERO[HEROES[actor]][3], .73 * alpha))
 		draw_texture_rect_region(texture, dst, src, Color(1,1,1,alpha))
 		draw_set_transform(Vector2.ZERO)
 
@@ -181,7 +185,7 @@ class Preview extends "res://ui/palette.gd":
 		label("%.0f ms" % (starts[-1]*1000),1307,193,25,TEXT,BOLD,200,RIGHT)
 		if impact >= 0:
 			label("Impacto em %.0f ms" % (starts[impact]*1000),1245,229,21,ink,BOLD,262,RIGHT)
-		var zoom := minf(4.0, minf(390.0 / extent.x, 375.0 / extent.y))
+		var zoom := floorf(minf(12.0, minf(390.0 / extent.x, 375.0 / extent.y)))
 		var floor_y := roundf(548 - below * zoom)
 		draw_line(Vector2(550,floor_y),Vector2(1445,floor_y),accent,2)
 		diamond(Vector2(998,floor_y),4,ink)
@@ -197,7 +201,7 @@ class Preview extends "res://ui/palette.gd":
 			var focus := i == current
 			var cell := Rect2(x-width*.5+2,648,width-4,138)
 			strip(cell, Color("133738") if focus else Color("091b1c"),GOLD if focus else EDGE,6,2 if focus else 1)
-			var factor := minf(1.0,minf((width-10)*.5/extent.x, 96/extent.y))
+			var factor := maxf(1.0, floorf(minf(3.0,minf((width-10)*.5/extent.x, 96/extent.y))))
 			sprite(seq[i],Vector2(x,751-below*factor),factor,1.0 if focus else .72)
 			if i == impact:
 				diamond(Vector2(x,648),7,ink)
