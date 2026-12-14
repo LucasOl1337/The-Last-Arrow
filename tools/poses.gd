@@ -163,7 +163,7 @@ class Preview extends "res://ui/palette.gd":
 		draw_texture_rect(MAP_IMAGES.moss, VIEW, false)
 		gradient(VIEW, Color("03191ded"), Color("020d11fe"))
 		label("The Last Arrow", 60, 78, 46, PALE, SERIF)
-		label("ANIMAÇÕES", 514, 74, 22, GOLD, BOLD)
+		center_text("ANIMAÇÕES", 800, 74, 22, GOLD, BOLD)
 		label("%02d   /   %02d" % [action+1,Actions.size()], 1394, 74, 22, MUTED, BOLD, 146, RIGHT)
 		ornament(800, 108, 1480)
 		strip(Rect2(60,141,365,474),Color("061719e8"),EDGE)
@@ -207,12 +207,17 @@ class Preview extends "res://ui/palette.gd":
 				diamond(Vector2(x,648),7,ink)
 			center_text("%02d" % (i+1),x,777,17,GOLD if focus else MUTED,BOLD,width-4)
 		if family:
-			pad_hints([["lb",""],["rb","Arqueiro"],["dpad","Ação e direção"],["a","Pausar" if playing else "Reproduzir"],
-					["x","Avançar"],["select","Recuar"],["y","Velocidade"],["b","Sair"]],800,853,family,CENTER)
+			pad_hints([["lb",""],["rb","Arqueiro"],["dpad","Ação e mira"],["a","Pausar" if playing else "Tocar"],
+					["x","Avançar"],["select","Recuar"],["y","Ritmo"],["b","Sair"]],800,853,family,CENTER)
 		else:
-			var x := 66.0
-			for pair in [["Q / E","Arqueiro"],["← / →","Ação"],["↑ / ↓","Direção"],["Espaço","Pausa"],[", / .","Quadro"],["S","Velocidade"],["Esc","Sair"]]:
-				x = key_cap(x,855,pair[0],pair[1])
+			var keys := [["Q/E","Arqueiro"],["← →","Ação"],["↑ ↓","Mira"],["Espaço","Pausar" if playing else "Tocar"],
+					[", .","Quadro"],["S","Ritmo"],["Esc","Sair"]]
+			var row := 9 * (keys.size() - 1)
+			for pair: Array in keys:
+				row += keycap_width(pair[0],pair[1])
+			var x := (VIEW.size.x - row * PX) * .5
+			for pair: Array in keys:
+				x = key_cap(x,853,pair[0],pair[1])
 
 func _initialize() -> void:
 	root.title = "The Last Arrow · Animações"
