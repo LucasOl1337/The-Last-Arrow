@@ -2,6 +2,7 @@ extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
 const Effects := preload("res://render/effects.gd")
+const PixelScreen := preload("res://render/pixel_screen.gd")
 const SHOT_COLORS := {"normal": Color("ffe5a4"), "bolt": Color("59f9ff"), "bomb": Color("ff7853")}
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "stomp":"Pisada", "melee":"Corpo a corpo",
@@ -107,9 +108,10 @@ func _draw() -> void:
 			_taken.append(Rect2(feet - Vector2(8 * zoom, h), Vector2(16 * zoom, h)))
 			if f.get("charging", false) or f.action == "aim":
 				# Keep the marker and its black outline visible under every tag.
+				var ratio := PixelScreen.UNIT / PX
 				for cell in Effects.aim_cells(f, Effects.aim_step(f)):
-					var origin := Vector2(cell - Vector2i.ONE * Effects.AIM_RADIUS)
-					_taken.append(Rect2(origin, Vector2.ONE * Effects.AIM_TILE).grow(1))
+					var origin := Vector2(cell - Vector2i.ONE * Effects.AIM_RADIUS) * ratio
+					_taken.append(Rect2(origin, Vector2.ONE * Effects.AIM_TILE * ratio).grow(1))
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_tag(f)

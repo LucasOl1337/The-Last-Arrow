@@ -25,8 +25,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "game/art/bg"
 BG_OUT = ROOT / "game/art/bg_px"
 TEX_OUT = ROOT / "game/art/tex"
-MARGIN = 3
-SIZE = (480 + 2 * MARGIN, 270 + 2 * MARGIN)
+MARGIN = 6
+SIZE = (960 + 2 * MARGIN, 540 + 2 * MARGIN)
 BAYER = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + 0.5) / 16
 
 
@@ -43,13 +43,13 @@ BACKDROPS = {
 			air="1c3a36", haze=.20, floor=.35),
 	"totem": dict(src="templo.jpg", flip=False, colors=22, sat=.66, contrast=.70, gain=.70,
 			air="0f2a3a", haze=.22, floor=.30),
-	"canopy": dict(src="copas.jpg", flip=False, colors=24, sat=.74, contrast=.68, gain=.74,
+	"canopy": dict(src="copas.jpg", flip=False, colors=26, sat=.74, contrast=.68, gain=.74,
 			air="4a2a30", haze=.18, floor=.32, fade=[
-				(199, 52, 284, 64),  # deck between the rope bridges
-				(112, 60, 202, 92), (280, 60, 372, 92),  # rope bridges
-				(28, 73, 120, 89), (364, 73, 454, 89),  # upper side ledges
-				(56, 141, 152, 157), (188, 141, 296, 158), (328, 141, 428, 157),  # middle ledges
-				(56, 187, 424, 213),  # long plank bridge
+				(398, 104, 568, 128),  # deck between the rope bridges
+				(224, 120, 404, 184), (560, 120, 744, 184),  # rope bridges
+				(56, 146, 240, 178), (728, 146, 908, 178),  # upper side ledges
+				(112, 282, 304, 314), (376, 282, 592, 316), (656, 282, 856, 314),  # middle ledges
+				(112, 374, 848, 426),  # long plank bridge
 			]),
 	"falls": dict(src="templo.jpg", flip=True, colors=20, sat=.60, contrast=.68, gain=.70,
 			air="1a2250", haze=.30, floor=.30, hue="4a5ab8", hue_mix=.26),
@@ -116,13 +116,13 @@ def fade(c: np.ndarray, boxes: list) -> np.ndarray:
 	for x0, y0, x1, y1 in boxes:
 		mask[y0:y1, x0:x1] = True
 	fill = c.copy()
-	fill[mask] = blur(c, 4)[mask]
-	for _ in range(400):
+	fill[mask] = blur(c, 8)[mask]
+	for _ in range(900):
 		pad = np.pad(fill, ((1, 1), (1, 1), (0, 0)), mode="edge")
 		avg = (pad[:-2, 1:-1] + pad[2:, 1:-1] + pad[1:-1, :-2] + pad[1:-1, 2:]) / 4
 		fill[mask] = avg[mask]
 	ghost = fill + (c - fill) * .22
-	soft = np.clip(blur(mask.astype(float), 1.5) * 1.6, 0, 1)[..., None]
+	soft = np.clip(blur(mask.astype(float), 3.0) * 1.6, 0, 1)[..., None]
 	return c * (1 - soft) + ghost * soft
 
 
@@ -592,7 +592,8 @@ def atlas(name: str) -> Image.Image:
 		out.a[HANG_Y:HANG_Y + 16, i * T:(i + 1) * T] = hanging(m, rng, i).a
 	for i, slot in enumerate(props(m)):
 		out.a[PROP_Y:PROP_Y + 16, i * T:(i + 1) * T] = slot.a
-	return Image.fromarray(out.a, "RGBA")
+	img = Image.fromarray(out.a, "RGBA")
+	return img.resize((img.width * 2, img.height * 2), Image.Resampling.NEAREST)
 
 
 def main() -> int:

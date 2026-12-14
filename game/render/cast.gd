@@ -2,7 +2,7 @@ extends Node2D
 
 ## Side-view character renderer. The simulation owns positions, ages and interactions.
 ## Each hero is pixel art baked at its final size by tools/cast_px.py: one texel is one
-## pixel of the 480x270 arena. A sheet holds the colors above a matching 1 px rim mask.
+## pixel of the 960x540 arena. A sheet holds the colors above a matching 1 px rim mask.
 const Art = preload("res://art/cast_px/atlas.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
@@ -107,12 +107,19 @@ func _shadow(f: Dictionary) -> void:
 			return
 	# Three flat steps instead of a fade, so the shadow stays a pixel shape.
 	var weight := ceilf((1.0 - height / 90.0) * 3.0) / 3.0
-	var half := roundi(5.0 + weight * 2.5)
+	var half := roundi(10.0 + weight * 5.0)
 	for point: Vector2 in _wraps(soles + Vector2(0, height)):
 		var at := _snap(point)
-		_cells(at, [Vector3i(-half, -1, half * 2), Vector3i(1 - half, 0, half * 2 - 2)],
-				Color(SHADE, weight * 0.3))
-		_cells(at, [Vector3i(2 - half, -1, half * 2 - 4)], Color(SHADE, weight * 0.4))
+		_cells(at, [
+			Vector3i(2 - half, -2, half * 2 - 4),
+			Vector3i(-half, -1, half * 2),
+			Vector3i(1 - half, 0, half * 2 - 2),
+			Vector3i(3 - half, 1, half * 2 - 6),
+		], Color(SHADE, weight * 0.28))
+		_cells(at, [
+			Vector3i(3 - half, -1, half * 2 - 6),
+			Vector3i(4 - half, 0, half * 2 - 8),
+		], Color(SHADE, weight * 0.36))
 
 
 static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
@@ -287,14 +294,14 @@ func _aura(at: Vector2, action: String, f: Dictionary, t: float, tex: Texture2D,
 		return
 	var center := at - Vector2(0, f.half.y)
 	var intensity := sin(PI * t)
-	# Five sparks orbit the archer, each with two trailing pixels instead of an arc.
+	# Five sparks orbit the archer, each with trailing pixels instead of an arc.
 	for n in 5:
 		var a := t * TAU + n * TAU / 5.0
 		var reach := 30.0 + intensity * 8.0
-		for k in 3:
-			var point := center + Vector2.from_angle(a - k * 0.22) * reach
-			var size := 2 if k == 0 and intensity > 0.5 else 1
-			var alpha := 0.8 if k == 0 else intensity * (0.55 - k * 0.15)
+		for k in 4:
+			var point := center + Vector2.from_angle(a - k * 0.16) * reach
+			var size := 3 if k == 0 and intensity > 0.5 else (2 if k <= 1 else 1)
+			var alpha := 0.85 if k == 0 else intensity * (0.6 - k * 0.14)
 			_dot(_snap(point), size, Color(accent, snappedf(alpha, 0.2)))
 
 

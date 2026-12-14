@@ -190,7 +190,7 @@ func _draw() -> void:
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
 	else:
-		draw_texture(BACKDROPS[config.map], Vector2.ZERO, Color(.5, .6, .57))
+		art(BACKDROPS[config.map], Vector2.ZERO, Color(.5, .6, .57))
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
@@ -214,7 +214,7 @@ func _draw() -> void:
 
 func _title() -> void:
 	var motion := 1.0 if prefs.motion else 0.0
-	draw_texture(KEY_ART, Vector2.ZERO)
+	art(KEY_ART, Vector2.ZERO)
 	for i in 48:
 		var t := motion * _clock
 		var at := Vector2(fposmod(i * 68.84 + t * (1.5 + i % 5 * .3), 480), fposmod(i * 159.46 - t * (2.7 + i % 7 * .3), 270)).floor()
@@ -226,8 +226,8 @@ func _title() -> void:
 	# The composition leaves both archers clear of the title.
 	var lift := roundf(motion * sin(_clock * 1.35))
 	var mark := Vector2(147, 10 + lift)
-	draw_texture(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
-	draw_texture(LOGO, mark)
+	art(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
+	art(LOGO, mark)
 	var frame := Rect2(166, 116, 148, 120)
 	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
 	box(frame, Color("071b1cec"), Color("5283798c"), 2)
@@ -282,7 +282,7 @@ func _heading(title: String, line: String) -> void:
 	var lines := wrap_text(line, 334)
 	for i in lines.size():
 		write(lines[i], 23, (40 if lines.size() == 1 else 37) + i * 10, TEXT)
-	draw_texture(LOGO_SMALL, Vector2(364, 6))
+	art(LOGO_SMALL, Vector2(364, 6))
 	fill(23, 52, 434, 1, Color(GOLD, .43))
 	gem(Vector2(23, 52), 2, GOLD)
 	gem(Vector2(457, 52), 2, GOLD)
@@ -429,10 +429,11 @@ func _present_archers() -> void:
 ## Thumbnail of the chosen arena, baked from the game's backdrop and platforms.
 func _map_preview(r: Rect2) -> void:
 	var image: Texture2D = MAP_CARDS[config.map]
-	var at := (r.get_center() - image.get_size() * .5).floor()
+	var size := image.get_size() * ART_SCALE
+	var at := (r.get_center() - size * .5).floor()
 	box(r, DARK, Color("72948780"))
-	box(Rect2(at - Vector2.ONE, image.get_size() + Vector2(2, 2)), INK, Color(GOLD, .35))
-	draw_texture(image, at)
+	box(Rect2(at - Vector2.ONE, size + Vector2(2, 2)), INK, Color(GOLD, .35))
+	art(image, at)
 
 
 func _settings() -> void:

@@ -47,7 +47,7 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem imagem")
 			rect.position.y += bounds.size.y
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
-			_check(frame[3] <= 64, hero + " maior que a grade da arena")
+			_check(frame[3] <= 128, hero + " maior que a grade da arena")
 			total += 1
 	_check(total == [164, 218, 115, 117, 205][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
@@ -59,7 +59,7 @@ func _check_atlas(id: int) -> void:
 				if action in ["run","idle","aim"]:
 					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés")
 				if action in ["jump", "fall"]:
-					_check(frame[3] > 15, hero + " precisa aparecer de corpo inteiro no ar")
+					_check(frame[3] > 30, hero + " precisa aparecer de corpo inteiro no ar")
 			if action in ["aim","shoot"] or (hero == "tsuki" and action == "ult"):
 				for j in 5:
 					actor.aim = Vector2.from_angle((j - 2) * PI * .25)
@@ -83,7 +83,7 @@ func _check_atlas(id: int) -> void:
 	var timed := Cast._pose(actor, "ult", Cast._elapsed(actor, "ult", age), false)
 	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
 	if hero == "storm":
-		_check(after == clips.ult[3] and after[2] >= 50, "Descarga de Storm incompleta")
+		_check(after == clips.ult[3] and after[2] >= 100, "Descarga de Storm incompleta")
 
 
 # Pixel art: opaque or empty texels only and a short palette per hero.

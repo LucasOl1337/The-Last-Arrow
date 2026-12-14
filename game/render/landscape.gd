@@ -1,6 +1,6 @@
 extends Node2D
 
-## Each arena is two pixel layers on the 480x270 grid of the world: a converted
+## Each arena is two pixel layers on the 960x540 grid of the world: a converted
 ## backdrop (art/bg_px) and the platforms stitched once from the arena atlas
 ## (art/tex) by their neighbours. tools/pixel_arenas.py bakes both. Collision
 ## comes only from sim/maps.gd; painted detail never changes it.
@@ -35,12 +35,15 @@ const ATLASES := {
 	"falls": preload("res://art/tex/falls.png"),
 	"roots": preload("res://art/tex/roots.png"),
 }
-const T := 15
+const T := 30
 ## Wrapped pixels around the world, so camera shake never shows an edge.
-const MARGIN := 3
-const TUFT_Y := 60
-const HANG_Y := 66
-const PROP_Y := 82
+const MARGIN := 6
+const TUFT_Y := 120
+const TUFT_H := 12
+const HANG_Y := 132
+const HANG_H := 32
+const PROP_Y := 164
+const PROP_H := 32
 const LAMP := 0
 const PLANT := 5
 const FLAMES := 4
@@ -133,8 +136,8 @@ func _draw() -> void:
 	draw_texture_rect(_layer, Rect2(Vector2.ONE * -MARGIN * unit, Vector2(_layer.get_size()) * unit), false)
 	for i in _lamps.size():
 		var slot := 1 + LAMP + posmod(_frame + i * 3, FLAMES)
-		draw_texture_rect_region(_sheet, Rect2(Vector2(_lamps[i]) * unit, Vector2(T, 16) * unit),
-				Rect2(slot * T, PROP_Y, T, 16))
+		draw_texture_rect_region(_sheet, Rect2(Vector2(_lamps[i]) * unit, Vector2(T, PROP_H) * unit),
+				Rect2(slot * T, PROP_Y, T, PROP_H))
 
 
 func _draw_painted(unit: float) -> void:
@@ -158,21 +161,23 @@ func _solid(x: int, y: int) -> bool:
 	return _grid.cells[posmod(y, GRID.ROWS) * GRID.COLS + posmod(x, GRID.COLS)] != 0
 
 
-# Stitch the atlas onto the 480x270 grid: shadows, autotiled blocks by their
+# Stitch the atlas onto the 960x540 grid: shadows, autotiled blocks by their
 # four neighbours (wrapping like the simulation), then growth and props.
 func _bake(sheet: Image) -> Image:
 	var image := Image.create_empty(GRID.COLS * T, GRID.ROWS * T, false, Image.FORMAT_RGBA8)
-	# Two flat steps of shadow under every open bottom.
-	var shade := Image.create_empty(T, 2, false, Image.FORMAT_RGBA8)
-	shade.fill(SHADE)
-	shade.fill_rect(Rect2i(0, 1, T, 1), Color(SHADE, SHADE.a * .5))
+	# Four flat steps of shadow under every open bottom.
+	var shade := Image.create_empty(T, 4, false, Image.FORMAT_RGBA8)
+	shade.fill_rect(Rect2i(0, 0, T, 1), Color(SHADE, SHADE.a))
+	shade.fill_rect(Rect2i(0, 1, T, 1), Color(SHADE, SHADE.a * .75))
+	shade.fill_rect(Rect2i(0, 2, T, 1), Color(SHADE, SHADE.a * .45))
+	shade.fill_rect(Rect2i(0, 3, T, 1), Color(SHADE, SHADE.a * .22))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(arena_id)
 	_lamps.clear()
 	for y in GRID.ROWS:
 		for x in GRID.COLS:
 			if _solid(x, y) and not _solid(x, y + 1):
-				_stamp(image, shade, Rect2i(0, 0, T, 2), Vector2i(x * T, y * T + T))
+				_stamp(image, shade, Rect2i(0, 0, T, 4), Vector2i(x * T, y * T + T))
 	for y in GRID.ROWS:
 		for x in GRID.COLS:
 			if not _solid(x, y):
@@ -197,18 +202,18 @@ func _decorate(image: Image, sheet: Image, rng: RandomNumberGenerator, cells: Re
 			lamp = -1
 		else:
 			var at := Vector2i(lamp * T, (y + 1) * T)
-			_stamp(image, sheet, Rect2i(LAMP * T, PROP_Y, T, 16), at)
+			_stamp(image, sheet, Rect2i(LAMP * T, PROP_Y, T, PROP_H), at)
 			_lamps.append(at)
 	var plant := -1
 	if arena_id in PLANTS and cells.size.x >= 3 and rng.randf() < .7:
 		plant = cells.position.x + rng.randi_range(1, cells.size.x - 2)
 	for x in range(cells.position.x, cells.end.x):
 		if not _solid(x, y - 1):
-			_stamp(image, sheet, Rect2i(rng.randi_range(0, 15) * T, TUFT_Y, T, 6), Vector2i(x * T, y * T - 5))
+			_stamp(image, sheet, Rect2i(rng.randi_range(0, 15) * T, TUFT_Y, T, TUFT_H), Vector2i(x * T, y * T - (TUFT_H - 2)))
 			if x == plant:
-				_stamp(image, sheet, Rect2i(PLANT * T, PROP_Y, T, 16), Vector2i(x * T, y * T - 15))
+				_stamp(image, sheet, Rect2i(PLANT * T, PROP_Y, T, PROP_H), Vector2i(x * T, y * T - (PROP_H - 2)))
 		if x != lamp and not _solid(x, y + 1):
-			_stamp(image, sheet, Rect2i(rng.randi_range(0, 15) * T, HANG_Y, T, T), Vector2i(x * T, y * T + T))
+			_stamp(image, sheet, Rect2i(rng.randi_range(0, 15) * T, HANG_Y, T, HANG_H), Vector2i(x * T, y * T + T))
 
 
 # Alpha-blend a region, repeating it across the vertical seam.

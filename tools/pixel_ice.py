@@ -2,8 +2,8 @@
 """Bake the pixel art of the ice fortress, the arena with seven layouts.
 
 For every ice layout in game/sim/maps.gd this writes, in game/art/ice/:
-  <id>_bg.png      backdrop, 486x276 (3 px of margin around the 480x270 world)
-  <id>_blocks.png  stone and smooth ice on the 480x270 grid, transparent elsewhere
+  <id>_bg.png      backdrop, 972x552 (6 px of margin around the 960x540 world)
+  <id>_blocks.png  stone and smooth ice on the 960x540 grid, transparent elsewhere
   <id>_cracks.png  only the cracked ice, drawn per intact cell by the game
 and the menu pictures game/art/ui/px/map_ice.png and card_ice.png.
 
@@ -29,15 +29,15 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools/ice_src"
 OUT = ROOT / "game/art/ice"
 UI = ROOT / "game/art/ui/px"
-COLS, ROWS, T, MARGIN = 32, 18, 15, 3
+COLS, ROWS, T, MARGIN = 32, 18, 30, 6
 GRID = (COLS * T, ROWS * T)
 BACK = (GRID[0] + 2 * MARGIN, GRID[1] + 2 * MARGIN)
-BACK_COLORS = 40
-BLOCK_COLORS = 48
+BACK_COLORS = 48
+BLOCK_COLORS = 56
 ## The menu shows this layout for the whole arena.
 CARD = "ice_hall"
 THUMB = 3
-THUMB_ROWS = (8, 86)
+THUMB_ROWS = (16, 172)
 BACKDROPS = {
 	"ice_hall": "hall.jpg", "ice_cave": "cave.jpg", "ice_chapel": "chapel.jpg", "ice_wall": "wall.jpg",
 	"ice_mine": "mine.jpg", "ice_night": "night.jpg", "ice_storm": "storm.jpg",

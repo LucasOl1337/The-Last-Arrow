@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the archers as pixel art at their final size on the 480x270 arena canvas.
+"""Bake the archers as pixel art at their final size on the 960x540 arena canvas.
 
 Reads the large sheets from tools/cast.mjs (game/art/cast + game/render/cast_atlas.gd)
 and writes game/art/cast_px/<hero>.png and game/art/cast_px/atlas.gd.
@@ -25,14 +25,14 @@ SOURCE_ART = ROOT / "game/art/cast"
 OUT = ROOT / "game/art/cast_px"
 HEROES = ["mizu", "storm", "kaze", "akane", "tsuki"]
 
-# Arena pixels per arena unit (480 / 1600) and the on-screen heights cast.gd used.
-UNIT = 0.3
+# Arena pixels per arena unit (960 / 1600) and the on-screen heights cast.gd used.
+UNIT = 0.6
 SPRITE_HEIGHT = 72.0
 HEIGHTS = {"mizu": 79.0, "storm": 71.0, "kaze": 84.0, "akane": 83.0, "tsuki": 79.0}
 # Crouching Unity heroes were squashed to fit the low collider (rules.gd LOW.y = 19).
 LOW_HALF = 19.0
 SQUASHED_CROUCH = {"mizu", "storm"}
-SHEET_WIDTH = 256
+SHEET_WIDTH = 512
 # Share of a cell the source must fill to become a pixel, and the weaker share
 # that still keeps a thin bow or arrow connected between two solid pixels.
 COVERAGE = 0.42
