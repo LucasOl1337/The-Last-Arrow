@@ -148,14 +148,20 @@ class Painter:
 
 
 def reduce_layer(image: Image.Image) -> Image.Image:
-	"""Source-size layer to 15 px tiles: area average, hard alpha, short palette."""
+	"""Source-size layer to 30 px tiles: area average, hard alpha, short palette."""
 	small = image.convert("RGBa").resize(GRID, Image.Resampling.BOX).convert("RGBA")
-	alpha = small.getchannel("A").point(lambda a: 255 if a >= 112 else 0)
-	rgb = small.convert("RGB").quantize(BLOCK_COLORS, method=Image.Quantize.MEDIANCUT,
-			dither=Image.Dither.NONE).convert("RGB")
-	out = rgb.convert("RGBA")
-	out.putalpha(alpha)
-	return out
+	arr = np.asarray(small).copy()
+	mask = arr[..., 3] >= 112
+	arr[..., 3] = np.where(mask, 255, 0)
+	if mask.any():
+		# Quantize only opaque pixels so transparent background never steals palette entries.
+		opaque = arr[mask, :3]
+		strip = Image.fromarray(opaque.reshape(1, -1, 3), "RGB")
+		quant = strip.quantize(BLOCK_COLORS, method=Image.Quantize.MEDIANCUT,
+				dither=Image.Dither.NONE).convert("RGB")
+		arr[mask, :3] = np.asarray(quant).reshape(-1, 3)
+	arr[~mask, :3] = 0
+	return Image.fromarray(arr, "RGBA")
 
 
 def backdrop(name: str) -> Image.Image:
@@ -167,8 +173,15 @@ def backdrop(name: str) -> Image.Image:
 	else:
 		cw = round(h * BACK[0] / BACK[1])
 		img = img.crop(((w - cw) // 2, 0, (w - cw) // 2 + cw, h))
-	small = img.resize(BACK, Image.Resampling.BOX)
-	return small.quantize(BACK_COLORS, dither=Image.Dither.NONE).convert("RGB")
+	# Area average in linear light so fine snow, icicles and window highlights stay crisp.
+	c = np.asarray(img, dtype=np.float64) / 255.0
+	lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+	resized = np.stack([np.asarray(Image.fromarray(np.float32(lin[..., i])).resize(BACK, Image.Resampling.BOX))
+			for i in range(3)], -1)
+	resized = np.clip(resized, 0.0, 1.0)
+	srgb = np.where(resized <= 0.0031308, resized * 12.92, 1.055 * (resized ** (1.0 / 2.4)) - 0.055)
+	small = Image.fromarray(np.uint8(np.round(srgb * 255.0)), "RGB")
+	return small.quantize(BACK_COLORS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
 
 
 def save(image: Image.Image, path: Path) -> None:
@@ -199,7 +212,7 @@ def main() -> None:
 			save(world.convert("RGB"), UI / "map_ice.png")
 			small = thumb.convert("RGB").resize((GRID[0] // THUMB, GRID[1] // THUMB), Image.Resampling.BOX)
 			card = small.crop((0, THUMB_ROWS[0], small.width, THUMB_ROWS[1]))
-			save(card.quantize(32, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB"),
+			save(card.quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB"),
 					UI / "card_ice.png")
 
 
