@@ -384,7 +384,7 @@ func _pickups() -> void:
 			if not f.alive:
 				continue
 			var d := Maps.delta(f.pos, c.pos)
-			if absf(d.x) <= 39.0 and absf(d.y) <= 46.0 and grid.clear_line(f.pos, c.pos) and _give(f, c.kind):
+			if absf(d.x) <= R.CHEST_REACH.x and absf(d.y) <= R.CHEST_REACH.y and grid.clear_line(f.pos, c.pos) and _give(f, c.kind):
 				if c.kind == "normal":
 					_give(f, c.kind)
 				state.chests.remove_at(i)

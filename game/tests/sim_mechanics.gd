@@ -56,6 +56,21 @@ func _event(a: Arena, kind: String) -> Dictionary:
 	return {}
 
 
+## Counts the chests spawned before the round clock runs out. Each one is
+## removed at once, so the limit on screen never holds the next one back.
+func _chests_in_round(a: Arena) -> int:
+	var spawned := 0
+	var round: int = a.state.round
+	for i in R.COUNTDOWN + R.ROUND_DURATION:
+		a.step([])
+		if a.state.round != round:
+			break
+		if not _event(a, "chest_spawn").is_empty():
+			spawned += 1
+		a.state.chests.clear()
+	return spawned
+
+
 func _wait_for(a: Arena, kind: String, ticks: int) -> Dictionary:
 	for i in ticks:
 		a.step([])
@@ -402,6 +417,13 @@ func _treasure_and_modes() -> void:
 	a.step([])
 	_expect(_event(a, "chest_open").get("kind") == chest.kind and f.ammo.back() == chest.kind,
 			"treasure appends to quiver")
+	for players in [2, 3, 4]:
+		var full := Arena.new()
+		full.setup({"humans": players, "bots": 0, "mode": "versus", "seed": 7})
+		_expect(_chests_in_round(full) == players + R.CHEST_BONUS,
+				"a versus round offers players + 2 chests with %d archers" % players)
+	a = _arena("mizu", "headhunter")
+	_expect(_chests_in_round(a) > 4 + R.CHEST_BONUS, "headhunter keeps chests coming")
 	a = _arena("mizu", "last")
 	_run(a, 15 * R.HZ)
 	_expect(a.state.chests.is_empty() and a.state.fighters[0].ammo.size() == 1, "no chest in last arrow")

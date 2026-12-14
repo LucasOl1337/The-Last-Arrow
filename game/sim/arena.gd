@@ -22,6 +22,8 @@ var _runtime: Array = []
 var _brains: Array = []
 var _phase_ticks := 0
 var _chest_ticks := 0
+## Chests still allowed this round. Negative means no limit.
+var _chests_left := -1
 
 
 func setup(config: Dictionary) -> void:
@@ -70,6 +72,7 @@ func _round() -> void:
 	state.echoes.clear()
 	state.arrows.clear()
 	_chest_ticks = R.FIRST_CHEST
+	_chests_left = state.fighters.size() + R.CHEST_BONUS if state.mode == "versus" else -1
 	for f: Dictionary in state.fighters:
 		var slot: int = (f.id + state.round - 1) % _map.starts.size()
 		_spawn(f, _map.starts[slot] * Maps.TILE)
@@ -156,7 +159,7 @@ func _respawn() -> void:
 
 
 func _chest() -> void:
-	if state.chests.size() >= 3:
+	if state.chests.size() >= 3 or _chests_left == 0:
 		return
 	var first := _rng.randi_range(0, _map.safe_feet.size() - 1)
 	for i in _map.safe_feet.size():
@@ -171,6 +174,7 @@ func _chest() -> void:
 		if open:
 			var kind: String = ["normal", "bolt", "bomb"][_rng.randi_range(0, 2)]
 			state.chests.append({"pos": p, "kind": kind})
+			_chests_left -= 1 if _chests_left > 0 else 0
 			events.append({"type": "chest_spawn", "actor": -1, "pos": p, "kind": kind})
 			return
 

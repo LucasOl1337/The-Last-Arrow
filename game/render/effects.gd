@@ -3,8 +3,28 @@ extends Node2D
 const Paint := preload("res://ui/palette.gd")
 const Maps := preload("res://sim/maps.gd")
 const Rules := preload("res://sim/rules.gd")
+const Screen := preload("res://render/pixel_screen.gd")
 const ARROW := {"normal": Color("ffe39a"), "bolt": Color("63efff"), "bomb": Color("ff7750")}
 const MAX_FLASHES := 56
+## Closed chest, one character per world pixel. Spaces are transparent.
+const CHEST := [
+	"  kkkkkkkkk  ",
+	" kLOkmmmkOLk ",
+	"kLOOkbbbkOODk",
+	"kkkkkkkkkkkkk",
+	"kOLOOOkOOOLDk",
+	"kkkkkhyhkkkkk",
+	"kbmmbgkgbmmbk",
+	"kbmmbgkgbmmbk",
+	"kkkkkhghkkkkk",
+	"kOLOOODOOOLDk",
+	"kkkkkkkkkkkkk",
+]
+const CHEST_INK := {
+	"k": Color("1c0d08"), "L": Color("f8a04a"), "O": Color("dd7128"), "D": Color("a94a19"),
+	"m": Color("8b3a1f"), "b": Color("5c2414"), "y": Color("ffd75c"), "g": Color("e3a72d"),
+	"h": Color("9b6a17"),
+}
 const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
@@ -17,6 +37,7 @@ var _clock := 0.0
 var _shake := 0.0
 var motion := true
 var _mote := GradientTexture2D.new()
+var _chest_art := _paint(CHEST, CHEST_INK)
 
 
 func _init() -> void:
@@ -31,6 +52,14 @@ func _init() -> void:
 	_mote.fill_to = Vector2(1, .5)
 	_mote.width = 32
 	_mote.height = 32
+
+
+static func _paint(rows: Array, ink: Dictionary) -> ImageTexture:
+	var image := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			image.set_pixel(x, y, ink.get(rows[y][x], Color.TRANSPARENT))
+	return ImageTexture.create_from_image(image)
 
 
 func reset(map_id: String) -> void:
@@ -111,21 +140,13 @@ func _glow(p: Vector2, c: Color, radius: float, alpha: float) -> void:
 		draw_circle(p, radius * i * .25, Color(c, alpha * .30))
 
 
-func _chest(p: Vector2, kind: String) -> void:
-	var c: Color = ARROW[kind]
-	var pulse := .68 + sin(_clock * 3) * .23
-	_glow(p, c, 47, .27)
-	draw_rect(Rect2(p + Vector2(-26, -17), Vector2(52, 38)), Color("221613"))
-	draw_rect(Rect2(p + Vector2(-24, -14), Vector2(48, 32)), Color("844328"))
-	draw_rect(Rect2(p + Vector2(-24, -14), Vector2(48, 13)), Color("ba7141"))
-	for sign_x in [-1, 1]:
-		draw_rect(Rect2(p + Vector2(sign_x * 18 - 2, -16), Vector2(4, 35)), Color("df9b44"))
-	draw_line(p + Vector2(-25, -16), p + Vector2(25, -16), c, 3)
-	draw_line(p + Vector2(-24, 0), p + Vector2(24, 0), Color("3c2414"), 5)
-	draw_circle(p, 8, Paint.DARK)
-	draw_circle(p, 5, c)
-	var at := p + Vector2(0, -27 - 4 * pulse)
-	draw_polyline(PackedVector2Array([at + Vector2(-7, -7), at, at + Vector2(7, -7)]), c, 3, true)
+func _chest(p: Vector2, _kind: String) -> void:
+	# Every kind shares one closed chest. It stands on the floor below the
+	# simulation point, aligned to the world pixel grid.
+	var size := Vector2(CHEST[0].length(), CHEST.size()) * Screen.UNIT
+	var corner := Vector2(roundf(p.x / Screen.UNIT - CHEST[0].length() * .5),
+			roundf((p.y + 22.0) / Screen.UNIT - CHEST.size())) * Screen.UNIT
+	draw_texture_rect(_chest_art, Rect2(corner, size), false)
 
 
 func _guide(f: Dictionary) -> void:
@@ -258,6 +279,8 @@ func _effect(e: Dictionary, t: float) -> void:
 	var c: Color = Paint.SLOT[e.actor] if e.actor >= 0 and e.actor < 4 else Paint.GOLD
 	if e.type == "kill":
 		c = Paint.SLOT[e.target]
+	elif e.type == "chest_spawn":
+		pass  # Chests look alike until opened. Their sparks never reveal the contents.
 	elif e.has("kind"):
 		if Paint.HERO.has(e.kind):
 			c = Paint.HERO[e.kind][3]
