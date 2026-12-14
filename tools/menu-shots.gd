@@ -80,6 +80,11 @@ func _run() -> void:
 	_page("setup")
 	menu.focus = "p1"
 	await _shot("03-montar-partida")
+	menu.focus = "map"
+	for map: String in ["totem", "canopy", "falls", "roots"]:
+		menu.config.map = map
+		menu.queue_redraw()
+		await _shot("03-montar-partida-" + map)
 	menu.config.merge({"humans":2, "bots":0, "map":"totem", "mode":"last"}, true)
 	menu.focus = "map"
 	_pads(true)
