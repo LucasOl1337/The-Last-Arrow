@@ -85,6 +85,14 @@ func _tap(game: Main, code: Key) -> void:
 
 func _controls_and_pause() -> void:
 	_check(host.hud.local_id == 0 and guest.hud.local_id == 1, "HUD identifica o jogador local")
+	host.hud.families = ["ps"]
+	guest.hud.families = ["xbox"]
+	_check(host.hud.power_family(0) == "ps" and host.hud.power_family(1) == "",
+			"anfitrião vê o botão de poder apenas em P1")
+	_check(guest.hud.power_family(0) == "" and guest.hud.power_family(1) == "xbox",
+			"convidado vê o botão de poder apenas em P2")
+	host._show_bindings()
+	guest._show_bindings()
 	_check(guest.state.fighters[1].hero == "storm", "Segundo personagem é o convidado")
 	_key(guest, KEY_Q)
 	_steps(10)

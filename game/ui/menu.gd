@@ -354,7 +354,15 @@ func _setup() -> void:
 			write(lines[j], x0, top + 21 + 10 * j, TEXT)
 		if i < config.humans:
 			var device: String = ("Anfitrião" if i == 0 else "Convidado") if host_setup else _distribution.devices[i]
-			write(device, r.end.x - 6, top + 10, MUTED, 1, RIGHT)
+			# Four rows leave only the space above the selectors free of
+			# animation. Keep the controller number readable during every pose.
+			if count == 4:
+				var short := device.replace("PlayStation", "PS").replace("  ·  ", " · ")
+				tiny(short, r.end.x - 4, top + 7, MUTED, RIGHT)
+			elif x0 + plate + 15 + measure(HERO[hero][0]) + measure(HERO[hero][1]) + measure(device) > r.end.x - 6:
+				tiny(device, r.end.x - 6, top + 9, MUTED, RIGHT)
+			else:
+				write(device, r.end.x - 6, top + 10, MUTED, 1, RIGHT)
 		var y0 := r.position.y + floorf(r.size.y * .5) + (3 if i < config.humans else 0)
 		chevron(Vector2(r.end.x - 27, y0), false, GOLD if active else MUTED)
 		chevron(Vector2(r.end.x - 11, y0), true, GOLD if active else MUTED)
