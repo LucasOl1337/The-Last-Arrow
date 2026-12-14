@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --path game --script res://tests/cast.gd
 ## For thumbnails add -- --capture on a graphics bench without --headless.
 const Cast = preload("res://render/cast.gd")
+const PixelScreen = preload("res://render/pixel_screen.gd")
 const R = preload("res://sim/rules.gd")
 const HEROES := R.ROSTER
 const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
@@ -36,6 +37,7 @@ func _check_atlas(id: int) -> void:
 	var tex: Texture2D = Cast.TEXTURES[hero]
 	var image := tex.get_image()
 	var bounds := Rect2i(0, 0, image.get_width(), image.get_height() >> 1)
+	_check_palette(hero, image, bounds)
 	var total := 0
 	for seq: Array in clips.values():
 		for frame: Array in seq:
@@ -44,6 +46,7 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem imagem")
 			rect.position.y += bounds.size.y
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
+			_check(frame[3] <= 64, hero + " maior que a grade da arena")
 			total += 1
 	_check(total == [164, 218, 115, 117, 205][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
@@ -53,9 +56,9 @@ func _check_atlas(id: int) -> void:
 				var frame := Cast._pose(actor, action, t, left)
 				_check(frame.size() == 6, hero + " na pose " + action)
 				if action in ["run","idle","aim"]:
-					_check(frame[5] == frame[3] - 2, hero + " deve apoiar os pés")
+					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés")
 				if action in ["jump", "fall"]:
-					_check(frame[3] > 49, hero + " precisa aparecer de corpo inteiro no ar")
+					_check(frame[3] > 15, hero + " precisa aparecer de corpo inteiro no ar")
 			if action in ["aim","shoot"] or (hero == "tsuki" and action == "ult"):
 				for j in 5:
 					actor.aim = Vector2.from_angle((j - 2) * PI * .25)
@@ -66,7 +69,7 @@ func _check_atlas(id: int) -> void:
 						key += "_left"
 					var pose := Cast._pose(actor, action, .62, left)
 					_check(pose in clips[key], hero + " deve apontar em " + key)
-					_check(pose[5] == pose[3] - 2, hero + " com pés fixos em " + key)
+					_check(pose[5] == pose[3] - 1, hero + " com pés fixos em " + key)
 	var stats: Dictionary = R.HEROES[hero]
 	var impact := float(stats.impact) / float(stats.ult)
 	var before := Cast._pose({"hero":hero}, "ult", impact - 0.001, false)
@@ -79,7 +82,39 @@ func _check_atlas(id: int) -> void:
 	var timed := Cast._pose(actor, "ult", Cast._elapsed(actor, "ult", age), false)
 	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
 	if hero == "storm":
-		_check(after == clips.ult[3] and after[2] >= 170, "Descarga de Storm incompleta")
+		_check(after == clips.ult[3] and after[2] >= 50, "Descarga de Storm incompleta")
+
+
+# Pixel art: opaque or empty texels only and a short palette per hero.
+func _check_palette(hero: String, image: Image, bounds: Rect2i) -> void:
+	var colors := {}
+	var partial := 0
+	for y in bounds.size.y:
+		for x in bounds.size.x:
+			var c := image.get_pixel(x, y)
+			if c.a > 0.0 and c.a < 1.0:
+				partial += 1
+			elif c.a > 0.0:
+				colors[c.to_html(false)] = true
+	_check(partial == 0, hero + " com transparência parcial")
+	_check(colors.size() <= 17, "%s com %d cores" % [hero, colors.size()])
+
+
+# One texel must cover whole device pixels in the arena, the menus and the pad test.
+func _check_grid() -> void:
+	for setup: Array in [[PixelScreen.WORLD, 1.0, 1.0], [PixelScreen.UI, 1.0, 2.0], [PixelScreen.UI, 1.85, 4.0]]:
+		var view := PixelScreen.make(root, setup[0], true)
+		var probe := Cast.new()
+		probe.scale = Vector2.ONE * setup[1]
+		view.add_child(probe)
+		probe._measure()
+		var pixels: float = probe._texel * probe._device.get_scale().x
+		_check(is_equal_approx(pixels, setup[2]), "Texel com %.2f pixels em vez de %d" % [pixels, setup[2]])
+		var spot := probe._device * probe._snap(Vector2(123.4, 567.8))
+		_check(spot.is_equal_approx(spot.round()), "Âncora fora da grade de pixels")
+		for node: Node in [view, root.get_node(^"Screen")]:
+			root.remove_child(node)
+			node.free()
 
 
 func _sheet(facing: int) -> Dictionary:
@@ -126,6 +161,7 @@ func _background() -> void:
 func _run() -> void:
 	for i in HEROES.size():
 		_check_atlas(i)
+	_check_grid()
 	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")
 	_check(Cast._wraps(Vector2(0,400)).has(Vector2(1600,400)), "Borda horizontal")
 	_check(Cast._wraps(Vector2(1599,899)).has(Vector2(-1,-1)), "Canto oposto")
