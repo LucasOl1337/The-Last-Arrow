@@ -232,14 +232,6 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
-	if (key and event.keycode == KEY_C) or (pad and event.button_index == JOY_BUTTON_BACK):
-		if _can_follow():
-			menu.prefs.close_view = not menu.prefs.close_view
-			_apply_preferences()
-			hud.notify_player("Câmera próxima" if menu.prefs.close_view else "Câmera ampla")
-		else:
-			hud.notify_player("A câmera ampla mantém todos os arqueiros à vista.")
-		return
 	players.handle_event(event)
 
 
@@ -505,16 +497,12 @@ func _advance_replay(dt: float) -> void:
 		_show_result()
 
 
-func _can_follow() -> bool:
-	return mode == "playing" and (role != LOCAL or active_config.humans == 1)
-
-
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
 	cast.present(view, _elapsed)
-	var follow := _can_follow() and bool(menu.prefs.close_view)
-	field.transform = framing.follow(view, 1 if role == GUEST else 0, follow, menu.prefs.motion, dt)
+	# The pixel grid has no zoom: the whole arena stays in view at scale 1.
+	field.transform = framing.follow(view, 1 if role == GUEST else 0, false, menu.prefs.motion, dt)
 	field.position += effects.present(view, _elapsed, dt)
 	hud.view = framing.view
 	hud.present(view, dt)

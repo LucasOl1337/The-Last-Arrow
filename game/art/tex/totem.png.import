@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://ji7ljqsembfd"
+path="res://.godot/imported/totem.png-4be48c20bfa3e1b74e69fc6036c600e9.image"
+
+[deps]
+
+source_file="res://art/tex/totem.png"
+dest_files=["res://.godot/imported/totem.png-4be48c20bfa3e1b74e69fc6036c600e9.image"]
+
+[params]
+

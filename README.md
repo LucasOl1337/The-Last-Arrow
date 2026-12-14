@@ -56,7 +56,6 @@ No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só
 | Golpe corpo a corpo e voltar | ○ | B |
 | Poder | △ | Y |
 | Iniciar e pausar | Options | Menu |
-| Alternar câmera no solo ou na rede | Create ou Share | View |
 
 No chão, segure o disparo para firmar os pés e escolher uma das oito direções. Para correr enquanto mira, use o analógico direito. Pule logo depois de uma esquiva horizontal para ganhar impulso. A mira mantém a direção quando você solta o direcional e o tiro juntos.
 
@@ -83,7 +82,7 @@ Ligue os controles antes de abrir o jogo pelo Combo. Em **Opções**, pressione 
 | Poder | R | P |
 | Pausar | Esc | Esc |
 
-Fora do Combo, P1 pode escolher **Teclado e mouse** ou **Plataforma** em **Opções**. Nos dois casos o mouse mira, o clique esquerdo dispara e o direito golpeia. Em Plataforma, W pula e Espaço esquiva. **C** alterna a câmera, **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
+Fora do Combo, P1 pode escolher **Teclado e mouse** ou **Plataforma** em **Opções**. Nos dois casos o mouse mira, o clique esquerdo dispara e o direito golpeia. Em Plataforma, W pula e Espaço esquiva. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
 
 ## Desenvolvimento
 

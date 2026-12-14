@@ -15,8 +15,8 @@ PACK = "TheLastArrow.pck"
 LICENSES = {
     "Godot-COPYRIGHT.txt",
     "Godot-LICENSE.txt",
-    "barlow-OFL.txt",
-    "cinzel-OFL.txt",
+    "ark-pixel-OFL.txt",
+    "micro5-OFL.txt",
 }
 
 
