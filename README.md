@@ -2,7 +2,7 @@
 
 <p align="center"><img src="game/art/ui/logo.png" width="470" alt="The Last Arrow"></p>
 
-**0.6.1 • Linux x86-64 • Godot 4.7.2**
+**0.7.0 • Linux x86-64 • Godot 4.7.2**
 
 Cinco arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
@@ -20,7 +20,7 @@ No repositório, use `./jogar`. Ele prefere o pacote em `build/linux`. Se o paco
 
 Duas pessoas podem dividir o teclado. Para três ou quatro pessoas, conecte controles adicionais. A tela de partida indica quem usa cada dispositivo.
 
-Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.6.1 nos dois computadores. A 0.4.0 usava outro formato de comandos.
+Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.7.0 nos dois computadores. A 0.4.0 usava outro formato de comandos.
 
 ## Regras
 
@@ -29,6 +29,8 @@ Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, es
 | Versus | Comece com três flechas. O último sobrevivente marca um ponto. Vence quem chegar a 3, 5 ou 7. |
 | Última Flecha | Mesma disputa com uma flecha por participante e sem baús. |
 | Caçada | Some abates durante dois minutos. Os arqueiros voltam após a eliminação. |
+
+No Versus e na Última Flecha, uma cortina mortal surge nas laterais nos últimos 30 segundos e fecha no centro quando o tempo acaba. Encostar nela elimina na hora. Se ninguém vencer antes, a rodada empata.
 
 A arena continua pela borda oposta. Segure o pulo para subir mais, salte na parede ou aproveite o impulso logo após a esquiva. Você pode aparar uma flecha com o golpe corpo a corpo e eliminar um rival ao cair sobre ele. A joia dourada no placar indica que o poder está pronto.
 

@@ -5,7 +5,7 @@ const SHOT_COLORS := {"normal": Color("ffe5a4"), "bolt": Color("59f9ff"), "bomb"
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "stomp":"Pisada", "melee":"Corpo a corpo",
 	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "kaze":"Rajada", "akane":"Selo de Fogo",
-	"tsuki":"Fio Lunar",
+	"tsuki":"Fio Lunar", "curtain":"Cortina",
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
@@ -120,6 +120,8 @@ func _draw() -> void:
 		_round()
 	elif state.phase == "playing":
 		var caption: String = MAPS[state.map]
+		if Rules.curtain(state.mode, state.phase, state.remaining) > 0:
+			caption = "A cortina está fechando"
 		if not _last.is_empty() and _last.until > _time:
 			var target: String = HERO[state.fighters[_last.target].hero][0]
 			caption = "%s   /   %s" % [_last.kind, target + " caiu"]
