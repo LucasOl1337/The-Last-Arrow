@@ -29,10 +29,13 @@ const HALF_CELL := 16
 const ARROW_LENGTH := 11
 enum { SHAFT, FLETCH, HEAD, TIP }
 ## Shaft, fletching, head and tip colors per arrow family.
+## Shaft, fletching, head, tip. Every arrow has a brown wooden shaft and only
+## its fletching takes the shooter's hero color (see _arrow_colors). Heads stay
+## steel grey; bolts keep a cyan head and bombs a red charge to read apart.
 const ARROW_COLORS := {
-	"normal": [Color("ffe39a"), Color("d99a4e"), Color("eef3ea"), Color("ffffff")],
-	"bolt": [Color("63efff"), Color("2c9bd6"), Color("eaffff"), Color("ffffff")],
-	"bomb": [Color("ff9a62"), Color("c4452f"), Color("c8302a"), Color("ffd783")],
+	"normal": [Color("8a5a32"), Color("d8d2c4"), Color("9aa1a6"), Color("d4d9dc")],
+	"bolt": [Color("8a5a32"), Color("d8d2c4"), Color("63efff"), Color("eaffff")],
+	"bomb": [Color("8a5a32"), Color("d8d2c4"), Color("c8302a"), Color("ffd783")],
 }
 const STEEL := Color("eef3ea")
 
