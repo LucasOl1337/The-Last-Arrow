@@ -1,6 +1,5 @@
 extends "res://ui/palette.gd"
 
-const Maps := preload("res://sim/maps.gd")
 const Players := preload("res://controls/players.gd")
 const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
@@ -47,7 +46,6 @@ var _clock := 0.0
 var _entry_time := 0.0
 var _last_motion := Vector2(-100, -100)
 var _select_all_ip := false
-var _map_cache := {}
 var _distribution := {}
 var _total_before_net := Vector2i(1, 1)
 var _preview: Cast
@@ -66,8 +64,6 @@ func _ready() -> void:
 	_preview.hide()
 	pad_check = PadCheck.new()
 	add_child(pad_check)
-	for id in MAPS:
-		_map_cache[id] = Maps.platforms(id)
 	Input.joy_connection_changed.connect(_pad_changed)
 	_refresh_pads()
 
@@ -314,19 +310,19 @@ func _setup() -> void:
 	var left := 23
 	_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
 	_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 100)
-	_map_preview(Rect2(left, 95, 178, 70))
+	_map_preview(Rect2(left, 94, 178, 82))
 	if host_setup:
 		if config.mode != "headhunter":
-			_row("target", "Vitórias", str(config.target), Rect2(left, 170, 178, 15), 60)
-		paragraph("Você joga como P1 e o convidado como P2.", left, 202, 178, PALE)
-		paragraph("A sala abre na rede local ao confirmar.", left, 224, 178, MUTED)
+			_row("target", "Vitórias", str(config.target), Rect2(left, 181, 178, 15), 60)
+		paragraph("Você joga como P1 e o convidado como P2. A sala abre na rede local ao confirmar.",
+				left, 209, 178, PALE, 10)
 	else:
-		_row("humans", "Jogadores locais", str(config.humans) if config.humans else "Só bots", Rect2(left, 170, 178, 15), 60)
-		_row("bots", "Bots", str(config.bots), Rect2(left, 188, 178, 15), 60)
+		_row("humans", "Jogadores locais", str(config.humans) if config.humans else "Só bots", Rect2(left, 181, 178, 15), 60)
+		_row("bots", "Bots", str(config.bots), Rect2(left, 199, 178, 15), 60)
 		if config.bots:
-			_row("difficulty", "Nível dos bots", DIFFICULTY[config.difficulty], Rect2(left, 206, 178, 15), 60)
+			_row("difficulty", "Nível dos bots", DIFFICULTY[config.difficulty], Rect2(left, 217, 178, 15), 60)
 		elif config.mode != "headhunter":
-			_row("target", "Vitórias", str(config.target), Rect2(left, 206, 178, 15), 60)
+			_row("target", "Vitórias", str(config.target), Rect2(left, 217, 178, 15), 60)
 	var count: int = config.humans + config.bots
 	var cx := 208
 	write("ARQUEIROS", cx, 67, GOLD)
@@ -422,20 +418,13 @@ func _present_archers() -> void:
 	_preview.present({"phase":"preview","fighters":actors,"echoes":[]}, _clock if prefs.motion else 0.0)
 
 
+## Thumbnail of the chosen arena, baked from the game's backdrop and platforms.
 func _map_preview(r: Rect2) -> void:
+	var image: Texture2D = MAP_CARDS[config.map]
+	var at := (r.get_center() - image.get_size() * .5).floor()
 	box(r, DARK, Color("72948780"))
-	draw_texture(MAP_CARDS[config.map], r.position + Vector2(3, 2), Color(.7, .79, .75))
-	fill(r.position.x + 3, r.position.y + 2, 172, 66, Color("05161b70"))
-	var dims := Vector2(112, 63)
-	var origin := (r.get_center() - dims * .5).round()
-	for segment: Rect2 in _map_cache[config.map]:
-		var at := (origin + segment.position * dims / VIEW.size).round()
-		var end := (origin + segment.end * dims / VIEW.size).round()
-		var w := maxf(1, end.x - at.x)
-		var h := maxf(2, end.y - at.y)
-		fill(at.x - 1, at.y - 1, w + 2, h + 2, DARK)
-		fill(at.x, at.y, w, h, Color("d2cdb1"))
-		fill(at.x, at.y, w, 1, GOLD)
+	box(Rect2(at - Vector2.ONE, image.get_size() + Vector2(2, 2)), INK, Color(GOLD, .35))
+	draw_texture(image, at)
 
 
 func _settings() -> void:

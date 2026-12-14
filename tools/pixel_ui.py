@@ -3,10 +3,15 @@
 
 The menus and the scoreboard draw on a 480x270 grid, so every picture is
 reduced here once, at its final size, instead of being scaled at runtime.
+Arena pictures are built from the same art as the game: the pixel backdrops
+(art/bg_px), the platform atlases (art/tex) and the layouts in sim/maps.gd,
+so run tools/pixel_arenas.py first when those change.
 Run from the repository root:  python3 tools/pixel_ui.py
 Requires Pillow. The output is deterministic for the same sources.
 """
 
+import random
+import re
 from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageFilter
@@ -23,9 +28,16 @@ FACES = {
 	"akane": (100, 28, 164), "tsuki": (72, 42, 164),
 }
 PORTRAITS = {"card": 26, "row": 16}
-MAPS = {"moss": "ruins", "totem": "templo", "canopy": "copas", "falls": "templo", "roots": "canopy"}
+MAPS = ["moss", "totem", "canopy", "falls", "roots"]
 GRID = (480, 270)
-MAP_CARD = (172, 66)
+# Arena thumbnail: a third of the arena, rows 8..86 (the playable height).
+THUMB = 3
+THUMB_ROWS = (8, 86)
+# Atlas layout shared with tools/pixel_arenas.py and render/landscape.gd.
+T = 15
+MARGIN = 3
+TUFT_Y = 60
+HANG_Y = 66
 LOGO = {"logo": 184, "logo_small": 92}
 INK = (3, 11, 13)
 
@@ -85,13 +97,71 @@ def portraits() -> None:
 			save(quantize(reduce(face, (size, size)), colors), f"px/{hero}_{kind}.png")
 
 
+def layouts() -> dict[str, list[str]]:
+	"""Read the collision grids from sim/maps.gd."""
+	text = (ROOT / "game/sim/maps.gd").read_text()
+	block = text[text.index("const LAYOUTS"):]
+	found = {}
+	for name, body in re.findall(r'"(\w+)": \[(.*?)\]', block, re.S):
+		rows = re.findall(r'"([.#]+)"', body)
+		if rows:
+			found[name] = rows
+	return found
+
+
+def arena(map_id: str, rows: list[str]) -> tuple[Image.Image, Image.Image]:
+	"""Backdrop and platforms on the 480x270 grid, stitched like the game.
+
+	Joints and growth use their own seed, so details differ from a match but
+	shapes, materials and layout are the same."""
+	back = Image.open(ART / f"bg_px/{map_id}.png").convert("RGBA")
+	world = back.crop((MARGIN, MARGIN, MARGIN + GRID[0], MARGIN + GRID[1]))
+	sheet = Image.open(ART / f"tex/{map_id}.png").convert("RGBA")
+	h, w = len(rows), len(rows[0])
+	solid = lambda x, y: rows[y % h][x % w] == "#"
+	layer = Image.new("RGBA", GRID, (0, 0, 0, 0))
+	shade = Image.new("RGBA", (T, 2), (0, 0, 0, 107))
+	shade.paste((0, 0, 0, 54), (0, 1, T, 2))
+	rng = random.Random(map_id)
+	for y in range(h):
+		for x in range(w):
+			if solid(x, y) and not solid(x, y + 1):
+				layer.alpha_composite(shade, (x * T, y * T + T))
+	for y in range(h):
+		for x in range(w):
+			if not solid(x, y):
+				continue
+			mask = solid(x, y - 1) | solid(x + 1, y) << 1 | solid(x, y + 1) << 2 | solid(x - 1, y) << 3
+			roll = rng.random()
+			variant = 0 if roll < .44 else 1 if roll < .78 else 2 if roll < .89 else 3
+			tile = sheet.crop((mask * T, variant * T, mask * T + T, variant * T + T))
+			layer.alpha_composite(tile, (x * T, y * T))
+	for y in range(h):
+		for x in range(w):
+			if not solid(x, y):
+				continue
+			if not solid(x, y - 1):
+				i = rng.randrange(16)
+				layer.alpha_composite(sheet.crop((i * T, TUFT_Y, i * T + T, TUFT_Y + 6)), (x * T, y * T - 5))
+			if not solid(x, y + 1):
+				i = rng.randrange(16)
+				layer.alpha_composite(sheet.crop((i * T, HANG_Y, i * T + T, HANG_Y + T)), (x * T, y * T + T))
+	return world, layer
+
+
 def maps() -> None:
-	for map_id, file in MAPS.items():
-		source = punch(Image.open(ART / f"bg/{file}.jpg").convert("RGB"), 1.1, 1.05)
-		save(quantize(reduce(cover(source, GRID), GRID), 24), f"px/map_{map_id}.png")
-		w, h = source.size
-		band = source.crop((0, round(h * .14), w, round(h * .86)))
-		save(quantize(reduce(cover(band, MAP_CARD), MAP_CARD), 20), f"px/card_{map_id}.png")
+	grids = layouts()
+	for map_id in MAPS:
+		back, layer = arena(map_id, grids[map_id])
+		world = back.copy()
+		world.alpha_composite(layer)
+		save(world.convert("RGB"), f"px/map_{map_id}.png")
+		# The thumbnail dims the scenery so the platforms read at a third of the size.
+		thumb = ImageEnhance.Brightness(back).enhance(.68)
+		thumb.alpha_composite(layer)
+		small = reduce(thumb.convert("RGB"), (GRID[0] // THUMB, GRID[1] // THUMB))
+		top, bottom = THUMB_ROWS
+		save(quantize(small.crop((0, top, small.width, bottom)), 32), f"px/card_{map_id}.png")
 
 
 def title() -> None:

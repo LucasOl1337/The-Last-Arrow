@@ -210,10 +210,11 @@ func _fighter(f: Dictionary) -> void:
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
-	var rim := Color(slot, 0.73 * alpha)
+	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
+	# player and hero, including new ones. The rim mask stays off: a second edge made
+	# the outline 2 px thick. Players are told apart by the HUD and name tags.
+	var rim := Color.TRANSPARENT
 	var surge := action == "ult" or action == "dash"
-	if surge:
-		rim = Color(slot.lerp(accent, 0.46), 0.93)
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet)
 		if surge:

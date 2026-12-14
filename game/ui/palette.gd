@@ -41,15 +41,8 @@ const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas",
 }
-## Painted arena backdrops. The landscape still reads them.
-const MAP_IMAGES := {
-	"moss": preload("res://art/bg/ruins.jpg"),
-	"totem": preload("res://art/bg/templo.jpg"),
-	"canopy": preload("res://art/bg/copas.jpg"),
-	"falls": preload("res://art/bg/templo.jpg"),
-	"roots": preload("res://art/bg/canopy.jpg"),
-}
 ## Interface art baked by tools/pixel_ui.py at its final pixel size.
+## Arena pictures: backdrop and platforms from the game's own art.
 const BACKDROPS := {
 	"moss": preload("res://art/ui/px/map_moss.png"),
 	"totem": preload("res://art/ui/px/map_totem.png"),
@@ -57,6 +50,9 @@ const BACKDROPS := {
 	"falls": preload("res://art/ui/px/map_falls.png"),
 	"roots": preload("res://art/ui/px/map_roots.png"),
 }
+## Whole arena at 480×270, kept under its old name for tools/poses.gd.
+const MAP_IMAGES := BACKDROPS
+## The same arena at a third of the size, cropped to its playable rows.
 const MAP_CARDS := {
 	"moss": preload("res://art/ui/px/card_moss.png"),
 	"totem": preload("res://art/ui/px/card_totem.png"),
