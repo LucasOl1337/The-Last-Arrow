@@ -126,6 +126,8 @@ func _draw() -> void:
 		_round()
 	elif state.phase == "playing":
 		var caption: String = MAPS[state.map]
+		if LEVEL_NAMES.has(state.get("level", "")):
+			caption += "   ·   " + LEVEL_NAMES[state.level]
 		if Rules.curtain(state.mode, state.phase, state.remaining) > 0:
 			caption = "A cortina está fechando"
 		if not _last.is_empty() and _last.until > _time:

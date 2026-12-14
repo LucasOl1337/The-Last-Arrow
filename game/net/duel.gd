@@ -20,7 +20,8 @@ var _other: ENetPacketPeer
 var _codec := Protocol.new()
 var _hosting := false
 var _config: Dictionary = {}
-var _platforms: Array = []
+## Collision rectangles of each layout and set of broken cracks seen so far.
+var _platforms := {}
 var _match_id := 0
 var _joining_at := 0
 var _budget := MAX_BURST
@@ -217,7 +218,7 @@ func _receive(data: PackedByteArray) -> bool:
 		_reset_match()
 		_match_id = packet.match_id
 		_config = packet.config
-		_platforms = Maps.platforms(_config.map)
+		_platforms.clear()
 		started.emit(_config.duplicate(true))
 		return true
 	if packet.match_id != _match_id:
@@ -236,19 +237,28 @@ func _receive(data: PackedByteArray) -> bool:
 			var s: Dictionary = packet.state
 			if s.tick <= _tick:
 				return true
-			if _finished:
+			# The host deals each layout from the arena both sides agreed on.
+			if _finished or s.level not in Maps.levels(_config.map):
 				return false
 			_tick = s.tick
 			_finished = s.phase == "matchover"
-			# The host selects the arena once. Geometry and identities are local.
+			# The host selects the arena once and deals the layout of each round.
+			# Geometry and identities are local.
 			s["map"] = _config.map
 			s["mode"] = _config.mode
 			s["target"] = _config.target
-			s["platforms"] = _platforms.duplicate()
+			s["platforms"] = _geometry(s.level, s.broken)
 			for i in 2:
 				s.fighters[i]["hero"] = _config.characters[i]
 			received.emit(s, packet.events)
 	return true
+
+
+func _geometry(level: String, broken: int) -> Array:
+	var key := "%s:%d" % [level, broken]
+	if not _platforms.has(key):
+		_platforms[key] = Maps.platforms(level, broken)
+	return _platforms[key].duplicate()
 
 
 static func _transition(intent: Dictionary, previous: Dictionary) -> bool:

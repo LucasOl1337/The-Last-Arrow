@@ -344,9 +344,10 @@ func _curtain(world: Dictionary) -> float:
 	return R.curtain(world.mode, world.phase, world.remaining - CURTAIN_LOOK)
 
 
-## Distance an airborne archer drifts while turning back from this speed.
-static func _glide(speed: float) -> float:
-	return speed * speed / (2.0 * 2550.0)
+## Distance an archer drifts while turning back from this speed: in the air,
+## or on slippery ice when `grip` is the ice braking.
+static func _glide(speed: float, grip := 2550.0) -> float:
+	return speed * speed / (2.0 * grip)
 
 
 ## Whether a dodge ending here is clear of the curtain, without crossing the seam.
@@ -375,7 +376,16 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var stats: Dictionary = R.HEROES[f.hero]
 	var move: Vector2 = input.get("move", Vector2.ZERO)
 	var out := maxf(0.0, -f.vel.x * inward)
-	if room < CURTAIN_ROOM + _glide(out) and move.x * inward <= 0.0:
+	if f.grounded and grid.on_ice(f.pos, f.half):
+		# Slippery ice: steer by where the slide would stop, so turning back
+		# at the seam never carries the archer into the other side.
+		var stop: float = x + signf(f.vel.x) * _glide(absf(f.vel.x), R.ICE_GRIP)
+		var side := 1.0 if stop < Maps.WIDTH * 0.5 else -1.0
+		if R.curtain_gap(stop, f.half.x, reach) < CURTAIN_ROOM:
+			move.x = side
+		elif f.vel.x * side < 0.0 and R.curtain_gap(stop - side * 40.0, f.half.x, reach) < CURTAIN_ROOM:
+			move.x = 0.0
+	elif room < CURTAIN_ROOM + _glide(out) and move.x * inward <= 0.0:
 		move.x = inward
 		if f.grounded and grid.blocked(f.pos + Vector2(inward * 4.0, 0), f.half) and m.dash == 0:
 			_jump(input)

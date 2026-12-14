@@ -156,8 +156,13 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		var speed: float = stats.run
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
+		var goal := signf(move.x) * speed
 		var acceleration := 4750.0 if f.grounded else 2550.0
-		f.vel.x = move_toward(f.vel.x, signf(move.x) * speed, acceleration * R.DT)
+		if f.grounded and grid.on_ice(f.pos, f.half):
+			# Slippery ice: speed builds slowly and lingers when braking or turning.
+			var gathering := goal != 0.0 and signf(goal) == signf(f.vel.x) and absf(goal) > absf(f.vel.x)
+			acceleration = R.ICE_PUSH if gathering or is_zero_approx(f.vel.x) else R.ICE_GRIP
+		f.vel.x = move_toward(f.vel.x, goal, acceleration * R.DT)
 	if m.buffer > 0 and (m.coyote > 0 or m.wall != 0) and m.ult < 0 and f.half == R.HALF:
 		if not f.grounded and m.wall != 0:
 			f.vel.x = -m.wall * 510.0

@@ -27,6 +27,8 @@ const NOTES := {
 	"count":[333, 352, .16, .06], "start":[530, 1060, .30, .12],
 	"kaze":[1180, 304, .52, .38], "akane":[110, 592, .47, .18], "mizu":[220, 1240, .29, .15],
 	"tsuki":[392, 1176, .30, .04], "thread":[1568, 784, .42, .11],
+	# Cracked ice giving way: a bright snap falling into rubble.
+	"crack":[1320, 180, .34, .72],
 	# A low, noisy groan as the closing curtain appears.
 	"curtain":[88, 36, 1.25, .55],
 }

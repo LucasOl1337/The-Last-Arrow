@@ -15,7 +15,10 @@ const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
 	"melee": .19, "explosion": .41, "echo": .24, "thread": .32,
+	"crack": .62,
 }
+## Shards of cracked ice as it gives way.
+const SHARD := Color("bfefff")
 ## A flash holds its brightest shape for about two frames.
 const FLASH := .034
 const OUTLINE := Color("07181b")
@@ -360,7 +363,7 @@ func _sprite(rows: Array, ink: Dictionary, top_left: Vector2i) -> void:
 # --- Scene pieces ---------------------------------------------------------------
 
 func _lights() -> void:
-	var c := Color("83f9ff") if _state.map in ["totem", "falls"] else Color("ffdc89")
+	var c := Color("83f9ff") if _state.map in ["totem", "falls", "ice"] else Color("ffdc89")
 	var dim := c.lerp(OUTLINE, .55)
 	for i in 56:
 		var t := float(i) + _clock * .73
@@ -715,6 +718,13 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			size = 49.0
 			if age < FLASH * 2.0:
 				_spark(p, c, 4)
+		"crack":
+			c = SHARD
+			size = 36.0
+			amount = 14
+			rise = -70.0
+			if flash:
+				_spark(p, Paint.PALE, 3, Color.WHITE)
 		"impact":
 			size = 26.0
 			if flash:

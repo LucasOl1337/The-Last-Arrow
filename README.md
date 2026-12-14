@@ -2,7 +2,7 @@
 
 <p align="center"><img src="game/art/ui/logo.png" width="470" alt="The Last Arrow"></p>
 
-**0.7.2 • Linux x86-64 • Godot 4.7.2**
+**0.8.0 • Linux x86-64 • Godot 4.7.2**
 
 Cinco arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
@@ -20,7 +20,7 @@ No repositório, use `./jogar`. Ele prefere o pacote em `build/linux`. Se o paco
 
 Duas pessoas podem dividir o teclado. Para três ou quatro pessoas, conecte controles adicionais. A tela de partida indica quem usa cada dispositivo.
 
-Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.7.2 nos dois computadores. A 0.4.0 usava outro formato de comandos.
+Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.8.0 nos dois computadores. A 0.4.0 usava outro formato de comandos.
 
 ## Regras
 
@@ -44,7 +44,9 @@ A arena continua pela borda oposta. Segure o pulo para subir mais, salte na pare
 | Akane | Selo de Fogo | Marca um ponto na direção da mira e o detona com atraso. |
 | Tsuki | Fio Lunar | Estica um fio na direção escolhida, atinge rivais e recupera as flechas cravadas no trajeto até a primeira parede. |
 
-As cinco arenas são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada e Raízes Antigas.
+As arenas são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada, Raízes Antigas e Fortaleza de Gelo.
+
+A Fortaleza de Gelo tem sete cenários: Salão congelado, Caverna de geleira, Capela sem telhado, Topo da muralha, Mina de cristais, Vale do aqueduto e Aqueduto na nevasca. A primeira rodada sorteia um deles, e cada rodada seguinte troca para um cenário diferente do anterior. No gelo liso o arqueiro demora a ganhar velocidade e escorrega ao frear ou virar. O gelo rachado quebra pouco depois de alguém pisar nele e derruba as flechas cravadas. Na rodada seguinte ele volta inteiro.
 
 ## Controle e Combo
 

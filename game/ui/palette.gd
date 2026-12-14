@@ -39,7 +39,13 @@ const MODE_INFO := {
 }
 const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
-	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas",
+	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas", "ice": "Fortaleza de Gelo",
+}
+## Layouts of an arena with several, named in the scoreboard caption.
+const LEVEL_NAMES := {
+	"ice_hall": "Salão congelado", "ice_cave": "Caverna de geleira", "ice_chapel": "Capela sem telhado",
+	"ice_wall": "Topo da muralha", "ice_mine": "Mina de cristais", "ice_night": "Vale do aqueduto",
+	"ice_storm": "Aqueduto na nevasca",
 }
 ## Interface art baked by tools/pixel_ui.py at its final pixel size.
 ## Arena pictures: backdrop and platforms from the game's own art.
@@ -49,6 +55,7 @@ const BACKDROPS := {
 	"canopy": preload("res://art/ui/px/map_canopy.png"),
 	"falls": preload("res://art/ui/px/map_falls.png"),
 	"roots": preload("res://art/ui/px/map_roots.png"),
+	"ice": preload("res://art/ui/px/map_ice.png"),
 }
 ## Whole arena at 480×270, kept under its old name for tools/poses.gd.
 const MAP_IMAGES := BACKDROPS
@@ -59,6 +66,7 @@ const MAP_CARDS := {
 	"canopy": preload("res://art/ui/px/card_canopy.png"),
 	"falls": preload("res://art/ui/px/card_falls.png"),
 	"roots": preload("res://art/ui/px/card_roots.png"),
+	"ice": preload("res://art/ui/px/card_ice.png"),
 }
 const FACES := {
 	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],

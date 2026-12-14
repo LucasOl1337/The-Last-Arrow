@@ -3,6 +3,7 @@ extends SceneTree
 const Arena = preload("res://sim/arena.gd")
 const Maps = preload("res://sim/maps.gd")
 const R = preload("res://sim/rules.gd")
+const Protocol = preload("res://net/protocol.gd")
 const RIGHT := {"move": Vector2.RIGHT}
 const JUMP := {"jump": true, "jump_held": true}
 const DASH := {"dash": true, "move": Vector2.RIGHT}
@@ -25,6 +26,7 @@ func _initialize() -> void:
 	_curtain()
 	_seeking()
 	_replay()
+	_ice_fortress()
 	print("Simulation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -692,4 +694,90 @@ func _seeking() -> void:
 	wall.state.fighters[1].pos = Vector2(1150, 275)
 	_expect(wall._map.clear_line(Vector2(950, 275), Vector2(1150, 275))
 			and is_equal_approx(_bend(wall, Vector2(950, 275), Vector2.RIGHT.rotated(0.3)), -turn), "bends in clear air over a wall")
+
+
+## The ice fortress deals a different layout each round, its ice slides and
+## its cracked ice gives way under an archer, dropping the arrows stuck in it.
+func _ice_fortress() -> void:
+	var a := Arena.new()
+	a.setup({"humans": 2, "bots": 0, "map": "ice", "seed": 21})
+	var seen := {a.state.level: true}
+	var repeats := 0
+	for i in 40:
+		var before: String = a.state.level
+		a._round()
+		seen[a.state.level] = true
+		repeats += int(a.state.level == before)
+		_expect(a.state.platforms == Maps.platforms(a.state.level), "ice: geometry follows the layout")
+		for f: Dictionary in a.state.fighters:
+			_expect(not a._map.blocked(f.pos, f.half) and a._map.blocked(f.pos + Vector2.DOWN, f.half),
+					a.state.level + ": spawn on a platform")
+	_expect(repeats == 0, "ice: a new layout every round")
+	_expect(seen.size() == Maps.ARENAS.ice.size(), "ice: every layout is dealt (%d)" % seen.size())
+	_expect(a.state.map == "ice" and Maps.ARENAS.ice.has(a.state.level), "ice: arena and layout in state")
+	var single := Arena.new()
+	single.setup({"humans": 2, "bots": 0, "map": "falls", "seed": 21})
+	single._round()
+	_expect(single.state.level == "falls", "single arenas keep their layout")
+
+	# Smooth ice keeps most of the speed that stone stops at once.
+	var slide := Arena.new()
+	slide.setup({"humans": 2, "bots": 0, "map": "ice_storm", "seed": 3})
+	_run(slide, R.COUNTDOWN)
+	var skater: Dictionary = slide.state.fighters[0]
+	var walker: Dictionary = slide.state.fighters[1]
+	skater.pos = Vector2(800, 468)
+	walker.pos = Vector2(425, 818)
+	for f: Dictionary in [skater, walker]:
+		f.vel = Vector2(300, 0)
+	_run(slide, 12)
+	_expect(slide._map.on_ice(skater.pos, skater.half) and not slide._map.on_ice(walker.pos, walker.half),
+			"ice: feet tell ice from stone")
+	_expect(skater.grounded and absf(skater.vel.x) > 150.0 and absf(walker.vel.x) < 1.0,
+			"ice: slides %.0f, stone %.0f" % [skater.vel.x, walker.vel.x])
+
+	# Cracked ice of the cave floor: a moment after an archer lands it breaks.
+	var cave := Arena.new()
+	cave.setup({"humans": 2, "bots": 0, "map": "ice_cave", "seed": 3})
+	_run(cave, R.COUNTDOWN)
+	var whole: Array = cave.state.platforms.duplicate()
+	var crack := Vector2i(14, 16)
+	_expect(cave._map.cells[crack.y * Maps.COLS + crack.x] == Maps.CRACK, "ice: the cave floor is cracked")
+	_expect(not cave._map.safe_feet.has(Vector2(14.5, 16) * Maps.TILE), "ice: chests never sit on cracks")
+	var arrow: Dictionary = cave._combat._arrow(1, "normal", Vector2(726, 797), Vector2.ZERO)
+	arrow.stuck = true
+	cave.state.arrows.append(arrow)
+	var archer: Dictionary = cave.state.fighters[0]
+	archer.pos = Vector2(750, 768)
+	archer.vel = Vector2.ZERO
+	# A full quiver leaves the stuck arrow where it is.
+	archer.ammo = []
+	for i in R.MAX_AMMO:
+		archer.ammo.append("normal")
+	cave.state.fighters[1].pos = Vector2(200, 468)
+	var cracked := {}
+	for i in R.CRACK_FUSE + 4:
+		cave.step([])
+		var e := _event(cave, "crack")
+		if not e.is_empty():
+			cracked = e
+			_expect(arrow.vel.y > 0.0, "ice: the stuck arrow drops with the shards")
+	_expect(not cracked.is_empty() and cracked.actor == -1, "ice: crack event")
+	_expect(cave.state.broken != 0 and cave._map.cells[crack.y * Maps.COLS + crack.x] == 0, "ice: the cell is gone")
+	_expect(cave.state.platforms != whole and cave.state.platforms == Maps.platforms("ice_cave", cave.state.broken),
+			"ice: guests rebuild the broken geometry")
+	_run(cave, 30)
+	_expect(archer.pos.y > 800.0, "ice: the archer falls through")
+	cave._round()
+	_expect(cave.state.broken == 0 and cave._map.cells[crack.y * Maps.COLS + crack.x] == Maps.CRACK,
+			"ice: cracks return next round")
+
+	# The layout and the broken cells travel in every snapshot.
+	var host := Protocol.new()
+	var guest := Protocol.new()
+	cave.state.broken = 5
+	var bytes := host.encode(Protocol.SNAPSHOT, 9, {"state": cave.state, "events": [cracked]})
+	var back := guest.decode(bytes)
+	_expect(not back.is_empty() and back.state.level == "ice_cave" and back.state.broken == 5
+			and back.events.size() == 1 and back.events[0].type == "crack", "ice: snapshot carries layout and cracks")
 

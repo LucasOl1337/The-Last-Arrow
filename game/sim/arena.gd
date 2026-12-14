@@ -24,6 +24,10 @@ var _phase_ticks := 0
 var _chest_ticks := 0
 ## Chests still allowed this round. Negative means no limit.
 var _chests_left := -1
+## Layouts the chosen arena deals, one per round.
+var _levels: Array = []
+## Cracked cells already stepped on, with the ticks left before they give way.
+var _fuses := {}
 
 
 func setup(config: Dictionary) -> void:
@@ -36,14 +40,15 @@ func setup(config: Dictionary) -> void:
 	var seed_value: int = config.get("seed", 1)
 	var roster: Array = config.get("characters", DEFAULT_ROSTER)
 	_rng.seed = seed_value
-	if not Maps.LAYOUTS.has(map_id):
+	if not Maps.ARENAS.has(map_id) and not Maps.LAYOUTS.has(map_id):
 		map_id = "moss"
-	_map = Maps.new(map_id)
+	_levels = Maps.levels(map_id)
+	_map = Maps.new(_levels[0])
 	events.clear()
 	_brains.clear()
 	_runtime.clear()
 	state = {
-		"map": map_id, "mode": mode if mode in ["versus", "headhunter", "last"] else "versus",
+		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last"] else "versus",
 		"phase": "countdown", "remaining": 0.0,
 		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
 		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
@@ -67,6 +72,7 @@ func _phase(name: String, ticks: int) -> void:
 
 func _round() -> void:
 	state.round += 1
+	_deal()
 	state.winner = -1
 	state.chests.clear()
 	state.echoes.clear()
@@ -77,6 +83,47 @@ func _round() -> void:
 		var slot: int = (f.id + state.round - 1) % _map.starts.size()
 		_spawn(f, _map.starts[slot] * Maps.TILE)
 	_phase("countdown", R.COUNTDOWN)
+
+
+## Like a tower in the classic arena archers, an arena with several layouts
+## opens on a random one and never repeats the layout of the round before.
+func _deal() -> void:
+	var next: String = _levels[0]
+	if _levels.size() > 1:
+		var choices := _levels.filter(func(id: String) -> bool: return id != state.level or state.round == 1)
+		next = choices[_rng.randi_range(0, choices.size() - 1)]
+	_map.load_level(next)
+	_fuses.clear()
+	state.level = _map.level
+	state.broken = 0
+	state.platforms = _map.blocks
+
+
+## Cracked ice gives way shortly after an archer first lands on it. Arrows
+## stuck in it drop with the shards.
+func _crumble() -> void:
+	if _map.cracks.is_empty():
+		return
+	for f: Dictionary in state.fighters:
+		if f.alive and f.grounded:
+			for cell: Vector2i in _map.under(f.pos, f.half):
+				if _map.cells[cell.y * Maps.COLS + cell.x] == Maps.CRACK and not _fuses.has(cell):
+					_fuses[cell] = R.CRACK_FUSE
+	for cell: Vector2i in _fuses.keys():
+		_fuses[cell] -= 1
+		if _fuses[cell] > 0:
+			continue
+		_fuses.erase(cell)
+		if not _map.shatter(cell):
+			continue
+		var area := Rect2(Vector2(cell) * Maps.TILE, Vector2.ONE * Maps.TILE).grow(8.0)
+		for a: Dictionary in state.arrows:
+			if a.stuck and area.has_point(a.pos):
+				a.vel = Vector2(0.0, 1.0)
+		state.broken = _map.broken
+		state.platforms = _map.blocks
+		events.append({"type": "crack", "actor": -1,
+				"pos": (Vector2(cell) + Vector2(0.5, 0.5)) * Maps.TILE})
 
 
 func _spawn(f: Dictionary, feet: Vector2) -> void:
@@ -122,6 +169,7 @@ func step(inputs: Array) -> void:
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_movement.advance(f, _runtime[f.id], orders[f.id])
+	_crumble()
 	_combat.step()
 	_combat.curtain(R.curtain(state.mode, state.phase, state.remaining))
 	if state.mode != "last" and _phase_ticks > 0:
