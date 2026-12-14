@@ -83,15 +83,20 @@ STYLE = {
 		],
 	},
 	"akane": {
+		# A dark wine armor with 1 px gold trims under bright hair, so the head reads
+		# apart from the body, and a light wooden bow that survives in every aim.
 		"line": 0.21, "ink": "1c0d10",
+		"thin": {"radius": 3, "from": ["hakama", "gold"], "to": "bow", "split": 0.5},
+		"band": {"material": "hair", "to": "armor", "depth": 24},
 		"materials": [
-			("dark", 0.9, False, [("3a2a2d", ["3c3030", "553e3a"]), ("6e4a3e", ["7a5144"])]),
-			("armor", 1.0, False, [("7a1a26", ["872829", "902430", "9c2430"]),
-				("b02a32", ["a52e2f", "b04f3e", "a23030", "b43036"])]),
-			("hair", 1.2, False, [("ea4032", ["c03535", "cc3636", "d23636", "dc3f3d", "ea3036"]),
-				("ff8a5c", ["f6534b", "fc4e48", "f18162", "fc7260", "ce654d"])]),
-			("gold", 0.8, False, [("a66d4c", ["9e684f", "be7e58"]), ("e8a866", ["d29563", "e5a86e", "f3c27d"])]),
-			("skin", 1.8, False, [("fbe0b4", ["fddf90", "fef1d1", "f9d1b6", "f0b194", "fcd2ba"])]),
+			("hakama", 0.9, False, [("2c2026", ["3c3030", "553e3a"]), ("52403c", ["7a5144"])]),
+			("armor", 1.0, False, [("681a2a", ["872829", "902430", "9c2430", "a82430", "a23030"]),
+				("a02a3a", ["a52e2f", "b43036", "b04f3e", "c03535", "ba2424", "b42424"])]),
+			("hair", 1.5, False, [("ec3c2a", ["cc3636", "d23636", "dc3f3d", "ea3036", "f63636"]),
+				("ff7a46", ["f6534b", "fc4e48", "f18162", "fc7260", "ce654d"])]),
+			("gold", 0.7, False, [("d9963c", ["9e684f", "be7e58", "d29563"]), ("f6cc5c", ["e5a86e", "f3c27d", "fddf90"])]),
+			("skin", 2.4, False, [("fcdcb8", ["fef1d1", "f9d1b6", "f0b194", "fcd2ba"])]),
+			("bow", 1.6, False, [("a8743c", []), ("eac27a", [])]),
 		],
 	},
 	"tsuki": {
@@ -148,8 +153,10 @@ class Palette:
 		self.material = []
 		self.boost = []
 		self.detail = []
+		self.names = []
 		anchors, owners = [], []
-		for m, (_name, boost, detail, shades) in enumerate(style["materials"]):
+		for m, (name, boost, detail, shades) in enumerate(style["materials"]):
+			self.names.append(name)
 			self.boost.append(boost)
 			self.detail.append(detail)
 			for out, sources in shades:
@@ -174,6 +181,46 @@ class Palette:
 			near = np.argmin(((part[:, None, :] - self.anchors[None]) ** 2).sum(-1), axis=1)
 			out[i:i + 50000] = self.owners[near]
 		return out
+
+
+def opening(mask: np.ndarray, radius: int) -> np.ndarray:
+	"""Morphological opening with a square: what survives is at least 2*radius+1 wide."""
+	def sweep(m: np.ndarray, keep_all: bool) -> np.ndarray:
+		p = np.pad(m, radius, constant_values=not keep_all)
+		h, w = m.shape
+		out = np.ones_like(m) if keep_all else np.zeros_like(m)
+		for dy in range(2 * radius + 1):
+			for dx in range(2 * radius + 1):
+				part = p[dy:dy + h, dx:dx + w]
+				out = out & part if keep_all else out | part
+		return out
+	return sweep(sweep(mask, True), False)
+
+
+def retouch_thin(index: np.ndarray, opaque: np.ndarray, light: np.ndarray, pal: "Palette",
+		rule: dict) -> None:
+	"""Recolor thin strokes (a bow, a shaft) that share their colors with wide areas."""
+	thin = opaque & ~opening(opaque, rule["radius"])
+	sources = [pal.names.index(n) for n in rule["from"]]
+	target = np.nonzero(pal.material == pal.names.index(rule["to"]))[0]
+	pick = thin & (index >= 0)
+	pick[pick] = np.isin(pal.material[index[pick]], sources)
+	index[pick] = np.where(light[pick] < rule["split"], target[0], target[-1])
+
+
+def keep_on_top(idx: np.ndarray, alpha: np.ndarray, pal: "Palette", band: dict) -> np.ndarray:
+	"""Keep a material (hair) near the top of the pose only. Lower down the same colors
+	belong to the clothes, which then take the given shade."""
+	rows = np.nonzero((alpha > 0.5).any(1))[0]
+	if not len(rows):
+		return idx
+	idx = idx.copy()
+	own = np.nonzero(pal.material == pal.names.index(band["material"]))[0]
+	target = np.nonzero(pal.material == pal.names.index(band["to"]))[0][-1]
+	low = np.zeros(idx.shape, bool)
+	low[rows[0] + band["depth"]:] = True
+	idx[low & np.isin(idx, own)] = target
+	return idx
 
 
 def overlap(n_src: int, start: float, step: float, n_dst: int) -> np.ndarray:
@@ -201,11 +248,13 @@ def grow4(mask: np.ndarray) -> np.ndarray:
 
 
 def convert(weight: np.ndarray, index: np.ndarray, frame: list, sx: float, sy: float,
-		pal: Palette, ink: np.ndarray) -> tuple:
+		pal: Palette, ink: np.ndarray, band: dict | None = None) -> tuple:
 	"""Return (rgba, rim, anchor) of one pose drawn at 1 texel per arena pixel."""
 	x, y, w, h, ax, ay = frame
 	alpha = weight[y:y + h, x:x + w]
 	idx = index[y:y + h, x:x + w]
+	if band:
+		idx = keep_on_top(idx, alpha, pal, band)
 	# The 1-2 px below the authored soles are only the old outline. The soles end at the anchor.
 	grounded = h - ay <= 3
 	if grounded:
@@ -386,6 +435,8 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 	weight = src[..., 3] / 255.0 * np.where(line, LINE_WEIGHT, 1.0)
 	index = np.full(src.shape[:2], -1)
 	index[seen & ~line] = pal.index(src[seen & ~line][:, :3])
+	if "thin" in style:
+		retouch_thin(index, opaque, light, pal, style["thin"])
 	scale = UNIT * SPRITE_HEIGHT / HEIGHTS[hero]
 	sprites, keys, cache = [], [], {}
 	for name, seq in clips.items():
@@ -396,7 +447,7 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 			key = (tuple(frame), round(sy, 6))
 			if key not in cache:
 				cache[key] = len(sprites)
-				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink)))
+				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink, style.get("band"))))
 			keys.append((name, cache[key]))
 	spots, half = pack(sprites)
 	atlas = np.zeros((half * 2, SHEET_WIDTH, 4), np.uint8)
