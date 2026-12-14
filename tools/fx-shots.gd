@@ -74,10 +74,15 @@ func _run() -> void:
 	print("TLA_FX ", _taken.size(), "/", _count_all(), " missing: ",
 			WANT.keys().filter(func(k: String) -> bool: return not _taken.has(k + "-0")))
 	# Every arrow family, all directions, enlarged four times.
-	for key in ["flight0", "flight1", "flight2", "flight3", "normal", "bolt", "bomb"]:
+	var keys: Array = []
+	for kind in ["normal", "bolt", "bomb"]:
+		keys.append(kind)
+		for hero in preload("res://ui/palette.gd").HEROES:
+			keys.append("%s:%s" % [kind, hero])
+	for key in keys:
 		var sheet: Image = game.effects._sheet(key).get_image()
 		sheet.resize(sheet.get_width() * 4, sheet.get_height() * 4, Image.INTERPOLATE_NEAREST)
-		sheet.save_png(output.path_join("arrows-%s.png" % key))
+		sheet.save_png(output.path_join("arrows-%s.png" % key.replace(":", "-")))
 	game.free()
 	await create_timer(.4).timeout
 	quit(0)

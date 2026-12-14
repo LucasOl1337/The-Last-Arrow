@@ -410,10 +410,7 @@ func _aim_marker(f: Dictionary) -> void:
 # --- Arrows ---------------------------------------------------------------------
 
 func _arrow(a: Dictionary) -> void:
-	var key: String = a.kind
-	if not a.stuck and a.kind == "normal":
-		key = "flight%d" % clampi(a.owner, 0, 3)
-	var sheet := _sheet(key)
+	var sheet := _sheet(arrow_key(a))
 	var index := posmod(roundi(a.angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
 	for shift in _wrap(a.pos, 82.0):
@@ -428,11 +425,25 @@ func _arrow(a: Dictionary) -> void:
 				Vector2(CELL, CELL) * U), source)
 
 
+## Sheet key of an arrow: its kind, then the hero of whoever fired it last, as
+## "normal:mizu". Firing creates a new arrow owned by the shooter, so a stolen
+## arrow takes the new hero's color when thrown again, and keeps it once stuck.
+func arrow_key(a: Dictionary) -> String:
+	var owner: int = a.get("owner", -1)
+	if owner < 0 or owner >= _state.get("fighters", []).size():
+		return a.kind
+	return "%s:%s" % [a.kind, _state.fighters[owner].hero]
+
+
+## Only the fletching wears the hero color. Shaft and head keep the colors of
+## the kind, so bolts and bombs still read apart. A hero without a palette
+## color, or an arrow with no owner, keeps the kind's own fletching.
 func _arrow_colors(key: String) -> Array:
-	if key.begins_with("flight"):
-		var slot: Color = Paint.SLOT[int(key.substr(6))]
-		return [slot.lerp(Paint.PALE, .3), slot, STEEL, Color.WHITE]
-	return ARROW_COLORS[key]
+	var parts := key.split(":")
+	var colors: Array = ARROW_COLORS[parts[0]].duplicate()
+	if parts.size() > 1 and Paint.HERO.has(parts[1]):
+		colors[FLETCH] = Paint.HERO[parts[1]][3]
+	return colors
 
 
 ## All directions of one arrow family in a single texture, built on first use.
