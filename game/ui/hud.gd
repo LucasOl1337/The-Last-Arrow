@@ -108,8 +108,8 @@ func _draw() -> void:
 			if f.get("charging", false) or f.action == "aim":
 				# Keep the marker and its black outline visible under every tag.
 				for cell in Effects.aim_cells(f, Effects.aim_step(f)):
-					var center := Vector2(cell)
-					_taken.append(Rect2(center - Vector2(6, 6), Vector2(13, 13)))
+					var origin := Vector2(cell - Vector2i.ONE * Effects.AIM_RADIUS)
+					_taken.append(Rect2(origin, Vector2.ONE * Effects.AIM_TILE).grow(1))
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_tag(f)

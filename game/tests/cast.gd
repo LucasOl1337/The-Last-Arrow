@@ -3,6 +3,7 @@ extends SceneTree
 ## godot --headless --path game --script res://tests/cast.gd
 ## For thumbnails add -- --capture on a graphics bench without --headless.
 const Cast = preload("res://render/cast.gd")
+const Effects = preload("res://render/effects.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
 const R = preload("res://sim/rules.gd")
 const HEROES := R.ROSTER
@@ -117,6 +118,24 @@ func _check_grid() -> void:
 			node.free()
 
 
+func _check_markers() -> void:
+	var atlas := Effects.aim_atlas()
+	var colors := Effects.Paint.SLOT + [Effects.Paint.GOLD]
+	var tile := Effects.AIM_TILE
+	_check(atlas.get_size() == Vector2i(8, colors.size()) * tile, "Dimensões da folha de mira")
+	for step in 8:
+		var dir := Vector2.from_angle(-step * PI * .25).round()
+		# For the diagonal tip, sample across its outer edge before the next turn.
+		var side: Vector2i = [Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT, Vector2i.DOWN][step / 2]
+		_check(Effects.aim_step({"aim":dir}) == step, "Direção da mira %d" % step)
+		for player in colors.size():
+			var at := Vector2i(step, player) * tile + Vector2i.ONE * Effects.AIM_RADIUS
+			var tip := at + Vector2i(dir) * 3
+			_check(atlas.get_pixelv(tip).to_rgba32() == colors[player].to_rgba32(), "Ponta da mira %d/%d" % [player,step])
+			_check(atlas.get_pixelv(tip + side).to_rgba32() == Effects.OUTLINE.to_rgba32(), "Contorno da mira %d/%d" % [player,step])
+			_check(atlas.get_pixelv(tip + 2 * side).a == 0, "Transparência da mira %d/%d" % [player,step])
+
+
 func _sheet(facing: int) -> Dictionary:
 	var state := {"fighters": [], "platforms": [], "echoes": [], "phase":"playing"}
 	for id in HEROES.size():
@@ -162,6 +181,7 @@ func _run() -> void:
 	for i in HEROES.size():
 		_check_atlas(i)
 	_check_grid()
+	_check_markers()
 	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")
 	_check(Cast._wraps(Vector2(0,400)).has(Vector2(1600,400)), "Borda horizontal")
 	_check(Cast._wraps(Vector2(1599,899)).has(Vector2(-1,-1)), "Canto oposto")

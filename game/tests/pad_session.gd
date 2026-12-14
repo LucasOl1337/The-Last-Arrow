@@ -491,7 +491,7 @@ func _four_pads() -> void:
 		var layer := app.hud.get_viewport().get_texture().get_image()
 		var first: Dictionary = app.state.fighters[0]
 		var center: Vector2i = Main.Effects.aim_cells(first, Main.Effects.aim_step(first))[0]
-		var marker := Rect2i(center - Vector2i(5, 5), Vector2i(11, 11))
+		var marker := Rect2i(center - Vector2i.ONE * Main.Effects.AIM_RADIUS, Vector2i.ONE * Main.Effects.AIM_TILE)
 		_check(not layer.get_region(marker).get_used_rect().has_area(), "P1 não esconde a seta vertical")
 		for x: int in Main.Hud.SEATS[4]:
 			var glyph := layer.get_region(Rect2i(x + 67, 5, 15, 9))
