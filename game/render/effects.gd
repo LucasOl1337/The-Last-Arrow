@@ -55,6 +55,32 @@ const CHEST := [
 	"kOLOOODOOOLDk",
 	"kkkkkkkkkkkkk",
 ]
+## Aim marker while a shot is held: one solid arrow in the player's colour, snapped to
+## the eight directions. Right and up-right; the rest are quarter turns of these.
+const AIM_RIGHT := [
+	"....#...",
+	"....##..",
+	"#######.",
+	"########",
+	"#######.",
+	"....##..",
+	"....#...",
+]
+const AIM_DIAGONAL := [
+	"..######",
+	"...#####",
+	"....####",
+	"...#####",
+	"..###.##",
+	".###...#",
+	"###.....",
+	"##......",
+]
+## Marker centre in screen pixels from the archer's centre, along each axis, clear of
+## the bow: sideways, straight up or down (the body is taller), and diagonal.
+const AIM_SIDE := 16.0
+const AIM_UPRIGHT := 19.0
+const AIM_DIAGONAL_REACH := Vector2(14.0, 14.0)
 const CHEST_INK := {
 	"k": Color("1c0d08"), "L": Color("f8a04a"), "O": Color("dd7128"), "D": Color("a94a19"),
 	"m": Color("8b3a1f"), "b": Color("5c2414"), "y": Color("ffd75c"), "g": Color("e3a72d"),
@@ -134,6 +160,8 @@ func _draw() -> void:
 			continue
 		if f.action == "ult":
 			_telegraph(f)
+		if f.get("charging", false) or f.action == "aim":
+			_aim_marker(f)
 		if f.invuln > 0.0 and f.action != "dash" and _state.phase == "playing":
 			# Spawn shield: rotating dashes that blink out in the last quarter second.
 			if f.invuln > .25 or floori(_clock * 16.0) % 2 == 0:
@@ -345,6 +373,38 @@ func _chest(p: Vector2, _kind: String) -> void:
 	# simulation point. Nothing around it reveals the contents.
 	var o := _cell(p + Vector2(0, 22.0)) + Vector2i(-CHEST[0].length() / 2, -CHEST.size())
 	_sprite(CHEST, CHEST_INK, o)
+
+
+func _aim_marker(f: Dictionary) -> void:
+	var aim: Vector2 = f.get("aim", Vector2.RIGHT)
+	if aim.length_squared() < .01:
+		aim = Vector2(f.facing, 0)
+	var step := posmod(roundi(atan2(-aim.y, aim.x) / (PI * .25)), 8)
+	var dir := Vector2(cos(step * PI * .25), -sin(step * PI * .25)).round()
+	var reach := AIM_DIAGONAL_REACH
+	if dir.y == 0:
+		reach = Vector2(AIM_SIDE, 0)
+	elif dir.x == 0:
+		reach = Vector2(0, AIM_UPRIGHT)
+	var rows: Array = AIM_RIGHT if step % 2 == 0 else AIM_DIAGONAL
+	var size := Vector2i(rows[0].length(), rows.size())
+	var cells: Dictionary = {}
+	for y in rows.size():
+		for x in size.x:
+			if rows[y][x] == "#":
+				var q := Vector2i(x - size.x / 2, y - size.y / 2)
+				for _turn in step / 2:
+					q = Vector2i(q.y, -q.x)
+				cells[q] = true
+	var fill: Color = Paint.SLOT[f.id] if f.id >= 0 and f.id < 4 else Paint.GOLD
+	for shift in _wrap(f.pos, 80.0):
+		var o := _cell(f.pos + shift + dir * reach * U)
+		for q: Vector2i in cells:
+			for n: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				if not cells.has(q + n):
+					_px(o + q + n, OUTLINE)
+		for q: Vector2i in cells:
+			_px(o + q, fill)
 
 
 # --- Arrows ---------------------------------------------------------------------
