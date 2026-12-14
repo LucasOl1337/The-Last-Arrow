@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dujd3limla6mr"
-path="res://.godot/imported/stone.jpg-734cd7363038d9144e3adeb362110997.ctex"
+uid="uid://brpxug5wtt655"
+path="res://.godot/imported/canopy.png-72b75ec6c3038dd6e3be9572fdccce5a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/tex/stone.jpg"
-dest_files=["res://.godot/imported/stone.jpg-734cd7363038d9144e3adeb362110997.ctex"]
+source_file="res://art/bg_px/canopy.png"
+dest_files=["res://.godot/imported/canopy.png-72b75ec6c3038dd6e3be9572fdccce5a.ctex"]
 
 [params]
 
