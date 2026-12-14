@@ -14,8 +14,10 @@ const ANIMS := {"idle":"Em repouso", "run":"Corrida", "aim":"Mirando", "jump":"P
 const SECTORS := ["Direita", "Baixo e direita", "Baixo", "Baixo e esquerda",
 		"Esquerda", "Cima e esquerda", "Cima", "Cima e direita"]
 const TINT := Color("e5baff")
-const BASE := Vector2(500, 535)
-const PANEL := Color("071c20f5")
+## Feet of the preview on the interface grid. The archer is drawn at twice the
+## arena pixel size, so each sprite pixel covers exactly 2×2 interface pixels.
+const BASE_PX := Vector2(150, 160)
+const ZOOM := 2
 
 class Probe:
 	var pad := Players.Gamepad.new()
@@ -60,8 +62,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_preview = Cast.new()
 	add_child(_preview)
-	_preview.scale = Vector2.ONE * 1.85
-	_preview.position = BASE - Vector2(800, 450) * _preview.scale
+	_preview.scale = Vector2.ONE * ZOOM
+	_preview.position = BASE_PX * PX - Vector2(800, 450) * _preview.scale
 	close()
 
 
@@ -204,6 +206,8 @@ func _advance(probe: Probe, dt: float, aim: Vector2, move: Vector2, shot: bool) 
 	_last_frame = _clock
 	var t := _elapsed if _prefs.motion else 0.0
 	var lift := sin(PI * t / .42) * 36.0 if _anim == "jump" else 0.0
+	# Whole sprite pixels keep the enlarged preview sharp.
+	lift = roundf(lift / PX) * PX
 	var pos := Vector2(800, 450 - Cast.R.HALF.y - lift)
 	var actor := {"id":3, "hero":"tsuki", "action":_anim, "anim":t,
 			"pos":pos, "half":Cast.R.HALF, "alive":true, "grounded":true,
@@ -216,34 +220,35 @@ static func _sector(dir: Vector2) -> int:
 
 
 func _draw() -> void:
+	px_space()
 	if not probes.has(active):
-		strip(Rect2(300, 310, 1000, 290), PANEL, EDGE)
-		ornament(800, 362, 230)
-		center_text("Nenhum controle conectado", 800, 437, 36, PALE)
-		center_text("Conecte um controle por USB ou Bluetooth.", 800, 493, 25, TEXT, SANS)
-		center_text("Se ele não aparecer, reabra o jogo com o controle ligado.", 800, 535, 22, MUTED, SANS)
+		box(Rect2(90, 93, 300, 87), PANEL, EDGE, 2)
+		divider(240, 106, 68)
+		write("Nenhum controle conectado", 240, 133, PALE, 2, CENTER)
+		write("Conecte um controle por USB ou Bluetooth.", 240, 150, TEXT, 1, CENTER)
+		write("Se ele não aparecer, reabra o jogo com o controle ligado.", 240, 163, MUTED, 1, CENTER)
 		return
 	_tabs()
-	strip(Rect2(76, 265, 848, 479), PANEL, EDGE)
-	strip(Rect2(946, 265, 578, 479), PANEL, EDGE)
+	box(Rect2(23, 79, 254, 146), PANEL, EDGE)
+	box(Rect2(283, 79, 174, 146), PANEL, EDGE)
 	var probe: Probe = probes[active]
 	var pad := probe.pad
 	var aim := pad.aim()
 	if _anim == "shoot":
 		aim = _aim
-	_stick(Vector2(236, 457), "Movimento", "left", pad.left, pad.movement(), HINT, {})
-	_stick(Vector2(764, 457), "Mira", "right", pad.right, aim, GOLD, probe.sectors)
+	_stick(Vector2(71, 136), "Movimento", "left", pad.left, pad.movement(), HINT, {})
+	_stick(Vector2(229, 136), "Mira", "right", pad.right, aim, GOLD, probe.sectors)
 	_stage()
 	_progress(probe)
 	_buttons(probe)
 	var key := PadStyle.label("select", family)
 	if _prefs.rumble:
-		pad_hints([["select", key + "   ·   Testar vibração"]], 78, 815, family, LEFT, 22)
+		var width := hints([["select", key + "   ·   Testar vibração"]], 23, 246, family, LEFT)
 		if _feedback:
-			label(_feedback, 555, 815, 22, GOLD, BOLD)
+			write(_feedback, 31 + width, 246, GOLD)
 	else:
-		pad_icon("select", Vector2(94, 808), family, 16, .65)
-		label(key + "   ·   Vibração desligada em Opções", 121, 815, 22, GOLD if _feedback else MUTED)
+		pad_glyph("select", Vector2(29, 242), family, .65)
+		write(key + "   ·   Vibração desligada em Opções", 39, 246, GOLD if _feedback else MUTED)
 
 
 func ordered_ids() -> Array:
@@ -261,93 +266,95 @@ func _tabs() -> void:
 	var ids := ordered_ids()
 	var count := mini(ids.size(), 4)
 	var offset := clampi(ids.find(active) - 3, 0, ids.size() - count)
-	var width := (1448.0 - 16 * (count - 1)) / count
+	var width := floorf((434.0 - 5 * (count - 1)) / count)
 	for i in count:
 		var id: int = ids[i + offset]
 		var slot := _seats.find(id)
 		var selected := id == active
-		var rect := Rect2(76 + i * (width + 16), 188, width, 56)
+		var rect := Rect2(23 + i * (width + 5), 57, width, 17)
 		var title := "P%d" % (slot + 1) if slot >= 0 else "Controle %d" % (_families.keys().find(id) + 1)
 		var text := title + "    /    " + str(PadStyle.NAMES[_families[id]])
-		strip(rect, Color("21403c") if selected else PANEL, GOLD if selected else EDGE)
-		diamond(rect.position + Vector2(27, 28), 6, GOLD if selected else FINE, not selected)
-		center_text(text, rect.get_center().x, 224, 23, PALE if selected else MUTED, BOLD, width - 60)
+		box(rect, RAISED if selected else PANEL, GOLD if selected else EDGE, 1, Color(GOLD, .25) if selected else CLEAR)
+		gem(rect.position + Vector2(9, 8), 2, GOLD if selected else FINE, not selected)
+		write(text, rect.get_center().x + 4, 69, PALE if selected else MUTED, 1, CENTER)
 
 
 func _stage() -> void:
-	center_text("TSUKI", 500, 317, 23, TINT)
-	var p := Vector2(500, 461)
-	for i in 8:
-		draw_circle(p, 114 - 10 * i, Color(TINT, .024), true, -1, true)
-	for i in [0, 1]:
-		draw_arc(p, 112, PI * (.12 + i), PI * (.88 + i), 45, Color(TINT, .43), 1.5, true)
-		diamond(p + Vector2(112 if i else -112, 0), 5, TINT)
-	draw_line(BASE - Vector2(86, 0), BASE + Vector2(86, 0), Color(TINT, .56), 2, true)
-	center_text(ANIMS[_anim], 500, 619, 24, TINT)
+	write("TSUKI", 150, 95, TINT, 1, CENTER)
+	var p := Vector2(150, 138)
+	disc(p, 33, Color(TINT, .05))
+	disc(p, 24, Color(TINT, .05))
+	ring(p, 33, Color(TINT, .35))
+	gem(p + Vector2(-33, 0), 2, TINT)
+	gem(p + Vector2(33, 0), 2, TINT)
+	fill(BASE_PX.x - 26, BASE_PX.y, 53, 1, Color(TINT, .56))
+	write(ANIMS[_anim], 150, 186, TINT, 1, CENTER)
 
 
 func _stick(p: Vector2, title: String, key: String, raw: Vector2, dir: Vector2,
 		tint: Color, seen: Dictionary) -> void:
-	pad_icon(key, Vector2(p.x - 86, 309), family, 17)
-	center_text(title, p.x + 14, 317, 24, PALE, BOLD, 160)
-	const RADIUS := 88.0
-	draw_circle(p, RADIUS, DARK, true, -1, true)
-	draw_arc(p, RADIUS, 0, TAU, 72, EDGE, 1.7, true)
-	draw_circle(p, RADIUS * Players.DEAD_ZONE, Color(EDGE, .18), true, -1, true)
-	draw_arc(p, RADIUS * Players.DEAD_ZONE, 0, TAU, 36, EDGE, 1.4, true)
+	# Glyph and title centred together over the stick.
+	var left := p.x - roundf((16 + measure(title)) * .5)
+	pad_glyph(key, Vector2(left + 6, 91), family)
+	write(title, left + 16, 95, PALE)
+	const RADIUS := 25
+	disc(p, RADIUS, DARK)
+	ring(p, RADIUS, EDGE)
+	var dead := roundi(RADIUS * Players.DEAD_ZONE)
+	disc(p, dead, Color(EDGE, .18))
+	ring(p, dead, EDGE)
 	for i in 8:
 		var v := Vector2.from_angle(i * PI * .25)
 		var on := dir != Vector2.ZERO and i == _sector(dir)
-		var tip := p + v * 112
 		var color := tint if on else Color(tint, .73) if seen.has(i) else EDGE
-		draw_line(p + v * 34, tip - v * 23, tint if on else Color(FINE, .32), 3 if on else 1.3, true)
-		draw_polyline(PackedVector2Array([tip - v.rotated(.68) * 13, tip, tip - v.rotated(-.68) * 13]),
-				color, 5.0 if on else 2.5, true)
-	var dot := p + raw.limit_length() * RADIUS
-	draw_circle(dot, 12, DARK, true, -1, true)
-	draw_circle(dot, 9, tint if dir != Vector2.ZERO else MUTED, true, -1, true)
+		for step in range(dead + 3, RADIUS - 4):
+			fill(roundf(p.x + v.x * step), roundf(p.y + v.y * step), 1, 1, tint if on else Color(FINE, .4))
+		gem((p + v * (RADIUS + 5)).round(), 2 if on else 1, color)
+	var dot := (p + raw.limit_length() * RADIUS).round()
+	disc(dot, 4, DARK)
+	disc(dot, 3, tint if dir != Vector2.ZERO else MUTED)
 	var desc: String = "Centro" if dir == Vector2.ZERO else SECTORS[_sector(dir)]
-	center_text(desc, p.x, 619, 23, tint if dir != Vector2.ZERO else MUTED, BOLD, 238)
+	write(desc, p.x, 186, tint if dir != Vector2.ZERO else MUTED, 1, CENTER)
 
 
 func _progress(probe: Probe) -> void:
-	draw_line(Vector2(108, 648), Vector2(892, 648), EDGE)
-	label("Direcional", 111, 704, 22, MUTED, BOLD)
+	fill(33, 195, 235, 1, EDGE)
+	write("Direcional", 33, 212, MUTED)
 	var codes := [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT]
+	const POINTS := [["..#", ".##", "###", ".##", "..#"], ["..#..", ".###.", "#####"],
+			["#####", ".###.", "..#.."], ["#..", "##.", "###", "##.", "#.."]]
 	for i in 4:
 		var on := probe.pad.sources.has(codes[i])
-		var dir: Vector2 = [Vector2.LEFT, Vector2.UP, Vector2.DOWN, Vector2.RIGHT][i]
-		var p := Vector2(263 + i * 46, 696)
+		var p := Vector2(94 + i * 14, 208)
 		var tint := HINT if on or probe.dpad.has(codes[i]) else EDGE
-		strip(Rect2(p - Vector2(18, 18), Vector2(36, 36)), tint if on else DARK, tint, 5)
-		var tip := p + dir * 6
-		draw_polyline(PackedVector2Array([tip - dir.rotated(.72) * 12, tip, tip - dir.rotated(-.72) * 12]),
-				DARK if on else tint, 3, true)
+		box(Rect2(p - Vector2(6, 6), Vector2(13, 13)), tint if on else DARK, tint)
+		var shape: Array = POINTS[i]
+		bitmap(shape, p - Vector2(floorf(shape[0].length() * .5), floorf(shape.size() * .5)), DARK if on else tint)
 	var count := probe.sectors.size()
-	label("Mira", 517, 704, 22, MUTED, BOLD)
+	write("Mira", 152, 212, MUTED)
 	for i in 8:
-		diamond(Vector2(601 + i * 26, 696), 7, GOLD if probe.sectors.has(i) else EDGE, not probe.sectors.has(i))
-	label("%d / 8" % count, 810, 704, 22, GOLD if count == 8 else TEXT, BOLD, 72, RIGHT)
+		gem(Vector2(181 + i * 7, 208), 2, GOLD if probe.sectors.has(i) else EDGE, not probe.sectors.has(i))
+	write("%d / 8" % count, 267, 212, GOLD if count == 8 else TEXT, 1, RIGHT)
 
 
 func _buttons(probe: Probe) -> void:
-	label("Esquema " + str(PadStyle.SCHEMES[_prefs.pad_layout]), 978, 317, 24, PALE, BOLD)
+	write("Esquema " + str(PadStyle.SCHEMES[_prefs.pad_layout]), 292, 95, PALE)
 	var count := probe.tested.size()
-	label("%d / 8 botões" % count, 1285, 317, 21, HINT if count == 8 else MUTED, BOLD, 204, RIGHT)
+	write("%d / 8 botões" % count, 449, 95, HINT if count == 8 else MUTED, 1, RIGHT)
 	for i in BUTTONS.size():
 		var code: int = BUTTONS[i]
 		var on := probe.pad.sources.has(code)
 		var seen := probe.tested.has(code)
-		var y := 362 + 47 * i
+		var y := 108 + 14 * i
 		if on or i % 2 == 0:
-			draw_rect(Rect2(958, y - 22, 554, 44), Color("23564f") if on else Color("87cac710"))
-		pad_icon(ICONS[i], Vector2(1007, y), family, 16)
-		label(ACTIONS[probe.pad.action_for(code)], 1056, y + 8, 22, PALE if on else TEXT, BOLD)
+			fill(286, y - 6, 168, 13, Color("23564f") if on else Color("87cac710"))
+		pad_glyph(ICONS[i], Vector2(299, y), family)
+		write(ACTIONS[probe.pad.action_for(code)], 314, y + 4, PALE if on else TEXT)
 		if i >= 6:
 			var strength: float = probe.pressure[i - 6]
-			draw_rect(Rect2(1197, y - 4, 152, 8), EDGE)
-			draw_rect(Rect2(1197, y - 4, 152 * strength, 8), HINT if on else GOLD)
-			label("%d%%" % roundi(strength * 100), 1360, y + 7, 20, TEXT, BOLD, 73, RIGHT)
+			fill(355, y - 1, 46, 3, EDGE)
+			fill(355, y - 1, roundf(46 * strength), 3, HINT if on else GOLD)
+			write("%d%%" % roundi(strength * 100), 432, y + 4, TEXT, 1, RIGHT)
 		elif on:
-			label("Pressionado", 1223, y + 7, 19, HINT, SANS, 210, RIGHT)
-		diamond(Vector2(1478, y), 7, HINT if seen else EDGE, not seen)
+			write("Pressionado", 432, y + 4, HINT, 1, RIGHT)
+		gem(Vector2(443, y), 3, HINT if seen else EDGE, not seen)

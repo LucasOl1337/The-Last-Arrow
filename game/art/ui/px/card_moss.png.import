@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dd7fax1oo5g77"
-path="res://.godot/imported/portrait_tsuki.jpg-9b12871bee75b81df8329addb11d6ec2.ctex"
+uid="uid://dymv7ribrcelt"
+path="res://.godot/imported/card_moss.png-51497d34fb9a26710e3f964a3457d6fb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/portrait_tsuki.jpg"
-dest_files=["res://.godot/imported/portrait_tsuki.jpg-9b12871bee75b81df8329addb11d6ec2.ctex"]
+source_file="res://art/ui/px/card_moss.png"
+dest_files=["res://.godot/imported/card_moss.png-51497d34fb9a26710e3f964a3457d6fb.ctex"]
 
 [params]
 

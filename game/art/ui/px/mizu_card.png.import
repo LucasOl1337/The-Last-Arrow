@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ciak6thohk35g"
-path="res://.godot/imported/portrait_kaze.jpg-3ff3f342d79fc2865be04e2ba037d6c8.ctex"
+uid="uid://cuswcyj83088u"
+path="res://.godot/imported/mizu_card.png-a48e5def2d939408fc6407a4d618f7b8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/portrait_kaze.jpg"
-dest_files=["res://.godot/imported/portrait_kaze.jpg-3ff3f342d79fc2865be04e2ba037d6c8.ctex"]
+source_file="res://art/ui/px/mizu_card.png"
+dest_files=["res://.godot/imported/mizu_card.png-a48e5def2d939408fc6407a4d618f7b8.ctex"]
 
 [params]
 

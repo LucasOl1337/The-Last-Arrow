@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b6ckc5gd58xpx"
-path="res://.godot/imported/portrait_akane.jpg-d868bb39a7534dc4a20f2d8faf3d8117.ctex"
+uid="uid://bhm4ej2ki5for"
+path="res://.godot/imported/card_totem.png-bd7be32d70c03334070e8df964d809cd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/portrait_akane.jpg"
-dest_files=["res://.godot/imported/portrait_akane.jpg-d868bb39a7534dc4a20f2d8faf3d8117.ctex"]
+source_file="res://art/ui/px/card_totem.png"
+dest_files=["res://.godot/imported/card_totem.png-bd7be32d70c03334070e8df964d809cd.ctex"]
 
 [params]
 

@@ -315,10 +315,10 @@ func _setup() -> void:
 	_step(40)
 	await _frame("countdown")
 	if capture:
-		_check(app.level._bg.texture is ViewportTexture and app.level._bg.material == null,
-				"o fundo estático já foi preparado na contagem")
-		_check(app.level._cache.size == Vector2i(app.menu.MAP_IMAGES.moss.get_size()),
-				"preservar a resolução original da pintura")
+		_check(app.level._bg.texture == app.level.BACKDROPS.moss and app.level._layer != null,
+				"o cenário em pixels já foi preparado na contagem")
+		_check(app.level._layer.get_size() == app.level._bg.texture.get_size(),
+				"fundo e plataformas na mesma grade de pixels")
 	_step(Rules.COUNTDOWN - 40 + 2)
 
 
@@ -446,7 +446,7 @@ func _solo() -> void:
 	_step(Rules.COUNTDOWN + 2)
 	_press(JOY_BUTTON_BACK, REPLACEMENT)
 	_step(4)
-	_check(app.menu.prefs.close_view and app.hud.view.x.x > 1.1, "trocar câmera")
+	_check(app.hud.view == Transform2D.IDENTITY, "Select mantém a arena inteira")
 	_axis(JOY_AXIS_TRIGGER_RIGHT,1,REPLACEMENT)
 	_step(4)
 	_check(app.state.fighters[0].action == "dash", "R2 no esquema clássico")
