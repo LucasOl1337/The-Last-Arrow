@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ffl0pvsaxxn8"
-path="res://.godot/imported/portrait_storm.jpg-9052b613dc0525f8f92123c3ca25f117.ctex"
+uid="uid://dlwpjiisjag4w"
+path="res://.godot/imported/map_roots.png-5e97ee74cfc400634c3ed350ea0b397a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/portrait_storm.jpg"
-dest_files=["res://.godot/imported/portrait_storm.jpg-9052b613dc0525f8f92123c3ca25f117.ctex"]
+source_file="res://art/ui/px/map_roots.png"
+dest_files=["res://.godot/imported/map_roots.png-5e97ee74cfc400634c3ed350ea0b397a.ctex"]
 
 [params]
 

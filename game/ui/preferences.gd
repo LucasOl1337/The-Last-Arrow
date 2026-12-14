@@ -6,9 +6,10 @@ const LAYOUTS := ["mouse", "classic", "platform"]
 const DEFAULTS := {
 	"layout": "classic", "music": 4, "sfx": 8, "fullscreen": false, "motion": true,
 	"icons": "auto", "pad_layout": "classic", "rumble": true,
-	"names": true, "muted": false, "vsync": true, "close_view": false,
+	"names": true, "muted": false, "vsync": true,
 }
 
+## Keys outside DEFAULTS, such as the old close_view camera, are ignored.
 static func read() -> Dictionary:
 	var data := DEFAULTS.duplicate()
 	var file := ConfigFile.new()

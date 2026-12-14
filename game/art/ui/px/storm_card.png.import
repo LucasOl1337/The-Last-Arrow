@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://s27awm8qhstp"
-path="res://.godot/imported/portrait_mizu.jpg-efda1f5f4ce5ef7d849c7e258b6e51d7.ctex"
+uid="uid://fysj8enluwwm"
+path="res://.godot/imported/storm_card.png-46739e5a1ec2eacedab6c36382a7cdf2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/ui/portrait_mizu.jpg"
-dest_files=["res://.godot/imported/portrait_mizu.jpg-efda1f5f4ce5ef7d849c7e258b6e51d7.ctex"]
+source_file="res://art/ui/px/storm_card.png"
+dest_files=["res://.godot/imported/storm_card.png-46739e5a1ec2eacedab6c36382a7cdf2.ctex"]
 
 [params]
 
