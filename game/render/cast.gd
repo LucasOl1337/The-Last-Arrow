@@ -23,9 +23,6 @@ const ACCENTS := {
 	"tsuki": Color("e5a6ff"),
 }
 const ECHO := Color("75f5ff")
-## The 1 px rim around every archer, the same for every player and hero, including
-## new ones. Players are told apart by the HUD and the name tags, not by this edge.
-const OUTLINE := Color.BLACK
 const MARGIN := 160.0
 const SHADE := Color(0.02, 0.04, 0.07)
 
@@ -213,7 +210,10 @@ func _fighter(f: Dictionary) -> void:
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
-	var rim := Color(OUTLINE, alpha)
+	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
+	# player and hero, including new ones. The rim mask stays off: a second edge made
+	# the outline 2 px thick. Players are told apart by the HUD and name tags.
+	var rim := Color.TRANSPARENT
 	var surge := action == "ult" or action == "dash"
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet)
