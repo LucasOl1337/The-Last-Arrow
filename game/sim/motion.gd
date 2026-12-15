@@ -204,7 +204,8 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			if same and absf(f.vel.x) > speed:
 				acceleration = R.OVERSPEED_DRAG
 			elif goal == 0.0:
-				acceleration = maxf(speed, absf(f.vel.x)) / (R.STOP_TICKS * R.DT)
+				# A hair over the exact rate, so rounding never leaves a crawl.
+				acceleration = (maxf(speed, absf(f.vel.x)) + 0.01) / (R.STOP_TICKS * R.DT)
 			else:
 				acceleration = speed / (R.RUN_TICKS * R.DT)
 		else:

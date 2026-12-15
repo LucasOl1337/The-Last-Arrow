@@ -7,6 +7,7 @@ const Paint := preload("res://ui/palette.gd")
 const Maps := preload("res://sim/maps.gd")
 const Rules := preload("res://sim/rules.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
+const ArrowSway := preload("res://render/arrow_sway.gd")
 ## Arena units per screen pixel.
 const U := PixelScreen.UNIT
 const WARD := Color("7effbd")
@@ -162,6 +163,15 @@ var motion := true
 var _dither: Array[ImageTexture] = []
 var _sheets := {}
 var _markers: ImageTexture
+## Pixels of each arrow direction, outline included, to draw a stuck arrow
+## one pixel at a time and leave out the part buried in the surface.
+var _pixels := {}
+var _sway := ArrowSway.new()
+## Stuck arrows already seen, archers already touching a stuck arrow, and the
+## angle a dropped arrow is drawn at while it settles.
+var _seen := {}
+var _touching := {}
+var _shown := {}
 
 
 func _init() -> void:
@@ -181,6 +191,10 @@ func reset(map_id: String) -> void:
 	_rings.clear()
 	_clock = 0.0
 	_shake = 0.0
+	_sway.clear()
+	_seen.clear()
+	_touching.clear()
+	_shown.clear()
 	queue_redraw()
 
 
@@ -207,6 +221,7 @@ func present(state: Dictionary, clock: float, dt: float) -> Vector2:
 		if effect.age >= effect.life:
 			_rings.remove_at(i)
 	_shake = maxf(0, _shake - dt * 20.0)
+	_settle(dt)
 	queue_redraw()
 	if not motion or _shake < 1.0:
 		return Vector2.ZERO
@@ -601,24 +616,19 @@ func _aim_marker(f: Dictionary) -> void:
 # --- Arrows ---------------------------------------------------------------------
 
 func _arrow(a: Dictionary) -> void:
+	if a.stuck and a.vel == Vector2.ZERO and embedded(a, _state.get("platforms", [])):
+		_stuck_arrow(a)
+		return
 	var sheet := _sheet(arrow_key(a))
-	var index := posmod(roundi(a.angle / TAU * DIRS), DIRS)
+	var angle: float = _shown.get(a.id, a.angle) if a.stuck else a.angle
+	var index := posmod(roundi(angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
 	var at: Vector2 = a.pos
-	if a.stuck and a.vel == Vector2.ZERO:
-		# The simulation keeps a stuck arrow in open air so it stays
-		# recoverable. Draw its head sunk into the wall it hit.
-		var heading := Vector2.from_angle(a.angle)
-		if _blocked(at + heading * 8.0 * U):
-			at += heading * 6.0 * U
 	for shift in _wrap(at, 82.0):
 		var p: Vector2 = at + shift
 		var tip := _cell(p)
 		if a.stuck and a.kind != "normal" and ARROW.has(a.kind):
-			# Special arrows on the ground glint now and then.
-			var phase := fposmod(_clock * .9 + a.id * .37, 1.0)
-			if phase < .12:
-				_spark(_center(tip) - Vector2.from_angle(a.angle) * 12.0 * U, ARROW[a.kind], 3)
+			_glint(a, tip, angle)
 		elif motion and not a.stuck and a.kind == "drill":
 			var axis := Vector2.from_angle(a.angle)
 			var turn := floori(_clock * 18.0) % 2
@@ -627,21 +637,140 @@ func _arrow(a: Dictionary) -> void:
 				_px(tip + Vector2i(helix.round()), ARROW.drill, 2, 2)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
-		if motion and a.stuck and a.vel == Vector2.ZERO and a.get("age", 9.0) < 0.16:
-			# Brief tail vibration right after sticking; the physical tip never moves.
-			var axis := Vector2.from_angle(a.angle)
-			var sway := 1.0 if floori(_clock * 45.0) % 2 == 0 else -1.0
-			var tail := tip + Vector2i((-axis * float(ARROW_LENGTH - 1) + axis.orthogonal() * sway).round())
-			_px(tail, Paint.PALE)
 
 
-## Whether a point lies inside the platforms of the current layout.
-func _blocked(p: Vector2) -> bool:
+## Special arrows on the ground glint now and then.
+func _glint(a: Dictionary, tip: Vector2i, angle: float) -> void:
+	var phase := fposmod(_clock * .9 + a.id * .37, 1.0)
+	if phase < .12:
+		_spark(_center(tip) - Vector2.from_angle(angle) * 12.0 * U, ARROW[a.kind], 3)
+
+
+## An arrow stuck in a wall, floor or ceiling. The simulation keeps its tip
+## on the open side of the exact point where it met the surface; the head is
+## drawn ARROW_EMBED further along its flight, so the same part of every arrow
+## is buried and the pixels inside the surface are left out. It sways around
+## that point while its spring is moving.
+func _stuck_arrow(a: Dictionary) -> void:
+	var angle: float = a.angle + (_sway.angle(a.id) if motion else 0.0)
+	var heading := Vector2.from_angle(angle)
+	var at: Vector2 = a.pos + heading * Rules.ARROW_EMBED
+	var index := posmod(roundi(angle / TAU * DIRS), DIRS)
+	var pixels := _arrow_pixels(arrow_key(a), index)
+	var platforms: Array = _state.get("platforms", [])
+	for shift in _wrap(at, 82.0):
+		var tip := _cell(at + shift)
+		if a.kind != "normal" and ARROW.has(a.kind):
+			_glint(a, tip, angle)
+		for i in range(0, pixels.size(), 2):
+			var q: Vector2i = tip + pixels[i]
+			if not solid_at(_center(q), platforms):
+				draw_rect(Rect2(Vector2(q) * U, Vector2(U, U)), pixels[i + 1])
+
+
+## Whether a stuck, resting arrow is driven into a surface rather than lying
+## loose on the floor: just ahead of its tip there is stone.
+static func embedded(a: Dictionary, platforms: Array) -> bool:
+	return solid_at(a.pos + Vector2.from_angle(a.angle) * 1.0, platforms)
+
+
+## Whether a point lies inside a solid tile of the current layout. Thin
+## one-way ledges never hold an arrow.
+static func solid_at(p: Vector2, platforms: Array) -> bool:
 	var q := Vector2(fposmod(p.x, Maps.WIDTH), fposmod(p.y, Maps.HEIGHT))
-	for r: Rect2 in _state.get("platforms", []):
-		if r.has_point(q):
+	for r: Rect2 in platforms:
+		if r.size.y >= Maps.TILE and r.has_point(q):
 			return true
 	return false
+
+
+## Offsets from the tip and colors of every pixel of one arrow direction, as
+## a flat [offset, color, offset, color…] list, outline first.
+func _arrow_pixels(key: String, index: int) -> Array:
+	var id := "%s/%d" % [key, index]
+	if _pixels.has(id):
+		return _pixels[id]
+	var colors := _arrow_colors(key)
+	var kind := key.get_slice(":", 0)
+	var shape := _arrow_shape(TAU * index / DIRS, kind == "bomb", kind == "drill")
+	var flat := []
+	var outline := {}
+	for q: Vector2i in shape:
+		for side in SIDES:
+			if not shape.has(q + side) and not outline.has(q + side):
+				outline[q + side] = true
+				flat.append_array([q + side, OUTLINE])
+	for q: Vector2i in shape:
+		flat.append_array([q, colors[shape[q]]])
+	_pixels[id] = flat
+	return flat
+
+
+## Springs of the stuck arrows: a kick when an arrow sticks (and a smaller one
+## for its neighbours), when an archer first touches one, and the easing of a
+## dropped arrow into its resting angle. Only the drawing moves.
+func _settle(dt: float) -> void:
+	var platforms: Array = _state.get("platforms", [])
+	var stuck := {}
+	var fresh: Array[Dictionary] = []
+	for a: Dictionary in _state.get("arrows", []):
+		if not a.stuck:
+			_shown.erase(a.id)
+			continue
+		if a.vel != Vector2.ZERO or not embedded(a, platforms):
+			# Loose arrows tumble down; once resting they ease to lie flat.
+			var shown: float = _shown.get(a.id, a.angle)
+			_shown[a.id] = lerp_angle(shown, a.angle, 1.0 - exp(-dt * 22.0)) if motion else a.angle
+			continue
+		_shown.erase(a.id)
+		stuck[a.id] = a
+		if not _seen.has(a.id):
+			_seen[a.id] = true
+			if a.get("age", 9.0) < 0.25:
+				fresh.append(a)
+	for a: Dictionary in fresh:
+		_sway.kick(a.id, ArrowSway.IMPACT * (1.0 if a.id % 2 == 0 else -1.0))
+		for id: int in stuck:
+			var other: Dictionary = stuck[id]
+			if id != a.id and Maps.delta(a.pos, other.pos).length() <= ArrowSway.NEARBY_REACH:
+				_sway.kick(id, ArrowSway.NEARBY * (1.0 if id % 2 == 0 else -1.0))
+	_touch(stuck)
+	for id: int in _seen.keys():
+		if not stuck.has(id):
+			_seen.erase(id)
+	for id: int in _shown.keys():
+		if not _state.get("arrows", []).any(func(a: Dictionary) -> bool: return a.id == id):
+			_shown.erase(id)
+	_sway.keep(stuck)
+	_sway.advance(dt)
+
+
+## An archer brushing against or stepping on the shaft of a stuck arrow sets
+## it swinging, toward the side the archer moves.
+func _touch(stuck: Dictionary) -> void:
+	var now := {}
+	for f: Dictionary in _state.get("fighters", []):
+		if not f.get("alive", false):
+			continue
+		var body := Rect2(f.pos - f.half - Vector2(2, 2), f.half * 2.0 + Vector2(4, 4))
+		for id: int in stuck:
+			var a: Dictionary = stuck[id]
+			var back := -Vector2.from_angle(a.angle)
+			var touching := false
+			for along: float in [4.0, 14.0, 26.0]:
+				var p: Vector2 = f.pos + Maps.delta(f.pos, a.pos + back * along)
+				if body.has_point(p):
+					touching = true
+					break
+			if not touching:
+				continue
+			var pair := "%d:%d" % [f.id, id]
+			now[pair] = true
+			if not _touching.has(pair):
+				var push: Vector2 = f.vel if f.vel.length_squared() > 1.0 else Maps.delta(f.pos, a.pos)
+				var side := signf(back.cross(push))
+				_sway.kick(id, ArrowSway.TOUCH * (side if side != 0.0 else 1.0))
+	_touching = now
 
 
 ## Sheet key of an arrow: its kind, then the hero of whoever fired it last, as
