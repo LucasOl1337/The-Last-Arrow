@@ -17,6 +17,8 @@ from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageFilter
 
+import cast_novos
+
 ROOT = Path(__file__).resolve().parents[1]
 ART = ROOT / "game/art"
 SOURCE = ART / "ui/raw"
@@ -95,6 +97,7 @@ def portraits() -> None:
 		for kind, size in PORTRAITS.items():
 			colors = 20 if size > 40 else 16
 			save(quantize(reduce(face, (size, size)), colors), f"px/{hero}_{kind}.png")
+	cast_novos.bake_portraits()
 
 
 def layouts() -> dict[str, list[str]]:

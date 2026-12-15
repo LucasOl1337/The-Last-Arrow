@@ -71,6 +71,13 @@ CUES: dict[str, tuple[str, float, int]] = {
 	"curtain": ("deep ominous rumble of stone walls closing in, grinding", 2.0, 3),
 }
 
+# Deterministic synthesized signature cues for heroes built purely in Python/NumPy
+# (no external API needed; bit-exact output alongside PICKS).
+SYNTH_COUNTS: dict[str, int] = {
+	"kazan_ult": 2,
+	"nyx_ult": 2,
+}
+
 # Chosen takes after acoustic screening (fast onset, clean envelope, no double hits).
 PICKS: dict[str, list[int]] = {
 	"shoot": [1, 3, 5],
@@ -277,9 +284,98 @@ def encode(path: Path, x: np.ndarray) -> None:
 			"-map_metadata", "-1", str(path)], input=pcm, check=True)
 
 
+def synth_kazan_ult(seed: int) -> np.ndarray:
+	"""Phoenix ignition roar: sweeping flame whoosh, ember crackle and warm solar boom."""
+	rng = np.random.default_rng(1000 + seed * 37)
+	dur = 0.88
+	n = int(dur * RATE)
+	t = np.arange(n) / RATE
+
+	# 1. Roaring flame body: swept band-limited noise + rising/falling whoosh
+	noise = rng.standard_normal(n)
+	roar_lo = lowpass(noise, 420.0 + seed * 40.0)
+	roar_hi = highpass(lowpass(noise, 2600.0), 650.0)
+	env_whoosh = np.minimum(1.0, t / 0.045) * np.exp(-np.maximum(0.0, t - 0.14) * 3.8)
+	whoosh = (roar_lo * 1.45 + roar_hi * 0.55) * env_whoosh
+
+	# 2. Fiery sub-ignition thump at launch (~0.07s)
+	boom = layer(np.zeros(n), thump(0.42, 165.0 + seed * 12.0, 44.0, 0.14), 0.72, 0.05)
+
+	# 3. Rising phoenix cry overtone (warm brassy fifth sweep)
+	f0 = 260.0 + seed * 18.0
+	freq = f0 * (1.0 + 0.75 * np.exp(-((t - 0.12) / 0.14) ** 2)) * (1.0 - 0.25 * t)
+	phase = 2.0 * np.pi * np.cumsum(freq) / RATE
+	cry = (np.sin(phase) * 0.55 + np.sin(phase * 1.5) * 0.25 + np.sin(phase * 2.02) * 0.15)
+	cry *= np.minimum(1.0, t / 0.03) * np.exp(-t * 4.4) * 0.32
+
+	# 4. Crisp crackling ember sparks scattered across the tail
+	crackle = np.zeros(n)
+	for _ in range(28):
+		pos = int(rng.uniform(0.03, 0.72) * RATE)
+		L = min(n - pos, int(0.014 * RATE))
+		if L <= 4:
+			continue
+		tt = np.arange(L) / RATE
+		hz = rng.uniform(1800.0, 5200.0)
+		pop = (np.sin(2 * np.pi * hz * tt) + 0.6 * rng.standard_normal(L)) * np.exp(-tt * 280.0)
+		crackle[pos:pos + L] += pop * rng.uniform(0.18, 0.42)
+
+	x = boom[:n] + whoosh * 0.85 + cry + crackle * 0.55
+	x = highpass(x - x.mean(), 45.0)
+	x = np.tanh(x * 1.35)
+	tail = int(0.14 * RATE)
+	x[-tail:] *= np.linspace(1.0, 0.0, tail) ** 2
+	return x / (np.abs(x).max() or 1.0) * 10 ** (-1.0 / 20)
+
+
+def synth_nyx_ult(seed: int) -> np.ndarray:
+	"""Astral rift blink: crystalline lunar bell resonance + spatial warp tear + stardust."""
+	rng = np.random.default_rng(2000 + seed * 53)
+	dur = 0.82
+	n = int(dur * RATE)
+	t = np.arange(n) / RATE
+
+	# 1. Spatial warp vacuum tear (down-then-up phase-modulated sweep)
+	warp_hz = 180.0 + 780.0 * np.exp(-((t - 0.075) / 0.038) ** 2) + 95.0 * np.sin(2 * np.pi * 14.0 * t)
+	warp_ph = 2.0 * np.pi * np.cumsum(warp_hz) / RATE
+	warp = np.sin(warp_ph + 1.4 * np.sin(warp_ph * 0.5)) * np.minimum(1.0, t / 0.015) * np.exp(-t * 6.2)
+
+	# 2. Crisp air-tear noise burst right at blink snap (0.065s)
+	noise = highpass(lowpass(rng.standard_normal(n), 5800.0), 1100.0)
+	tear_env = np.exp(-((t - 0.068) / 0.035) ** 2) * 0.65
+	tear = noise * tear_env
+
+	# 3. Crystalline lunar bell chord (shimmering glass partials!)
+	chord = np.zeros(n)
+	base = 659.25 if seed == 1 else 698.46  # E5 / F5 mystical root
+	for ratio, gain, onset, decay in [
+		(1.0, 0.52, 0.01, 4.2),
+		(1.5, 0.42, 0.04, 4.6),
+		(2.0, 0.34, 0.065, 5.2),
+		(2.756, 0.28, 0.068, 7.5),  # glass bell inharmonic overtone
+		(3.0, 0.22, 0.085, 6.2),
+	]:
+		st = int(onset * RATE)
+		tt = t[:n - st]
+		hz = base * ratio
+		partial = (np.sin(2 * np.pi * hz * tt) + 0.25 * np.sin(2 * np.pi * hz * 1.004 * tt))
+		chord[st:] += partial * np.minimum(1.0, tt / 0.008) * np.exp(-tt * decay) * gain
+
+	# 4. Shimmering stardust tail
+	dust = layer(np.zeros(n), sparkle(0.55, 70 + seed), 0.48, 0.06)[:n]
+
+	x = warp * 0.65 + tear * 0.72 + chord * 0.78 + dust
+	x = highpass(x - x.mean(), 75.0)
+	x = np.tanh(x * 1.18)
+	tail = int(0.15 * RATE)
+	x[-tail:] *= np.linspace(1.0, 0.0, tail) ** 2
+	return x / (np.abs(x).max() or 1.0) * 10 ** (-1.0 / 20)
+
+
 def build() -> None:
 	OUT.mkdir(parents=True, exist_ok=True)
 	wanted = {f"{name}_{i + 1}.ogg" for name, takes in PICKS.items() for i in range(len(takes))}
+	wanted |= {f"{name}_{i + 1}.ogg" for name, count in SYNTH_COUNTS.items() for i in range(count)}
 	for old in OUT.glob("*.ogg"):
 		if old.name not in wanted:
 			old.unlink()
@@ -288,6 +384,12 @@ def build() -> None:
 			_, x = build_one(name, n)
 			encode(OUT / f"{name}_{i + 1}.ogg", x)
 			print(f"{name}_{i + 1}.ogg  {len(x) / RATE:.2f} s")
+	synth_fns = {"kazan_ult": synth_kazan_ult, "nyx_ult": synth_nyx_ult}
+	for name, count in SYNTH_COUNTS.items():
+		for i in range(count):
+			x = synth_fns[name](i + 1)
+			encode(OUT / f"{name}_{i + 1}.ogg", x)
+			print(f"{name}_{i + 1}.ogg  {len(x) / RATE:.2f} s (synth)")
 
 
 if __name__ == "__main__":

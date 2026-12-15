@@ -19,11 +19,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import cast_novos
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_TABLE = ROOT / "game/render/cast_atlas.gd"
 SOURCE_ART = ROOT / "game/art/cast"
 OUT = ROOT / "game/art/cast_px"
-HEROES = ["mizu", "storm"]
+HEROES = ["mizu", "storm", "kazan", "nyx"]
 
 # Arena pixels per arena unit (960 / 1600) and the on-screen heights cast.gd used.
 UNIT = 0.6
@@ -448,7 +450,15 @@ def main() -> None:
 	parser.add_argument("--hero", choices=HEROES, action="append")
 	args = parser.parse_args()
 	clips = read_clips(SOURCE_TABLE)
-	tables = {hero: bake(hero, clips[hero], args.sheet) for hero in args.hero or HEROES}
+	selected = args.hero or HEROES
+	tables = {}
+	for hero in selected:
+		if hero in cast_novos.NEW_HEROES:
+			tables[hero] = cast_novos.bake_hero(hero, args.sheet)
+		else:
+			tables[hero] = bake(hero, clips[hero], args.sheet)
+	if any(h in cast_novos.NEW_HEROES for h in selected):
+		cast_novos.bake_portraits(args.sheet)
 	if not args.hero:
 		write_table(tables)
 
