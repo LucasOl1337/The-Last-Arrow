@@ -130,7 +130,7 @@ func _check_markers() -> void:
 		_check(Effects.aim_step({"aim":dir}) == step, "Direção da mira %d" % step)
 		for player in colors.size():
 			var at := Vector2i(step, player) * tile + Vector2i.ONE * Effects.AIM_RADIUS
-			var tip := at + Vector2i(dir) * 3
+			var tip := at + Vector2i(dir) * Effects.AIM_TIP
 			_check(atlas.get_pixelv(tip).to_rgba32() == colors[player].to_rgba32(), "Ponta da mira %d/%d" % [player,step])
 			_check(atlas.get_pixelv(tip + side).to_rgba32() == Effects.OUTLINE.to_rgba32(), "Contorno da mira %d/%d" % [player,step])
 			_check(atlas.get_pixelv(tip + 2 * side).a == 0, "Transparência da mira %d/%d" % [player,step])

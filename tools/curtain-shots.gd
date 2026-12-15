@@ -10,8 +10,8 @@ const Rules := preload("res://sim/rules.gd")
 const MARKS := [30.0, 20.0, 10.0, 3.0, 0.0]
 const ARENAS := [["moss", "versus", 4, 42], ["falls", "last", 4, 57]]
 const DT := 1.0 / 120
-## Crop around the left rim in pixels of the 480×270 grid, enlarged 8x in all.
-const CROP := Vector2i(80, 135)
+## Crop around the left rim in pixels of the 960×540 grid, enlarged 4x in all.
+const CROP := Vector2i(160, 270)
 var output := OS.get_environment("TLA_SCREENSHOTS")
 
 
@@ -66,8 +66,8 @@ func _run() -> void:
 				push_error("Captura fora da partida: " + name)
 				failures += 1
 				continue
-			var rim := clampi(roundi(game.curtain.reach / Rules.Maps.WIDTH * 480.0), CROP.x / 2, 240)
-			var crop := frame.get_region(Rect2i((rim - CROP.x / 2) * 4, 300, CROP.x * 4, CROP.y * 4))
+			var rim := clampi(roundi(game.curtain.reach / Rules.Maps.WIDTH * 960.0), CROP.x / 2, 480)
+			var crop := frame.get_region(Rect2i((rim - CROP.x / 2) * 2, 300, CROP.x * 2, CROP.y * 2))
 			crop.resize(crop.get_width() * 2, crop.get_height() * 2, Image.INTERPOLATE_NEAREST)
 			if frame.save_png(output.path_join(name)) != OK or crop.save_png(output.path_join("crop-" + name)) != OK:
 				failures += 1
