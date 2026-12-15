@@ -2,6 +2,8 @@ extends RefCounted
 
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
+const CHEST_SIZE := Vector2(R.CHEST_HALF, 22.0)
+const LOOT_DELAY := 24  # 0.20 s to see the item before it can be collected.
 
 var state: Dictionary
 var events: Array
@@ -49,9 +51,60 @@ func curtain(reach: float) -> void:
 			state.chests.remove_at(i)
 
 
-func _hit(f: Dictionary, actor: int, cause: String) -> void:
-	if f.alive and f.invuln < 0.000001 and not hits.has(f.id):
-		hits[f.id] = {"actor": actor, "cause": cause}
+## Monster contacts are resolved by the campaign after the combat tick, not
+## queued for the next step (which would discard them along with old hits).
+## Like arrow catches, only the base dash dodges a monster; the stretch
+## granted by extra dodge buttons is plain movement.
+func hazard(f: Dictionary) -> void:
+	var m: Dictionary = motion[f.id]
+	if f.alive and m.dash <= m.get("dash_long", 0) and not _protected(f):
+		_kill(f, -1, "monster")
+
+
+func _protected(f: Dictionary) -> bool:
+	if f.invuln >= 0.000001:
+		return true
+	if not f.get("shield", false):
+		return false
+	f.shield = false
+	# Let the hero get out of the contact that broke the shield.
+	f.invuln = 0.5
+	events.append({"type": "shield_break", "actor": f.id, "pos": f.pos, "kind": "shield"})
+	return true
+
+
+func _targets() -> Array:
+	return state.monsters if state.mode == "campaign" else state.fighters
+
+
+func _targetable(target: Dictionary, actor: int) -> bool:
+	if state.mode == "campaign":
+		return target.hp > 0 and target.spawn <= 0.0
+	return target.alive and target.id != actor
+
+
+## Long-lived attacks keep their own list, not a global damage cooldown. Two
+## heroes can hit the same monster simultaneously, even if its flash is active.
+func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}) -> void:
+	if state.mode != "campaign":
+		if target.alive and not hits.has(target.id) and not _protected(target):
+			hits[target.id] = {"actor": actor, "cause": cause}
+		return
+	if not attack.is_empty():
+		var struck: Array = attack.get_or_add("struck", [])
+		if target.id in struck:
+			return
+		struck.append(target.id)
+	target.hp -= 1
+	target.flash = 0.14
+	if target.hp == 0:
+		var f: Dictionary = state.fighters[actor]
+		f.kills += 1
+		f.score += 1
+		if cause == "stomp":
+			f.stomps += 1
+	events.append({"type": "mob_down" if target.hp == 0 else "mob_hit", "actor": actor,
+			"pos": target.pos, "kind": target.kind, "cause": cause})
 
 
 func _kill(f: Dictionary, actor: int, cause: String) -> void:
@@ -91,18 +144,27 @@ func _close_combat() -> void:
 			_release(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
-		for other: Dictionary in state.fighters:
-			if not other.alive or f.id == other.id:
+		var campaign: bool = state.mode == "campaign"
+		if campaign and blade == 0.0:
+			m.erase("struck")
+		if blade == 0.0 and f.vel.y <= 65.0:
+			continue
+		for other: Dictionary in _targets():
+			if not _targetable(other, f.id):
 				continue
+			var margin: float = other.radius if campaign else 12.0
+			if blade > 0.0 and _in_arc(f, other.pos, blade + margin, 0.35):
+				_hit(other, f.id, "mizu" if m.ult >= 0 else "melee", m)
+				continue
+			if f.vel.y <= 65.0 or (not campaign and other.invuln > 0):
+				continue
+			var half: Vector2 = Vector2.ONE * other.radius if campaign else other.half
 			var d := Maps.delta(f.pos, other.pos)
-			if blade > 0.0 and _in_arc(f, other.pos, blade + 12.0, 0.35):
-				_hit(other, f.id, "mizu" if m.ult >= 0 else "melee")
+			var contact: float = f.half.y + half.y
+			if absf(d.x) > f.half.x + half.x - 2.0 or d.y > contact + 1.0 or d.y <= contact * 0.5:
 				continue
-			if f.vel.y <= 65.0 or absf(d.x) > f.half.x + other.half.x - 2.0 or other.invuln > 0:
-				continue
-			var contact: float = f.half.y + other.half.y
-			var before := Maps.delta(m.previous, motion[other.id].previous)
-			if before.y >= contact - 5.0 and d.y <= contact + 1.0 and d.y > contact * 0.5 and d.y < before.y:
+			var before := Maps.delta(m.previous, other.pos if campaign else motion[other.id].previous)
+			if before.y >= contact - 5.0 and d.y < before.y and grid.clear_line(f.pos, other.pos):
 				_hit(other, f.id, "stomp")
 				f.vel.y = -550.0
 				m.jump_cut = false
@@ -128,8 +190,10 @@ func _in_arc(f: Dictionary, p: Vector2, reach: float, threshold: float) -> bool:
 
 func _release(f: Dictionary, stats: Dictionary) -> void:
 	# Storm's discharge: a blast around the body that also severs the
-	# arrows already in flight inside its radius.
+	# arrows already in flight inside its radius (not in the campaign).
 	_blast(f.pos, f.id, "storm", stats.radius)
+	if state.mode == "campaign":
+		return
 	for a: Dictionary in state.arrows:
 		if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
 			_sever(a, f)
@@ -137,11 +201,37 @@ func _release(f: Dictionary, stats: Dictionary) -> void:
 
 func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:
 	events.append({"type": "explosion", "pos": center, "actor": actor, "kind": kind, "radius": radius})
-	for f: Dictionary in state.fighters:
-		if not f.alive or (actor == f.id and kind != "bomb"):
+	for target: Dictionary in _targets():
+		# Only arena bombs can damage the shooter.
+		var owner := -1 if kind == "bomb" else actor
+		if not _targetable(target, owner):
 			continue
-		if Maps.delta(center, f.pos).length_squared() <= radius * radius and grid.clear_line(center, f.pos):
-			_hit(f, actor, kind)
+		if Maps.delta(center, target.pos).length_squared() <= radius * radius and grid.clear_line(center, target.pos):
+			_hit(target, actor, kind)
+	# Cover absorbs this blast even when the blast destroys it.
+	if kind == "bomb":
+		_break_tiles(center, radius, actor)
+
+
+func _break_tiles(center: Vector2, radius: float, actor: int) -> void:
+	var cells: Array[Vector2i] = grid.blast(center, radius)
+	if cells.is_empty():
+		return
+	state.broken = grid.broken
+	state.platforms = grid.blocks
+	for cell: Vector2i in cells:
+		var p := (Vector2(cell) + Vector2(0.5, 0.5)) * Maps.TILE
+		events.append({"type": "crack", "actor": actor, "pos": p})
+		# An impact stops just outside the face; include the last substep.
+		for a: Dictionary in state.arrows:
+			if not a.stuck or a.vel != Vector2.ZERO:
+				continue
+			var gap := Maps.delta(p, a.pos).abs()
+			if maxf(gap.x, gap.y) <= Maps.TILE * 0.5 + 8.0:
+				a.vel = Vector2.DOWN
+	for c: Dictionary in state.chests:
+		if c.get("vy", 0.0) == 0.0 and grid.under(c.pos, CHEST_SIZE).is_empty():
+			c.vy = 1.0
 
 
 func _echoes() -> void:
@@ -155,14 +245,14 @@ func _echoes() -> void:
 		if age == R.ECHO_DELAY:
 			events.append({"type": "echo", "pos": e.pos, "actor": e.owner,
 					"kind": "mizu", "dir": e.aim})
-		var target := Maps.wrap_pos(e.pos + e.aim * (220.0 / R.ECHO_TRAVEL))
-		if not grid.clear_line(e.pos, target):
+		var next_pos := Maps.wrap_pos(e.pos + e.aim * (220.0 / R.ECHO_TRAVEL))
+		if not grid.clear_line(e.pos, next_pos):
 			state.echoes.remove_at(i)
 			continue
-		e.pos = target
-		for f: Dictionary in state.fighters:
-			if f.alive and f.id != e.owner and _in_arc(e, f.pos, 62.0, 0.15):
-				_hit(f, e.owner, "echo")
+		e.pos = next_pos
+		for target: Dictionary in _targets():
+			if _targetable(target, e.owner) and _in_arc(e, target.pos, 62.0, 0.15):
+				_hit(target, e.owner, "echo", e)
 		if age + 1 >= R.ECHO_DELAY + R.ECHO_TRAVEL:
 			state.echoes.remove_at(i)
 
@@ -208,7 +298,8 @@ func _fall(a: Dictionary) -> void:
 	else:
 		a.vel.x = -a.vel.x * 0.3
 	var y := Maps.wrap_pos(p + Vector2(0, a.vel.y * R.DT))
-	if grid.solid(y):
+	var landing: bool = a.vel.y > 0.0 and grid.kind(y) == Maps.ONEWAY and grid.kind(p) != Maps.ONEWAY
+	if grid.solid(y) or landing:
 		if a.vel.y > 0.0:
 			a.vel = Vector2.ZERO
 		else:
@@ -256,13 +347,20 @@ func _projectiles() -> void:
 			if a.stuck:
 				continue
 			var p := Maps.wrap_pos(a.pos + a.vel * dt)
-			if grid.solid(p) and a.kind != "bolt":
+			var solid := grid.solid(p)
+			if solid and a.kind == "drill":
+				var center := (p / Maps.TILE).floor() + Vector2(0.5, 0.5)
+				_break_tiles(center * Maps.TILE, 1.0, a.owner)
+				solid = grid.solid(p)
+			if solid and a.kind != "bolt":
 				_impact(a)
 			else:
 				a.pos = p
-				if not grid.solid(p):
+				if not solid:
 					a.last_open = p
 		for i in flying.size():
+			if state.mode == "campaign":
+				break
 			var a: Dictionary = flying[i]
 			if a.stuck or a.kind != "normal":
 				continue
@@ -304,8 +402,8 @@ func _seek(a: Dictionary, reach: float) -> void:
 	var heading: Vector2 = a.vel / speed
 	var best := Vector2.ZERO
 	var nearest := R.SEEK_RANGE * R.SEEK_RANGE
-	for f: Dictionary in state.fighters:
-		if not f.alive or f.id == a.owner:
+	for f: Dictionary in _targets():
+		if not _targetable(f, a.owner) or (a.has("struck") and f.id in a.struck):
 			continue
 		var d := Maps.delta(a.pos, f.pos)
 		if reach > 0.0 and absf(d.x - (f.pos.x - a.pos.x)) > 0.5:
@@ -334,6 +432,21 @@ func _impact(a: Dictionary) -> void:
 
 
 func _contact(a: Dictionary) -> void:
+	if state.mode == "campaign":
+		for mob: Dictionary in state.monsters:
+			if not _targetable(mob, a.owner):
+				continue
+			var reach: float = mob.radius + 3.0
+			if Maps.delta(a.pos, mob.pos).length_squared() > reach * reach:
+				continue
+			if a.kind == "bolt":
+				_hit(mob, a.owner, "bolt", a)
+				continue
+			if not grid.clear_line(a.pos, mob.pos):
+				continue
+			_arrow_hit(a, mob)
+			return
+		return
 	for f: Dictionary in state.fighters:
 		if not f.alive or (f.id == a.owner and a.age < 0.17) or (a.hits & (1 << f.id)) != 0:
 			continue
@@ -359,32 +472,63 @@ func _contact(a: Dictionary) -> void:
 			_hit(f, a.owner, "bolt")
 			a.hits |= 1 << f.id
 			continue
-		if a.kind == "bomb":
-			_blast(a.pos, a.owner, a.kind, R.BOMB_RADIUS)
-			a.stuck = true
-			a.spent = true
-		else:
-			_hit(f, a.owner, "arrow")
-			_drop(a, 0.0)
+		_arrow_hit(a, f)
 		return
 
 
+func _arrow_hit(a: Dictionary, target: Dictionary) -> void:
+	if a.kind == "bomb":
+		_blast(a.pos, a.owner, a.kind, R.BOMB_RADIUS)
+		a.stuck = true
+		a.spent = true
+	else:
+		_hit(target, a.owner, "drill" if a.kind == "drill" else "arrow")
+		_drop(a, 0.0)
+
+
+func _physical_loot() -> bool:
+	return state.mode == "campaign" or state.level.begins_with("rift")
+
+
 ## Picked-up arrows go to the back of the quiver. A special arrow from a
-## chest goes to the front, so the very next shot fires it.
+## chest (`next`) goes to the front, so the very next shot fires it.
 func _give(f: Dictionary, kind: String, next := false) -> bool:
-	if f.ammo.size() < R.MAX_AMMO:
-		if next:
-			f.ammo.push_front(kind)
-		else:
-			f.ammo.append(kind)
+	if kind == "shield":
+		if f.get("shield", false):
+			return false
+		f.shield = true
 		return true
-	if kind != "normal":
+	# Keep legacy quivers FIFO. In the rift, a special is ready immediately.
+	var priority := kind == "drill" or (kind != "normal" and (next or _physical_loot()))
+	if f.ammo.size() >= R.MAX_AMMO:
 		var index: int = f.ammo.rfind("normal")
-		if index >= 0:
-			f.ammo.remove_at(index)
-			f.ammo.push_front(kind)
+		if kind == "normal" or index < 0:
+			return false
+		if not priority:
+			f.ammo[index] = kind
 			return true
-	return false
+		f.ammo.remove_at(index)
+	if priority:
+		f.ammo.push_front(kind)
+	else:
+		f.ammo.append(kind)
+	return true
+
+
+func _move_loot(c: Dictionary) -> void:
+	if c.get("vy", 0.0) == 0.0:
+		return
+	var p: Vector2 = c.pos
+	var feet := p.y + CHEST_SIZE.y
+	c.vy = minf(c.vy + 1380.0 * R.DT, 820.0)
+	p.y += c.vy * R.DT
+	if c.vy < 0.0 and grid.blocked(p, CHEST_SIZE):
+		p.y = ceilf((p.y - CHEST_SIZE.y) / Maps.TILE) * Maps.TILE + CHEST_SIZE.y
+		c.vy = 1.0
+	elif c.vy >= 0.0 and grid.landing(p, CHEST_SIZE, feet):
+		p.y = floorf((p.y + CHEST_SIZE.y) / Maps.TILE) * Maps.TILE - CHEST_SIZE.y
+		c.vy = 0.0
+	c.pos = Maps.wrap_pos(p)
 
 
 func _pickups() -> void:
@@ -402,13 +546,30 @@ func _pickups() -> void:
 				break
 	for i in range(state.chests.size() - 1, -1, -1):
 		var c: Dictionary = state.chests[i]
+		_move_loot(c)
+		if c.get("delay", 0) > 0:
+			c.delay -= 1
+			if c.delay > 0:
+				continue
 		for f: Dictionary in state.fighters:
 			if not f.alive:
 				continue
 			var d := Maps.delta(f.pos, c.pos)
-			if absf(d.x) <= R.CHEST_REACH.x and absf(d.y) <= R.CHEST_REACH.y and grid.clear_line(f.pos, c.pos) and _give(f, c.kind, c.kind != "normal"):
-				if c.kind == "normal":
-					_give(f, c.kind)
-				state.chests.remove_at(i)
-				events.append({"type": "chest_open", "pos": c.pos, "actor": f.id, "kind": c.kind})
+			if absf(d.x) > R.CHEST_REACH.x or absf(d.y) > R.CHEST_REACH.y or not grid.clear_line(f.pos, c.pos):
+				continue
+			if _physical_loot() and not c.get("open", false):
+				c.open = true
+				c.vy = -285.0
+				c.delay = LOOT_DELAY
+				events.append({"type": "chest_open", "pos": c.pos, "actor": f.id, "kind": c.kind, "physical": true})
 				break
+			if not _give(f, c.kind, c.kind != "normal"):
+				continue
+			if c.kind == "normal":
+				_give(f, c.kind)
+			state.chests.remove_at(i)
+			if c.get("open", false):
+				events.append({"type": "pickup", "pos": c.pos, "actor": f.id, "kind": c.kind, "chest": true})
+			else:
+				events.append({"type": "chest_open", "pos": c.pos, "actor": f.id, "kind": c.kind})
+			break

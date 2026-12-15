@@ -23,14 +23,15 @@ func reset() -> void:
 
 
 func record(state: Dictionary, events: Array) -> void:
-	if not _recent.is_empty() and state.round != _recent.back().state.round:
+	if not _recent.is_empty() and (state.round != _recent.back().state.round \
+			or state.get("wave", 0) != _recent.back().state.get("wave", 0)):
 		_recent.clear()
 		_events.clear()
 	if state.phase == "countdown":
 		return
 	var killed := false
 	for e in events:
-		if e.type == "kill":
+		if e.type in ["kill", "mob_down"]:
 			killed = true
 		if e.type not in ["round", "victory"]:
 			_events.append(e.duplicate())
@@ -108,4 +109,14 @@ static func blend(a: Dictionary, b: Dictionary, t: float, latest := false) -> Di
 			arrow.pos = Maps.wrap_pos(src.pos + Maps.delta(src.pos, dst.pos) * alpha)
 			arrow.angle = lerp_angle(src.angle, dst.angle, alpha)
 		view.arrows.append(arrow)
+	if base.has("monsters"):
+		view.monsters = []
+		index.clear()
+		for mob in other.monsters:
+			index[mob.id] = mob
+		for src: Dictionary in base.monsters:
+			var mob := src.duplicate()
+			if index.has(src.id):
+				mob.pos = Maps.wrap_pos(src.pos + Maps.delta(src.pos, index[src.id].pos) * alpha)
+			view.monsters.append(mob)
 	return view

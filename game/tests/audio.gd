@@ -27,6 +27,114 @@ func _peak() -> float:
 	return peak
 
 
+func _swarm_burst(audio: Mixer) -> void:
+	# Capture BEFORE the safety limiter as well: a flat master peak can hide
+	# severe clipping or dozens of phase-aligned voices in the source mix.
+	for p in audio._pool:
+		p.stop()
+	await create_timer(.08).timeout
+	var raw := AudioEffectCapture.new()
+	raw.buffer_length = 1.0
+	AudioServer.add_bus_effect(0, raw, 0)
+	var view := {"mode":"campaign", "phase":"playing", "round":1, "wave":1,
+			"tick":300, "monsters":[], "fighters":[{"hero":"storm"}]}
+	var volley := [{"type":"explosion", "kind":"bomb"}]
+	for i in 8:
+		volley.append({"type":"crack"})
+		volley.append({"type":"mob_hit", "kind":"ram"})
+	for i in 16:
+		volley.append({"type":"clash", "actor":0})
+	volley.append({"type":"mob_down", "kind":"seer"})
+	bus.clear_buffer()
+	audio.record(volley, view)
+	var voices := 0
+	for p in audio._pool:
+		voices += int(p.playing)
+	await create_timer(.60).timeout
+	var peak := 0.0
+	for frame in raw.get_buffer(raw.get_frames_available()):
+		peak = maxf(peak, maxf(absf(frame.x), absf(frame.y)))
+	var final := _peak()
+	print("PvE, %d eventos: %d vozes, pico bruto %.5f, final %.5f." % [volley.size(), voices, peak, final])
+	_check(voices == 4, "Uma explosão, um estilhaço, um aparo e uma baixa")
+	_check(peak > .04 and peak < .80, "Margem de pico antes do limitador")
+	_check(final > .04 and final <= .845, "Rajada audível, dentro do teto de −1,5 dB")
+	AudioServer.remove_bus_effect(0, 0)
+	var cursor := audio._next
+	var front := audio._front
+	view.tick += 1
+	audio.record(volley, view)
+	_check(audio._next == cursor and audio._front == front, "Sem duplicatas entre ticks vizinhos")
+	audio.record([{"type":"shoot", "actor":0, "kind":"normal"},
+			{"type":"shoot", "actor":0, "kind":"drill"}], view)
+	_check(audio._pool.any(func(p): return p.playing and p.stream == audio._cues.drill),
+			"Flecha especial simultânea preservada")
+
+
+func _last_cue(audio: Mixer, id: String) -> bool:
+	var p := audio._pool[Mixer.VOICES - 4 + posmod(audio._front - 1, 4)]
+	return p.playing and p.stream == audio._cues[id]
+
+
+func _campaign(audio: Mixer) -> void:
+	var mob := {"kind":"wisp", "id":1, "state":"idle"}
+	var view := {"mode":"campaign", "phase":"playing", "round":2, "wave":1,
+			"tick":400, "monsters":[mob], "fighters":[], "cleared":false}
+	var signatures := {}
+	for id in Mixer.CALLS:
+		var pcm: PackedByteArray = audio._cues[id].data
+		_check(not signatures.has(hash(pcm)), "Timbre próprio: " + id)
+		signatures[hash(pcm)] = true
+		_check(pcm.decode_s16(0) == 0 and absi(pcm.decode_s16(pcm.size() - 2)) < 32,
+				"Envelope sem degrau: " + id)
+	for kind in ["wisp", "ram", "seer", "queen"]:
+		mob.kind = kind
+		mob.state = "windup"
+		view.tick += 60
+		bus.clear_buffer()
+		audio.record([], view)
+		_check(_last_cue(audio, kind + "_call"), "Aviso sem outro evento: " + kind)
+		var cursor := audio._front
+		for i in 16:
+			view.tick += 1
+			audio.record([], view)
+		_check(audio._front == cursor, "Aviso único por preparação: " + kind)
+		await create_timer(.18).timeout
+		_check(_peak() > .01, "Aviso chega ao driver: " + kind)
+		mob.state = "idle"
+		audio.record([{"type":"mob_down", "kind":kind}], view)
+		_check(_last_cue(audio, kind + "_fall"), "Queda identificável: " + kind)
+	view.tick += 60
+	mob.state = "roar"
+	view.monsters.append({"kind":"ram", "id":2, "state":"windup"})
+	audio.record([], view)
+	_check(_last_cue(audio, "queen_roar"), "Mudança de fase da rainha tem prioridade")
+	audio.record([{"type":"kill", "cause":"monster"}], view)
+	_check(_last_cue(audio, "ally_fall"), "Aliado abatido não soa como monstro")
+	view.phase = "countdown"
+	view.wave = 2
+	var cursor := audio._next
+	audio.record([{"type":"chest_spawn"}], view)
+	_check(_last_cue(audio, "wave_clear") and audio._next == cursor, "Cadência em vez de baú")
+	var front := audio._front
+	audio.record([], view)
+	_check(audio._front == front, "Não repetir cadência na contagem")
+	view.phase = "roundover"
+	audio.record([{"type":"round"}], view)
+	_check(_last_cue(audio, "seal") and audio._next == cursor, "Fase selada sem jingle de Versus")
+	view.phase = "matchover"
+	view.cleared = true
+	audio.record([{"type":"victory"}], view)
+	_check(_last_cue(audio, "seal") and audio._next == cursor, "Vitória final")
+	view.tick = 2
+	view.cleared = false
+	audio.record([], view)
+	_check(_last_cue(audio, "defeat"), "Reinício e derrota por tempo, mesmo sem evento")
+	view.mode = "versus"
+	audio.record([{"type":"kill"}], view)
+	_check(audio._pool[cursor].stream == audio._cues.kill, "Versus preserva seu efeito")
+
+
 func _run() -> void:
 	if DisplayServer.get_name() != "headless":
 		printerr("Use --headless para o teste de áudio")
@@ -73,11 +181,18 @@ func _run() -> void:
 		await create_timer(.52).timeout
 		var peak := _peak()
 		_check(peak > .01 and peak <= 1.0, "Poder audível: " + hero)
+	prefs.sfx = 10
+	audio.apply(prefs)
+	await _swarm_burst(audio)
+	await _campaign(audio)
 	var cursor := audio._next
+	var front := audio._front
 	prefs.muted = true
 	audio.apply(prefs)
 	audio.play("start")
-	_check(AudioServer.is_bus_mute(0) and audio._next == cursor, "Silêncio bloqueia novos efeitos")
+	audio.play("queen_call")
+	_check(AudioServer.is_bus_mute(0) and audio._next == cursor and audio._front == front,
+			"Silêncio bloqueia novos efeitos")
 	prefs.muted = false
 	prefs.music = 4
 	audio.apply(prefs)

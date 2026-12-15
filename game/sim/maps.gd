@@ -4,6 +4,7 @@ extends RefCounted
 ## single layout; the ice fortress deals one of its seven layouts per round.
 ## In a layout `#` is stone, `=` slippery ice and `x` cracked ice, which breaks
 ## a moment after an archer stands on it and returns in the next round.
+## `b` is blastable masonry; `-` is a thin platform that only catches a fall.
 const WIDTH := 1600.0
 const HEIGHT := 900.0
 const TILE := 50
@@ -250,6 +251,111 @@ const LAYOUTS := {
 		"####...######......######...####",
 		"###########..........###########",
 	],
+	# Give the catch rail a foothold under each end of the gap. Keep the PvP flanks equal.
+	"rift1": [
+		"................................",
+		"................................",
+		"................................",
+		".............######.............",
+		"................................",
+		"...#####..---......---..#####...",
+		"................................",
+		"................................",
+		"##b........###bbbb###........b##",
+		"................................",
+		"................................",
+		".....----....------....----.....",
+		"................................",
+		"####......###......###......####",
+		"................................",
+		"................................",
+		".....#####....####....#####.....",
+		"................................",
+	],
+	# Climb through the exposed west ramps or take cover under the east balcony.
+	"rift2": [
+		"................................",
+		"................................",
+		"................................",
+		".......###bb.......bb####.......",
+		"................................",
+		".............------.............",
+		"---..........................---",
+		".........---.........###........",
+		"..............####..............",
+		"..#####..................#####..",
+		"................................",
+		"........---..b....b...---.......",
+		".............b....b.............",
+		"###.......####....####.......###",
+		"................................",
+		"....----........................",
+		".............------....#####....",
+		"................................",
+	],
+	# Take the staggered east steps or break through the trunk to reach the canopy.
+	"rift3": [
+		"................................",
+		"................................",
+		"...........-----................",
+		"................................",
+		".....####............####bb.....",
+		"................................",
+		"--...........###............----",
+		"..................---...........",
+		".......----.....................",
+		"................................",
+		"..###......bb###........####....",
+		"................................",
+		"......----........###...........",
+		"................................",
+		"...........###.........----.....",
+		"................................",
+		"##bb###.........----........####",
+		"................................",
+	],
+	# Breach the west wall for a cross-shot or cut the east lip for a vertical drop.
+	"rift4": [
+		"................................",
+		"................................",
+		"................................",
+		".............######.............",
+		"...####..................####...",
+		"................................",
+		".........##bb......bb##.........",
+		"................................",
+		"##....---....------....---....##",
+		"................................",
+		"..........##....................",
+		"......###..b........bb####......",
+		"---........b.................---",
+		".............######.............",
+		"................................",
+		"....#####..............#####....",
+		"##........---......---........##",
+		"................................",
+	],
+	# Short and long ice runs frame an open boss chamber. Cut the two lower links.
+	"rift5": [
+		"................................",
+		"................................",
+		"................................",
+		"..............####..............",
+		"................................",
+		".......#===#.......#=====#......",
+		"................................",
+		"..---......................---..",
+		".........---........---.........",
+		"##===#....................#===##",
+		"............#======#............",
+		"................................",
+		"......---..............---......",
+		"..####....----....----....####..",
+		"................................",
+		"................................",
+		"####....####bb####bb####....####",
+		"................................",
+	],
 }
 
 # Feet in tile coordinates. The middle pair rotates into the outside pair's
@@ -267,12 +373,19 @@ const STARTS := {
 	"ice_mine": [Vector2(3.5, 10), Vector2(28.5, 10), Vector2(8.5, 14), Vector2(23.5, 14)],
 	"ice_night": [Vector2(2.5, 16), Vector2(29.5, 16), Vector2(10.5, 15), Vector2(21.5, 15)],
 	"ice_storm": [Vector2(3.5, 16), Vector2(28.5, 16), Vector2(7.5, 8), Vector2(24.5, 8)],
+	"rift1": [Vector2(5.5, 5), Vector2(26.5, 5), Vector2(7.5, 16), Vector2(24.5, 16)],
+	"rift2": [Vector2(4.5, 9), Vector2(27.5, 9), Vector2(11.5, 13), Vector2(20.5, 13)],
+	"rift3": [Vector2(7, 4), Vector2(23.5, 4), Vector2(12.5, 14), Vector2(19.5, 12)],
+	"rift4": [Vector2(5, 4), Vector2(27, 4), Vector2(7.5, 11), Vector2(24.5, 11)],
+	"rift5": [Vector2(4, 13), Vector2(28, 13), Vector2(10, 16), Vector2(22, 16)],
 }
 
 const STONE := 1
 const ICE := 2
 const CRACK := 3
-const KINDS := {"#": STONE, "=": ICE, "x": CRACK}
+const BREAKABLE := 4
+const ONEWAY := 5
+const KINDS := {"#": STONE, "=": ICE, "x": CRACK, "b": BREAKABLE, "-": ONEWAY}
 
 ## Arenas offered in the menus and the layouts each one deals, in order.
 const ARENAS := {
@@ -281,7 +394,8 @@ const ARENAS := {
 }
 ## Every layout with a fixed index, so the network can name the current one.
 const LEVELS := ["moss", "totem", "canopy", "falls", "roots",
-		"ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm"]
+		"ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm",
+		"rift1", "rift2", "rift3", "rift4", "rift5"]
 
 var level := ""
 var cells := PackedByteArray()
@@ -289,8 +403,10 @@ var starts: Array
 var blocks: Array
 var safe_feet: Array[Vector2] = []
 var ledges: Array[Rect2] = []
-## Cracked cells of the layout in reading order. `broken` marks those gone.
+## Cracks start a fuse on contact; all fragile cells share the 31-bit snapshot
+## mask in reading order. Their indices never change during the round.
 var cracks: Array[Vector2i] = []
+var fragile: Array[Vector2i] = []
 var broken := 0
 
 
@@ -309,20 +425,20 @@ static func _fill(level_id: String, gone: int) -> PackedByteArray:
 	var layout: Array = LAYOUTS.get(level_id, LAYOUTS.moss)
 	var grid := PackedByteArray()
 	grid.resize(COLS * ROWS)
-	var crack := 0
+	var bit := 1
 	for y in ROWS:
 		var row: String = layout[y]
 		for x in COLS:
 			var kind: int = KINDS.get(row[x], 0)
-			if kind == CRACK:
-				if gone & (1 << crack):
+			if kind == CRACK or kind == BREAKABLE:
+				if gone & bit:
 					kind = 0
-				crack += 1
+				bit <<= 1
 			grid[y * COLS + x] = kind
 	return grid
 
 
-## Horizontal runs of solid cells, row by row, as collision rectangles.
+## Horizontal runs of platforms, including the top of one-way ledges.
 static func _runs(grid: PackedByteArray) -> Array:
 	var result: Array = []
 	for y in ROWS:
@@ -331,10 +447,11 @@ static func _runs(grid: PackedByteArray) -> Array:
 			if grid[y * COLS + left] == 0:
 				left += 1
 				continue
+			var thin := grid[y * COLS + left] == ONEWAY
 			var end := left + 1
-			while end < COLS and grid[y * COLS + end] != 0:
+			while end < COLS and grid[y * COLS + end] != 0 and (grid[y * COLS + end] == ONEWAY) == thin:
 				end += 1
-			result.append(Rect2(left * TILE, y * TILE, (end - left) * TILE, TILE))
+			result.append(Rect2(left * TILE, y * TILE, (end - left) * TILE, TILE / 5 if thin else TILE))
 			left = end
 	return result
 
@@ -350,9 +467,13 @@ func load_level(level_id: String) -> void:
 	cells = _fill(level, 0)
 	broken = 0
 	cracks.clear()
+	fragile.clear()
 	for i in cells.size():
-		if cells[i] == CRACK:
-			cracks.append(Vector2i(i % COLS, i / COLS))
+		if cells[i] == CRACK or cells[i] == BREAKABLE:
+			var cell := Vector2i(i % COLS, i / COLS)
+			fragile.append(cell)
+			if cells[i] == CRACK:
+				cracks.append(cell)
 	_index()
 
 
@@ -373,7 +494,7 @@ func _index() -> void:
 				end += 1
 			ledges.append(Rect2(left * TILE, y * TILE, (end - left) * TILE, TILE))
 			for x in range(left, end):
-				if _open(x, y - 2) and cells[y * COLS + x] != CRACK:
+				if _open(x, y - 2) and cells[y * COLS + x] not in [CRACK, BREAKABLE]:
 					safe_feet.append(Vector2((x + 0.5) * TILE, y * TILE))
 			left = end
 
@@ -388,13 +509,34 @@ func _surface(x: int, y: int) -> bool:
 
 ## Remove a cracked cell. Returns false if it is not an intact crack.
 func shatter(cell: Vector2i) -> bool:
-	var i := cracks.find(cell)
-	if i < 0 or broken & (1 << i):
+	if cell not in cracks or cells[cell.y * COLS + cell.x] != CRACK:
 		return false
-	broken |= 1 << i
+	broken |= 1 << fragile.find(cell)
 	cells[cell.y * COLS + cell.x] = 0
 	_index()
 	return true
+
+
+## Test the blast circle against each wrapped tile face, not just its centre.
+## Rebuild the geometry once so prior snapshots retain the old rectangles.
+func blast(center: Vector2, radius: float) -> Array[Vector2i]:
+	var removed: Array[Vector2i] = []
+	if radius <= 0.0:
+		return removed
+	center = wrap_pos(center)
+	var half := Vector2.ONE * (TILE * .5)
+	for i in fragile.size():
+		if broken & (1 << i):
+			continue
+		var cell := fragile[i]
+		var offset := delta(center, Vector2(cell) * TILE + half).abs() - half
+		if offset.max(Vector2.ZERO).length_squared() <= radius * radius:
+			cells[cell.y * COLS + cell.x] = 0
+			broken |= 1 << i
+			removed.append(cell)
+	if not removed.is_empty():
+		_index()
+	return removed
 
 
 func kind(p: Vector2) -> int:
@@ -435,7 +577,22 @@ static func delta(a: Vector2, b: Vector2) -> Vector2:
 
 
 func solid(p: Vector2) -> bool:
-	return cells[posmod(floori(p.y / TILE), ROWS) * COLS + posmod(floori(p.x / TILE), COLS)] != 0
+	var tile := kind(p)
+	return tile != 0 and tile != ONEWAY
+
+
+## Descending steps are shorter than a tile. Only a top face crossed from
+## above can catch the feet. Use unwrapped coordinates across the seam.
+func landing(p: Vector2, half: Vector2, previous_feet_y: float) -> bool:
+	var feet := p.y + half.y
+	var y := floori(feet / TILE)
+	if previous_feet_y > y * TILE + 0.001 or previous_feet_y > feet:
+		return false
+	var row := posmod(y, ROWS) * COLS
+	for x in range(floori((p.x - half.x + 0.001) / TILE), floori((p.x + half.x - 0.001) / TILE) + 1):
+		if cells[row + posmod(x, COLS)] != 0:
+			return true
+	return false
 
 
 func blocked(p: Vector2, half: Vector2) -> bool:
@@ -447,7 +604,8 @@ func blocked(p: Vector2, half: Vector2) -> bool:
 	for y in range(top, bottom + 1):
 		var row := posmod(y, ROWS) * COLS
 		for x in range(left, right + 1):
-			if cells[row + posmod(x, COLS)] != 0:
+			var tile := cells[row + posmod(x, COLS)]
+			if tile != 0 and tile != ONEWAY:
 				return true
 	return false
 
@@ -473,7 +631,8 @@ func trace(origin: Vector2, travel: Vector2) -> Vector2:
 		if ty <= t:
 			y += sy
 			ty += dy
-		if cells[posmod(y, ROWS) * COLS + posmod(x, COLS)] != 0:
+		var tile := cells[posmod(y, ROWS) * COLS + posmod(x, COLS)]
+		if tile != 0 and tile != ONEWAY:
 			return wrap_pos(origin + travel * maxf(0.0, t - 0.005))
 	return wrap_pos(origin + travel)
 

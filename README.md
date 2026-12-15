@@ -2,7 +2,7 @@
 
 <p align="center"><img src="game/art/ui/logo.png" width="470" alt="The Last Arrow"></p>
 
-**0.8.1 • Linux x86-64 • Godot 4.7.2**
+**0.9.2 • Linux x86-64 • Godot 4.7.2**
 
 Dois arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
@@ -20,7 +20,19 @@ No repositório, use `./jogar`. Ele prefere o pacote em `build/linux`. Se o paco
 
 Duas pessoas podem dividir o teclado. Para três ou quatro pessoas, conecte controles adicionais. A tela de partida indica quem usa cada dispositivo.
 
-Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.8.1 nos dois computadores. A 0.4.0 usava outro formato de comandos.
+Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.9.2 nos dois computadores. A 0.4.0 usava outro formato de comandos.
+
+## Campanha · As Cinco Fendas
+
+No título escolha **Campanha**, ajuste a dificuldade, o número de pessoas (1–4) e os arqueiros. **F5 / Options / Menu** inicia. É uma campanha local, sem bots nem fogo amigo. A rede continua exclusiva dos duelos. Na seleção local, **R1 / RB** vai para o seu próprio cartão. Mesmo que o foco esteja em outro humano, o direcional do seu controle só troca o seu arqueiro.
+
+Cada fase tem três ondas. Elimine os inimigos antes de o relógio zerar. Atravessando a Ponte da Fenda, os Portões Gêmeos, a Escada das Copas e o Véu das Águas, você chega à Coroa de Geada. A rainha muda de ataque duas vezes. Use esquiva ou golpe para dispersar tiros inimigos e aproveite quando a criatura que investe bate na pedra e fica atordoada.
+
+- **Leia o ataque:** a linha pontilhada acompanha o alvo; quando fica contínua, a direção está travada. Passe para o lado e ataque durante a recuperação.
+- **Normal:** a equipe recebe duas vidas extras mais uma por pessoa no início de cada fase. Sem reservas, os caídos aguardam a equipe vencer a onda.
+- **Hardcore:** sem vidas extras, com ataques mais agressivos e menos tempo. Um aliado ainda pode resgatar o restante da equipe ao limpar a onda. O jogo salva as fases liberadas separadamente por dificuldade em `user://fendas.cfg`.
+- **Terreno:** pule por baixo das passarelas turquesa e pouse por cima. Use bombas ou a flecha perfurante para abrir caminho nos blocos âmbar. O estrago dura até o fim da fase.
+- **Baús:** aproxime-se para abrir e recolha o item que saltar. O escudo absorve um golpe. A flecha elétrica atravessa paredes, a bomba explode e a perfurante abre blocos frágeis até encontrar pedra. A flecha especial coletada é a próxima a sair.
 
 ## Regras
 
@@ -43,13 +55,13 @@ A arena continua pela borda oposta. Segure o pulo para subir mais, salte na pare
 
 Com três ou quatro participantes os arqueiros se repetem. Cada um mantém a cor do seu jogador.
 
-As arenas são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada, Raízes Antigas e Fortaleza de Gelo.
+No jogo local, a Ponte da Fenda também está disponível para disputas. As arenas de duelo em rede são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada, Raízes Antigas e Fortaleza de Gelo.
 
 A Fortaleza de Gelo tem sete cenários: Salão congelado, Caverna de geleira, Capela sem telhado, Topo da muralha, Mina de cristais, Vale do aqueduto e Aqueduto na nevasca. A primeira rodada sorteia um deles, e cada rodada seguinte troca para um cenário diferente do anterior. No gelo liso o arqueiro demora a ganhar velocidade e escorrega ao frear ou virar. O gelo rachado quebra pouco depois de alguém pisar nele e derruba as flechas cravadas. Na rodada seguinte ele volta inteiro.
 
 ## Controle e Combo
 
-No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem de P1. Partindo de Mizu, toque uma vez para a esquerda para escolher **Storm Dragon**. Comece com **Options / Menu**.
+No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem do seu controle. Partindo de Mizu, toque uma vez para a esquerda para escolher **Storm Dragon**. Comece com **Options / Menu**.
 
 | Ação | PlayStation | Xbox |
 | --- | --- | --- |

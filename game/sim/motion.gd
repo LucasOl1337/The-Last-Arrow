@@ -219,19 +219,20 @@ func _integrate(f: Dictionary, m: Dictionary) -> void:
 		else:
 			p.x = ceilf((p.x - h.x) / Maps.TILE) * Maps.TILE + h.x
 		v.x = 0.0
+	var previous_feet := p.y + h.y
 	p.y += v.y * R.DT
-	if v.y != 0.0 and grid.blocked(p, h):
-		if v.y > 0.0:
-			p.y = floorf((p.y + h.y) / Maps.TILE) * Maps.TILE - h.y
-		else:
-			p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
+	if v.y > 0.0 and grid.landing(p, h, previous_feet):
+		p.y = floorf((p.y + h.y) / Maps.TILE) * Maps.TILE - h.y
+		v.y = 0.0
+	elif v.y < 0.0 and grid.blocked(p, h):
+		p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
 		v.y = 0.0
 	m.wall = 0
 	if grid.blocked(p + Vector2(1, 0), h):
 		m.wall = 1
 	elif grid.blocked(p - Vector2(1, 0), h):
 		m.wall = -1
-	f.grounded = v.y == 0.0 and grid.blocked(p + Vector2(0, 0.1), h)
+	f.grounded = v.y == 0.0 and grid.landing(p + Vector2(0, 0.1), h, p.y + h.y)
 	f.pos = Maps.wrap_pos(p)
 	f.vel = v
 
