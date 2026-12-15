@@ -4,7 +4,7 @@
 
 **0.8.0 • Linux x86-64 • Godot 4.7.2**
 
-Cinco arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
+Dois arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
 ![Mizu e Storm Dragon usam seus poderes em uma partida com quatro arqueiros no Templo do Totem](docs/partida.png)
 
@@ -40,9 +40,8 @@ A arena continua pela borda oposta. Segure o pulo para subir mais, salte na pare
 | --- | --- | --- |
 | Mizu | Corte do Eco | Avança e deixa uma sombra que repete o corte. |
 | Storm Dragon | Descarga | Libera eletricidade em volta do corpo. |
-| Kaze | Rajada | Atinge rivais e devolve flechas em um cone à frente. |
-| Akane | Selo de Fogo | Marca um ponto na direção da mira e o detona com atraso. |
-| Tsuki | Fio Lunar | Estica um fio na direção escolhida, atinge rivais e recupera as flechas cravadas no trajeto até a primeira parede. |
+
+Com três ou quatro participantes os arqueiros se repetem. Cada um mantém a cor do seu jogador.
 
 As arenas são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada, Raízes Antigas e Fortaleza de Gelo.
 
@@ -50,7 +49,7 @@ A Fortaleza de Gelo tem sete cenários: Salão congelado, Caverna de geleira, Ca
 
 ## Controle e Combo
 
-No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem de P1. Partindo de Mizu, toque uma vez para a esquerda para escolher **Tsuki**. Comece com **Options / Menu**.
+No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem de P1. Partindo de Mizu, toque uma vez para a esquerda para escolher **Storm Dragon**. Comece com **Options / Menu**.
 
 | Ação | PlayStation | Xbox |
 | --- | --- | --- |
@@ -71,7 +70,7 @@ No chão, segure o disparo para firmar os pés e escolher uma das oito direçõe
 
 Ligue os controles antes de abrir o jogo pelo Combo. Em **Opções**, pressione **△ / Y** ou escolha **Testar controles**. Se um controle conectado depois não aparecer, feche o jogo pelo menu e abra de novo pelo Combo.
 
-1. Incline um analógico ou aperte um botão para escolher o controle. A tela mostra os botões, a pressão dos gatilhos e a direção usada pela Tsuki. Na pausa, as abas seguem a ordem dos jogadores.
+1. Incline um analógico ou aperte um botão para escolher o controle. A tela mostra os botões, a pressão dos gatilhos e a direção usada pela Mizu. Na pausa, as abas seguem a ordem dos jogadores.
 2. Gire o analógico direito até acender as oito direções. Mantenha o esquerdo para a esquerda, mire para a direita e solte o tiro junto com o analógico direito. A flecha deve sair para a direita. Os indicadores de cada controle são independentes.
 3. Pressione **Create / Share** ou **View** para sentir um pulso curto, se a vibração estiver ligada em Opções e o dispositivo oferecer suporte. Confira no próprio controle se ele vibrou.
 4. Volte com **Options / Menu**. No PC também funciona **Esc**. A prévia não gasta flechas, não troca o personagem e não altera a partida local. Em rede, a partida continua enquanto o menu está aberto.
