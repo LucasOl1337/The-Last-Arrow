@@ -7,7 +7,9 @@ extends Node2D
 const Maps := preload("res://sim/maps.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
 const Bosses := preload("res://sim/bosses.gd")
+const SwarmAtlas := preload("res://art/swarm_px/atlas.gd")
 
+const PX := PixelScreen.UNIT
 const U := PixelScreen.UNIT * 2.0
 const OUTLINE := Color("07181b")
 const FLASH_FILL := Color("fff8e6")
@@ -95,11 +97,11 @@ const BEAT := {
 	"root_hydra": 8.0, "stone_colossus": 7.0,
 }
 const CROWN := {
-	"wisp": 10, "ram": 11, "seer": 13, "slime": 9, "bat": 9, "archer": 12,
-	"birdman": 13, "crystal": 11, "skull": 11, "worm": 10, "artificer": 13,
-	"exploder": 14, "player_ghost": 12,
-	"queen": 23, "cataclysm_core": 25, "king_reaper": 20, "amaranth_captain": 22,
-	"root_hydra": 22, "stone_colossus": 24,
+	"wisp": 10, "ram": 11, "seer": 13, "slime": 9, "bat": 10, "archer": 13,
+	"birdman": 13, "crystal": 12, "skull": 12, "worm": 10, "artificer": 13,
+	"exploder": 14, "player_ghost": 13,
+	"queen": 23, "cataclysm_core": 22, "king_reaper": 20, "amaranth_captain": 20,
+	"root_hydra": 18, "stone_colossus": 19,
 }
 var _grid: Maps
 var motion := true
@@ -500,10 +502,14 @@ func _init() -> void:
 
 
 func _bake_all_procedural_sprites() -> void:
+	for key: String in SwarmAtlas.SHEETS.keys():
+		var info: Dictionary = SwarmAtlas.SHEETS[key]
+		_sprites[key] = {"normal": info, "flash": info, "atlas": true}
 	for key: String in PIXEL_ART.keys():
-		var base_c: Color = KIND_CHROMA.get(key, Color("e3a63b"))
-		var light_c: Color = KIND_LIGHT.get(key, PALE)
-		_sprites[key] = _bake_sprite_pair(PIXEL_ART[key], base_c, light_c, GOLD)
+		if not _sprites.has(key):
+			var base_c: Color = KIND_CHROMA.get(key, Color("e3a63b"))
+			var light_c: Color = KIND_LIGHT.get(key, PALE)
+			_sprites[key] = _bake_sprite_pair(PIXEL_ART[key], base_c, light_c, GOLD)
 
 
 static func _bake_sprite_pair(frames: Array, chroma: Color, light: Color, accent: Color) -> Dictionary:
@@ -652,53 +658,106 @@ func _draw_boss_environment(m: Dictionary) -> void:
 		if lava_y < Maps.HEIGHT:
 			var top_cell := floori(lava_y / U)
 			var h_cells := ceili((Maps.HEIGHT - lava_y) / U) + 2
-			_px(Vector2i(0, top_cell), Color("ff9e38"), ceili(Maps.WIDTH / U), 2)
-			_px(Vector2i(0, top_cell + 2), Color("e6342e"), ceili(Maps.WIDTH / U), h_cells)
+			_px(Vector2i(0, top_cell), Color("ffe066"), ceili(Maps.WIDTH / U), 1)
+			_px(Vector2i(0, top_cell + 1), Color("ff7828"), ceili(Maps.WIDTH / U), 2)
+			_px(Vector2i(0, top_cell + 3), Color("c92424"), ceili(Maps.WIDTH / U), h_cells)
 		for b: Dictionary in m.get("falling_blocks", []):
-			var c := _cell(b.pos)
-			var hw := roundi(b.half.x / U)
-			var hh := roundi(b.half.y / U)
-			_px(c - Vector2i(hw + 1, hh + 1), OUTLINE, hw * 2 + 2, hh * 2 + 2)
-			_px(c - Vector2i(hw, hh), Color("54394e"), hw * 2, hh * 2)
-			_px(c - Vector2i(hw, hh), Color("ff6933"), hw * 2, 2)
+			_draw_carved_block(b.pos, b.half, Color("261830"), Color("4a2e54"), Color("784c82"), Color("ff6c28"), Color("ffe078"))
 	elif kind == "amaranth_captain":
 		var mw: float = float(m.get("miasma_x", 0.0))
 		if mw > 4.0:
 			var w_cells := ceili(mw / U)
 			var h_cells := ceili(Maps.HEIGHT / U)
-			_px(Vector2i(0, 0), Color(0.18, 0.72, 0.62, 0.35), w_cells, h_cells)
-			_px(Vector2i(ceili(Maps.WIDTH / U) - w_cells, 0), Color(0.18, 0.72, 0.62, 0.35), w_cells, h_cells)
+			_px(Vector2i(0, 0), Color(0.14, 0.64, 0.58, 0.35), w_cells, h_cells)
+			_px(Vector2i(ceili(Maps.WIDTH / U) - w_cells, 0), Color(0.14, 0.64, 0.58, 0.35), w_cells, h_cells)
 		for plat: Dictionary in m.get("loop_platforms", []):
-			var c := _cell(plat.pos)
-			var hw := roundi(plat.half.x / U)
-			var hh := roundi(plat.half.y / U)
-			_px(c - Vector2i(hw + 1, hh + 1), OUTLINE, hw * 2 + 2, hh * 2 + 2)
-			_px(c - Vector2i(hw, hh), Color("296b6e"), hw * 2, hh * 2)
-			_px(c - Vector2i(hw, hh), Color("6ef2d6"), hw * 2, 2)
+			_draw_carved_platform(plat.pos, plat.half, Color("143640"), Color("225d69"), Color("48b8b8"), Color("b87b24"), Color("78fff0"))
 	elif kind == "root_hydra":
 		var my: float = float(m.get("bottom_miasma_y", Maps.HEIGHT + 40.0))
 		if my < Maps.HEIGHT:
 			var top_cell := floori(my / U)
-			_px(Vector2i(0, top_cell), Color("94ff5c"), ceili(Maps.WIDTH / U), 2)
-			_px(Vector2i(0, top_cell + 2), Color(0.24, 0.56, 0.18, 0.52), ceili(Maps.WIDTH / U), ceili((Maps.HEIGHT - my) / U) + 2)
+			_px(Vector2i(0, top_cell), Color("b8ff78"), ceili(Maps.WIDTH / U), 1)
+			_px(Vector2i(0, top_cell + 1), Color("5ee048"), ceili(Maps.WIDTH / U), 1)
+			_px(Vector2i(0, top_cell + 2), Color(0.18, 0.46, 0.16, 0.54), ceili(Maps.WIDTH / U), ceili((Maps.HEIGHT - my) / U) + 2)
 		for t: Dictionary in m.get("tentacles", []):
 			var origin: Vector2 = t.origin
 			var dir: Vector2 = t.dir
 			if float(t.warn) > 0.0:
 				_line(origin, origin + dir * float(t.max_reach), Color("c4ff87"), 3)
 			else:
-				var tip := origin + dir * float(t.reach)
-				_line(origin + Vector2.DOWN * U, tip + Vector2.DOWN * U, OUTLINE)
-				_line(origin, tip, Color("3c8c30"))
-				_spark(tip, Color("a6ff5c"), 3)
+				_draw_hydra_tentacle(origin, dir, float(t.reach))
 	elif kind == "stone_colossus":
 		for plat: Dictionary in m.get("cyclops_platforms", []):
-			var c := _cell(plat.pos)
-			var hw := roundi(plat.half.x / U)
-			var hh := roundi(plat.half.y / U)
-			_px(c - Vector2i(hw + 1, hh + 1), OUTLINE, hw * 2 + 2, hh * 2 + 2)
-			_px(c - Vector2i(hw, hh), Color("706354"), hw * 2, hh * 2)
-			_px(c - Vector2i(hw, hh), Color("d9be8b"), hw * 2, 2)
+			_draw_carved_platform(plat.pos, plat.half, Color("423730"), Color("756452"), Color("c4ae8b"), Color("b57b2c"), Color("ffd866"))
+
+
+func _draw_carved_platform(pos: Vector2, half: Vector2, dark: Color, mid: Color, hi: Color, trim: Color, rune: Color) -> void:
+	var c := Vector2i(roundi(pos.x / PX), roundi(pos.y / PX))
+	var hw := maxi(6, roundi(half.x / PX))
+	var hh := maxi(4, roundi(half.y / PX))
+	var x0 := c.x - hw
+	var y0 := c.y - hh
+	var w := hw * 2
+	var h := hh * 2
+	_px1(Vector2i(x0 - 1, y0 - 1), OUTLINE, w + 2, h + 2)
+	_px1(Vector2i(x0, y0), dark, w, h)
+	_px1(Vector2i(x0 + 1, y0 + 1), mid, w - 2, h - 3)
+	_px1(Vector2i(x0 + 1, y0 + 1), hi, w - 2, 2)
+	# Chiseled stone block joints & bronze/metallic end-caps
+	for sx in range(x0 + 12, x0 + w - 8, 14):
+		_px1(Vector2i(sx, y0 + 1), dark, 1, h - 2)
+		_px1(Vector2i(sx + 1, y0 + 2), hi, 1, 2)
+	_px1(Vector2i(x0 + 1, y0 + 1), trim, 4, h - 2)
+	_px1(Vector2i(x0 + w - 5, y0 + 1), trim, 4, h - 2)
+	# Center glowing ancient rune
+	_px1(Vector2i(c.x - 4, c.y - 1), OUTLINE, 8, 3)
+	_px1(Vector2i(c.x - 3, c.y), rune, 6, 1)
+	_px1(Vector2i(c.x - 1, c.y - 1), Color.WHITE, 2, 1)
+
+
+func _draw_carved_block(pos: Vector2, half: Vector2, dark: Color, mid: Color, hi: Color, vein: Color, spark: Color) -> void:
+	var c := Vector2i(roundi(pos.x / PX), roundi(pos.y / PX))
+	var hw := maxi(6, roundi(half.x / PX))
+	var hh := maxi(6, roundi(half.y / PX))
+	var x0 := c.x - hw
+	var y0 := c.y - hh
+	var w := hw * 2
+	var h := hh * 2
+	_px1(Vector2i(x0 - 1, y0 - 1), OUTLINE, w + 2, h + 2)
+	_px1(Vector2i(x0, y0), dark, w, h)
+	_px1(Vector2i(x0 + 2, y0 + 2), mid, w - 4, h - 4)
+	_px1(Vector2i(x0 + 1, y0 + 1), hi, w - 2, 2)
+	_px1(Vector2i(x0 + 2, y0 + 1), vein, w - 4, 2)
+	_px1(Vector2i(c.x - 2, c.y - 2), vein, 4, 4)
+	_px1(Vector2i(c.x - 1, c.y - 1), spark, 2, 2)
+
+
+func _draw_hydra_tentacle(origin: Vector2, dir: Vector2, reach: float) -> void:
+	var n := dir.orthogonal()
+	var steps := maxi(2, int(reach / 18.0))
+	var prev := origin
+	for i in range(1, steps + 1):
+		var frac := float(i) / float(steps)
+		var wave := sin(_elapsed * 9.0 + frac * 7.0) * (7.0 * (1.0 - frac * 0.4))
+		var cur := origin + dir * (reach * frac) + n * wave
+		var thick := maxf(3.0, 9.0 - frac * 5.0)
+		for side in [-1.0, 1.0]:
+			_line(prev + n * (thick * side), cur + n * (thick * side), OUTLINE)
+		_line(prev, cur, Color("225c36"))
+		_line(prev - n * (thick * 0.45), cur - n * (thick * 0.45), Color("58b848"))
+		_line(prev + n * (thick * 0.45), cur + n * (thick * 0.45), Color("362e24"))
+		# Protruding lateral thorn & bioluminescent spore node every other segment
+		if i % 2 == 0:
+			var side := 1.0 if (i / 2) % 2 == 0 else -1.0
+			var thorn_tip := cur + n * (side * (thick + 9.0)) - dir * 4.0
+			_line(cur + n * (side * thick), thorn_tip, OUTLINE)
+			_line(cur + n * (side * (thick - 1.0)), thorn_tip, Color("ad8c62"))
+			_spark(cur, Color("4ef2c4"), 1, Color("d6fff4"))
+		prev = cur
+	# Glowing bioluminescent barbed spore tip
+	_disc(prev, 9.0, OUTLINE)
+	_disc(prev, 6.5, Color("4ef2c4"))
+	_spark(prev, Color("c4ff88"), 3, Color.WHITE)
 
 
 func _draw_revivers(revivers: Array) -> void:
@@ -719,8 +778,8 @@ func _draw_revivers(revivers: Array) -> void:
 func _draw_monster(m: Dictionary) -> void:
 	var kind: String = String(m.get("kind", "wisp"))
 	var sub: String = String(m.get("subtype", kind))
-	if SHEETS.has(kind) or kind == "cataclysm_core":
-		_draw_sheet_monster(m, "queen" if kind == "cataclysm_core" else kind, sub)
+	if SHEETS.has(kind):
+		_draw_sheet_monster(m, kind, sub)
 	else:
 		_draw_procedural_monster(m, kind, sub)
 	_draw_monster_extras(m, kind, sub)
@@ -762,8 +821,6 @@ func _draw_sheet_monster(m: Dictionary, sheet_key: String, sub: String) -> void:
 		tint = Color("f0c48a")
 	elif sub == "scythe_seer":
 		tint = Color("ff99bb")
-	elif m.kind == "cataclysm_core":
-		tint = Color("ffd0e8")
 	for shift in _wrap(m.pos, size.x * .5 * U + 16):
 		var at := Vector2(_cell(m.pos + shift) + Vector2i(0, bob)) * U
 		if lunging and motion and Vector2(m.vel).length_squared() > 1.0:
@@ -785,120 +842,163 @@ func _draw_sheet_monster(m: Dictionary, sheet_key: String, sub: String) -> void:
 			_ring(at, (8 + 26 * m.timer) * U, 1, KIND_LIGHT.seer, 0, PI, 4, t * 7)
 
 
-func _draw_procedural_monster(m: Dictionary, kind: String, sub: String) -> void:
-	var sprite_key := "mimic" if m.get("disguised", false) else kind
-	if not _sprites.has(sprite_key):
-		sprite_key = "slime"
-	var pair: Dictionary = _sprites[sprite_key]
-	var flashing: bool = float(m.get("flash", 0.0)) > 0.08 or (kind == "exploder" and m.state == "armed" and posmod(floori(_elapsed * 16.0), 2) == 0)
-	var sheet: Dictionary = pair.flash if flashing else pair.normal
-	var t := _elapsed + float(m.id) * 0.31
-	var frame := posmod(floori(t * 7.0), int(sheet.frames))
-	var bob := roundi(sin(t * 5.0)) if motion and not m.get("disguised", false) else 0
-	var flip: bool = Vector2(m.get("aim", Vector2.RIGHT)).x < 0.0
-	var scale_mul := 1.45 if Bosses.is_boss(kind) else 1.0
-	var src := Rect2(frame * int(sheet.w), 0, int(sheet.w), int(sheet.h))
-	var dest := Rect2(-Vector2(sheet.pivot) * scale_mul, Vector2(sheet.w, sheet.h) * scale_mul)
-	var tint := Color.WHITE
-	if not flashing and SUBTYPE_CHROMA.has(sub):
-		var base_c: Color = KIND_CHROMA.get(kind, Color.WHITE)
-		var sub_c: Color = SUBTYPE_CHROMA[sub]
-		if not sub_c.is_equal_approx(base_c):
-			tint = Color.WHITE.lerp(sub_c, 0.55)
-	if m.get("ghost", false) or m.get("state", "") == "vanish":
-		tint.a = 0.55 if m.get("state", "") != "vanish" else 0.25
+static func _atlas_key_for(m: Dictionary, kind: String, sub: String) -> String:
+	if sub == "mimic":
+		return "mimic" if m.get("disguised", false) else "mimic_awake"
+	if sub == "boss_wing_archer":
+		return "boss_archer"
+	if SwarmAtlas.SHEETS.has(sub):
+		return sub
+	if SwarmAtlas.SHEETS.has(kind):
+		return kind
+	return "slime"
 
-	# Draw worm trailing body segments before head!
-	if kind == "worm":
-		var segs: Array = m.get("segments", [])
-		for i in range(segs.size() - 1, 0, -1):
-			var sp: Vector2 = segs[i]
-			var r := maxf(5.0, 12.0 - float(i) * 1.4)
-			_disc(sp, r + 2.0, OUTLINE)
-			_disc(sp, r, Color("5ea634") if i % 2 == 0 else Color("8bd946"))
 
-	for shift in _wrap(m.pos, float(sheet.w) * scale_mul * U + 16.0):
-		var at := Vector2(_cell(m.pos + shift) + Vector2i(0, bob)) * U
-		draw_set_transform(at, 0.0, Vector2(-U if flip else U, U))
+func _draw_atlas_sprite(key: String, pos: Vector2, frame: int, row: int, flip: bool,
+		bob_px := 0, tint := Color.WHITE, scale_extra := 1.0) -> void:
+	if not SwarmAtlas.SHEETS.has(key):
+		return
+	var sheet: Dictionary = SwarmAtlas.SHEETS[key]
+	var fw: int = int(sheet.w)
+	var fh: int = int(sheet.h)
+	var f_idx := posmod(frame, int(sheet.frames))
+	var r_idx := clampi(row, 0, 2)
+	var src := Rect2(f_idx * fw, r_idx * fh, fw, fh)
+	var dest := Rect2(-Vector2(sheet.pivot) * scale_extra, Vector2(fw, fh) * scale_extra)
+	for shift in _wrap(pos, float(fw) * 0.5 * PX * scale_extra + 16.0):
+		var at := Vector2(roundi((pos.x + shift.x) / PX), roundi((pos.y + shift.y) / PX) + bob_px) * PX
+		draw_set_transform(at, 0.0, Vector2(-PX if flip else PX, PX))
 		draw_texture_rect_region(sheet.tex, dest, src, tint)
 		draw_set_transform(Vector2.ZERO)
 
 
+func _draw_procedural_monster(m: Dictionary, kind: String, sub: String) -> void:
+	# Root Hydra draws its 3 wall-mounted draconic bulbs directly in _draw_monster_extras
+	# so we avoid double-drawing on top of the active open eye.
+	if kind == "root_hydra" and not m.get("eyes", []).is_empty():
+		return
+
+	var sprite_key := _atlas_key_for(m, kind, sub)
+	var t := _elapsed + float(m.id) * 0.31
+	var fps := 9.0 if kind in ["bat", "birdman", "skull"] else 7.0
+	var frame := posmod(floori(t * fps), 4)
+	var bob_px := roundi(sin(t * 5.0) * 1.5) if motion and not m.get("disguised", false) else 0
+	var flip: bool = Vector2(m.get("aim", Vector2.RIGHT)).x < 0.0
+	if kind in ["stone_colossus", "cataclysm_core", "root_hydra", "crystal", "slime"]:
+		flip = false
+
+	var flashing: bool = float(m.get("flash", 0.0)) > 0.08 or (kind == "exploder" and m.state == "armed" and posmod(floori(_elapsed * 16.0), 2) == 0)
+	var row := ROW_NORMAL
+	if (float(m.get("spawn", 0.0)) > 0.0 and not (Bosses.is_boss(kind) and float(m.get("warn", 0.0)) > 0.0)) or m.get("state", "") == "vanish":
+		row = ROW_GHOST
+	elif flashing:
+		row = ROW_FLASH
+
+	var tint := Color.WHITE
+	# Only apply a subtle elemental accent tint when the subtype shares a generic family sheet
+	# (e.g. laser_archer / bolt_archer sharing "archer"); bespoke subtype sheets stay 100% pure!
+	if not flashing and sprite_key == kind and SUBTYPE_CHROMA.has(sub):
+		var base_c: Color = KIND_CHROMA.get(kind, Color.WHITE)
+		var sub_c: Color = SUBTYPE_CHROMA[sub]
+		if not sub_c.is_equal_approx(base_c):
+			tint = Color.WHITE.lerp(sub_c, 0.28)
+	if m.get("state", "") == "vanish":
+		tint.a = 0.28
+	elif m.get("ghost", false) and kind != "player_ghost":
+		tint.a = 0.72
+
+	# Draw worm trailing armored chitin segments before the head!
+	if kind == "worm":
+		var segs: Array = m.get("segments", [])
+		for i in range(segs.size() - 1, 0, -1):
+			var sp: Vector2 = segs[i]
+			var seg_scale := clampf(1.0 - float(i - 1) * 0.08, 0.72, 1.0)
+			_draw_atlas_sprite("worm_seg", sp, frame + i, row, flip, 0, tint, seg_scale)
+
+	# Draw flapping pixel wings right behind Winged Archers!
+	if m.get("flying", false) and kind == "archer":
+		var wing_frame := posmod(floori(t * 11.0), 4)
+		_draw_atlas_sprite("archer_wings", m.pos + Vector2(0.0, -5.0), wing_frame, row, flip, bob_px, Color.WHITE)
+
+	_draw_atlas_sprite(sprite_key, m.pos, frame, row, flip, bob_px, tint)
+
+
 func _draw_monster_extras(m: Dictionary, kind: String, sub: String) -> void:
 	var p: Vector2 = m.pos
+	var t := _elapsed + float(m.id) * 0.31
 	# Shield halo (SkeletonS / Shielded archers).
 	if m.get("shield", false):
-		_ring(p, float(m.radius) + 6.0, 2, Color("7af2ff"), 0.0, PI, 6, _elapsed * 2.5)
+		_ring(p, float(m.radius) + 8.0, 2, OUTLINE, 0.0, PI, 6, _elapsed * 2.5)
+		_ring(p, float(m.radius) + 7.0, 1, Color("7af2ff"), 0.0, PI, 6, _elapsed * 2.5)
 	# Mole armored shell ring.
 	if int(m.get("shell_hp", 0)) > 0:
 		_ring(p, float(m.radius) + 4.0, 2, Color("d9a35c"), 0.0, PI)
-	# Winged archers get flapping pixel wings.
-	if m.get("flying", false) and kind == "archer":
-		var wing_y := sin(_elapsed * 16.0 + m.id) * 6.0
-		for side in [-1.0, 1.0]:
-			_line(p + Vector2(side * 10.0, -4.0), p + Vector2(side * 24.0, -12.0 + wing_y), PALE)
+	# Elemental archer bow-tip glow glint so bomb/laser/drill/bolt/prism archers pop!
+	if kind == "archer" and SUBTYPE_CHROMA.has(sub) and not m.get("disguised", false) and sub not in ["mimic", "jester", "boss_archer", "boss_wing_archer"]:
+		var dir_x := -1.0 if Vector2(m.get("aim", Vector2.RIGHT)).x < 0.0 else 1.0
+		var tip := p + Vector2(dir_x * 24.0, -2.0)
+		_spark(tip, SUBTYPE_CHROMA[sub], 2, Color.WHITE)
 	# Scythe Cultist spinning blade glint.
 	if sub == "scythe_seer":
 		var orb := p + Vector2.from_angle(_elapsed * 6.0 + m.id) * 20.0
 		_spark(orb, Color("ff5c8a"), 2)
-	# Cataclysm Core orbital shield orbs!
+	# Cataclysm Core orbital faceted shield orbs!
 	if kind == "cataclysm_core":
-		for orb: Dictionary in m.get("shield_orbs", []):
+		var oframe := posmod(floori(t * 8.0), 4)
+		for idx: int in m.get("shield_orbs", []).size():
+			var orb: Dictionary = m.shield_orbs[idx]
 			var op: Vector2 = orb.get("pos", p)
-			_disc(op, 13.0, OUTLINE)
-			_disc(op, 10.0, Color("61f2ff"))
-			_spark(op, Color.WHITE, 2)
-	# King Reaper active lethal beam!
+			_draw_atlas_sprite("cataclysm_orb", op, oframe + idx, ROW_NORMAL, false)
+	# King Reaper active lethal astral beam!
 	elif kind == "king_reaper" and m.get("beam_active", false):
 		var dir := Vector2.from_angle(float(m.beam_angle))
 		var end := _grid.trace(p, dir * 720.0) if _grid != null else p + dir * 720.0
-		_line(p, p + Maps.delta(p, end), Color("ff3070"))
-		_line(p + dir.orthogonal() * U, p + Maps.delta(p, end) + dir.orthogonal() * U, PALE)
-	# Amaranth Captain directional frontal shield (1.50 rad arc)!
+		var end_p := p + Maps.delta(p, end)
+		var n := dir.orthogonal()
+		for side in [-1.0, 1.0]:
+			_line(p + n * (U * 2.2 * side), end_p + n * (U * 2.2 * side), OUTLINE)
+			_line(p + n * (U * 1.4 * side), end_p + n * (U * 1.4 * side), Color("b81450"))
+			_line(p + n * (U * 0.7 * side), end_p + n * (U * 0.7 * side), Color("ff4c88"))
+		_line(p, end_p, Color("fff2f8"))
+		_spark(end_p, Color("ff5894"), 4, Color.WHITE)
+	# Amaranth Captain curved runic directional frontal shield (1.50 rad arc)!
 	elif kind == "amaranth_captain":
 		var aim_ang := Vector2(m.aim).angle()
-		_ring(p, float(m.radius) + 12.0, 3, Color("5effd8"), aim_ang, float(m.get("shield_arc", 1.50)) * 0.5)
-	# Root Hydra 3 wall-mounted eyes!
+		var half_span := float(m.get("shield_arc", 1.50)) * 0.5
+		var rad := float(m.radius) + 18.0
+		_ring(p, rad + 4.0, 3, OUTLINE, aim_ang, half_span + 0.05)
+		_ring(p, rad + 2.0, 2, Color("1b8c8e"), aim_ang, half_span)
+		_ring(p, rad, 2, Color("5effd8"), aim_ang, half_span * 0.92)
+		_ring(p, rad - 2.0, 1, Color("e6fff9"), aim_ang, half_span * 0.75)
+		for k in [-1, 0, 1]:
+			var rp := p + Vector2.from_angle(aim_ang + float(k) * half_span * 0.6) * rad
+			_spark(rp, Color("78fff0"), 2, Color.WHITE)
+	# Root Hydra 3 wall-mounted draconic root bulbs!
 	elif kind == "root_hydra":
+		var bframe := posmod(floori(t * 6.0), 4)
+		var flashing := float(m.get("flash", 0.0)) > 0.08
 		for eye: Dictionary in m.get("eyes", []):
 			var ep: Vector2 = eye.pos
 			var st: String = String(eye.state)
-			_disc(ep, 22.0, OUTLINE)
-			if st == "open":
-				_disc(ep, 18.0, Color("fff0cd"))
-				_disc(ep, 9.0, Color("ff3b5c"))
-				_spark(ep, Color.WHITE, 2)
-			elif st == "opening":
-				_disc(ep, 16.0, Color("5a8c38"))
-				_line(ep + Vector2(-12, 0), ep + Vector2(12, 0), GOLD)
-			else:
-				_disc(ep, 16.0, Color("385926"))
-	# Stone Colossus 2 solid crushing fists!
+			var key := "root_hydra" if st == "open" else ("hydra_eye_opening" if st == "opening" else "hydra_eye_closed")
+			var row := ROW_FLASH if (flashing and st == "open") else ROW_NORMAL
+			var bob_px := roundi(sin(t * 4.5 + float(eye.get("id", 0)) * 2.1) * 1.5) if motion else 0
+			_draw_atlas_sprite(key, ep, bframe + int(eye.get("id", 0)), row, false, bob_px)
+	# Stone Colossus 2 monumental articulated stone fists!
 	elif kind == "stone_colossus":
+		var fframe := posmod(floori(t * 7.0), 4)
 		for fist: Dictionary in m.get("fists", []):
 			var fp: Vector2 = fist.pos
-			var half: Vector2 = fist.half
-			var c := _cell(fp)
-			var hw := roundi(half.x / U)
-			var hh := roundi(half.y / U)
 			var hot: bool = fist.state in ["telegraph", "slam", "sweep"]
-			_px(c - Vector2i(hw + 1, hh + 1), OUTLINE, hw * 2 + 2, hh * 2 + 2)
-			var stone_dark := Color("5e4b3d") if not hot else Color("9e2e1e")
-			var stone_mid := Color("8c7a63") if not hot else Color("ff6e42")
-			var stone_hi := Color("e6d4b3") if not hot else Color("ffe09e")
-			_px(c - Vector2i(hw, hh), stone_dark, hw * 2, hh * 2)
-			_px(c - Vector2i(hw, hh), stone_mid, hw * 2 - 2, hh * 2 - 2)
-			_px(c - Vector2i(hw, hh), stone_hi, hw * 2 - 2, 2)
-			# Carved stone knuckle grooves & glowing ancient rune core.
-			for k: int in [-1, 0, 1]:
-				var kx: int = c.x + k * maxi(3, hw / 2)
-				_px(Vector2i(kx, c.y + hh - 5), OUTLINE, 1, 5)
-			var rune_c := Color("ff4824") if hot else Color("ffd452")
-			_px(c - Vector2i(3, 3), OUTLINE, 7, 7)
-			_px(c - Vector2i(2, 2), rune_c, 5, 5)
-			_px(c - Vector2i(1, 1), Color("fff9e0"), 3, 3)
+			var flip_fist: bool = int(fist.get("side", -1)) < 0
+			var key := "colossus_fist_hot" if hot else "colossus_fist"
 			if fist.state == "telegraph":
-				_line(fp, Vector2(fp.x, Maps.HEIGHT - 60.0), Color("ff9e5e"), 3)
+				var floor_p := Vector2(fp.x, Maps.HEIGHT - 60.0)
+				_line(fp + Vector2(-14.0, 20.0), floor_p + Vector2(-14.0, 0.0), Color("ff6e30"), 3)
+				_line(fp + Vector2(14.0, 20.0), floor_p + Vector2(14.0, 0.0), Color("ff6e30"), 3)
+				_line(fp + Vector2(0.0, 24.0), floor_p, Color("ffe078"), 2)
+				_spark(floor_p, Color("ff5c28"), 3, Color.WHITE)
+			_draw_atlas_sprite(key, fp, fframe, ROW_NORMAL, flip_fist)
 
 
 func _draw_spawn_portal(m: Dictionary, spawn: float) -> void:
@@ -1184,6 +1284,10 @@ static func _cell(p: Vector2) -> Vector2i:
 
 func _px(q: Vector2i, c: Color, w := 1, h := 1) -> void:
 	draw_rect(Rect2(Vector2(q) * U, Vector2(w, h) * U), c)
+
+
+func _px1(q: Vector2i, c: Color, w := 1, h := 1) -> void:
+	draw_rect(Rect2(Vector2(q) * PX, Vector2(w, h) * PX), c)
 
 
 static func _line_cells(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
