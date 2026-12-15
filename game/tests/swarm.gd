@@ -192,10 +192,16 @@ func _queen_phases() -> void:
 			"phase two roars, protects her and clears the shots")
 	var dove := false
 	var opener := ""
+	var protected_tell := 0
 	for i in 3000:
 		swarm.step()
 		if q.warn > 0 and opener.is_empty():
 			opener = q.pattern_name
+		if not dove and q.warn > 0 and q.spawn > 0:
+			protected_tell += 1
+		if not dove and q.state == "charge":
+			_expect(protected_tell >= 125 and q.spawn == 0.0,
+					"first dive telegraphs inside the shell, then becomes vulnerable on release")
 		dove = dove or q.state == "charge"
 	_expect(opener == "dive", "phase two opens with a dive")
 	var ids := {}
@@ -501,6 +507,21 @@ func _find_lane() -> void:
 		times.append(first)
 	print("Wisp under bridge: first danger ticks %s" % [times])
 	_expect(not times.has(-1), "a wisp denied its line of sight can find the side of the bridge")
+	# Three-player stall: the ram used to hover above an intact bridge
+	# while the nearest archer was directly underneath at charge distance.
+	for hard in [false, true]:
+		var hero := _hero(0, Vector2(834, 501))
+		var world := _world([hero])
+		var swarm := _make(world, [], hard, "rift1")
+		swarm.spawn("ram", Vector2(819, 301), 2)
+		var ram: Dictionary = world.monsters[0]
+		_expect(not swarm.grid.clear_line(ram.pos, hero.pos), "the intact bridge blocks the ram")
+		for tick in 1200:
+			swarm.step()
+			if ram.warn > 0.0:
+				break
+		_expect(ram.warn > 0.0 and swarm.grid.clear_line(ram.pos, hero.pos),
+				"ram flanks for a clear charge before ten seconds")
 
 
 func _soak(hard: bool, level: String) -> Dictionary:

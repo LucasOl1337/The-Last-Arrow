@@ -332,7 +332,8 @@ func _draw() -> void:
 		var warn: float = maxf(0.0, float(m.get("warn", 0.0)))
 		if spawn > 0.0:
 			_draw_spawn_portal(m, spawn)
-		elif warn > 0.0:
+		# A queen can telegraph her opener inside the phase shell.
+		if warn > 0.0:
 			_draw_telegraph(m, warn)
 
 	# Pass 2: Animated enemy silhouettes, live eye/crown details, ambient motes.

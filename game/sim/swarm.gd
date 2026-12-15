@@ -501,6 +501,16 @@ func _ram(m: Dictionary, target: Dictionary) -> void:
 			var to := Maps.delta(m.pos, target.pos)
 			var dist := to.length()
 			m.aim = _look(m, target)
+			# Holding charge distance on opposite sides of a bridge can
+			# pin both sides forever. Move round its lip before lining up.
+			m.lane_cd -= DT
+			if m.cd <= 0.0 and not _sees(m, target):
+				if m.lane_cd <= 0.0:
+					m.lane = _flank(m, target, to)
+					m.lane_cd = 0.30
+				if m.lane.x >= 0.0:
+					_seek(m, m.lane, info.speed)
+					return
 			# Hold at charging distance, slightly favouring the hero's height.
 			var away := -to.normalized() if dist > 1.0 else Vector2(m.side, 0.0)
 			away = (away + Vector2(0.0, -0.25)).normalized()
@@ -607,16 +617,22 @@ func _queen(m: Dictionary, target: Dictionary) -> void:
 		_active -= 1 if m.state in ["windup", "charge", "volley"] else 0
 		m.state = "roar"
 		m.locked = false
-		m.timer = 1.4
+		m.timer = 0.42
 		m.warn = 0.0
 		m.spawn = maxf(m.spawn, 1.4)
 		m.vel = Vector2.ZERO
 		return
 	match m.state:
 		"roar":
+			# Spend the transformation on the tell instead of idling, then
+			# drop the shell on release. Keep the full dodge window.
 			m.timer -= DT
 			if m.timer <= 0.0:
-				_idle(m, 0.5)
+				if not target.is_empty() and _token():
+					_choose(m, target)
+					m.spawn = m.warn
+				elif m.spawn <= 0.0:
+					_idle(m, 0.0)
 		"windup":
 			_focus(m, target, 0.5 if m.pattern_name == "dive" else 0.4)
 			if m.warn <= 0.0:
