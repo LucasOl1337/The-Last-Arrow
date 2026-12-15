@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_maps_and_clock()
 	_movement()
 	_ground_response()
+	_dash_exit()
 	_aim_and_ammo()
 	_duels()
 	_abilities()
@@ -160,6 +161,33 @@ func _ground_response() -> void:
 			pad.motion(JOY_AXIS_LEFT_X, -side * 0.85)
 			a.step([{"move": pad.movement()}])
 			_expect((f.pos.x - mark) * side < 0 and f.facing == -side, "%s turns without drift" % hero)
+
+
+func _dash_exit() -> void:
+	for hero: String in ["mizu", "storm"]:
+		for side: int in [-1, 1]:
+			for steer: int in [-1, 0, 1]:
+				var a := _arena(hero)
+				var f: Dictionary = a.state.fighters[0]
+				var start := 100.0 if side == 1 else 1500.0
+				f.pos = Vector2(start, 768)
+				f.grounded = true
+				a.step([{"move": Vector2(side, 0), "dash": true}])
+				_run(a, R.DASH - 1)
+				var end: float = f.pos.x
+				var expected: float = R.HEROES[hero].dash * R.DASH * R.DT
+				_expect(absf((end - start) * side - expected) < 0.01, "%s dash reach" % hero)
+				a.step([{"move": Vector2(side * steer, 0)}])
+				_expect(signf(f.pos.x - end) == side * steer and absf(f.vel.x) <= R.HEROES[hero].run,
+						"%s dash exit side %d input %d" % [hero, side, steer])
+				_expect(f.dash_cd > 0.0 and f.action != "dash", "cooldown survives dash exit")
+	var air := _arena()
+	var flyer: Dictionary = air.state.fighters[0]
+	flyer.pos = Vector2(100, 700)
+	flyer.grounded = false
+	air.step([{"move": Vector2.UP, "dash": true}])
+	_run(air, R.DASH)
+	_expect(flyer.vel.y > 0.0 and not flyer.grounded, "vertical dodge ends with gravity, not a second jump")
 
 
 func _movement() -> void:

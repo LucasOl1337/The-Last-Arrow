@@ -63,7 +63,16 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var action: String = f.action
 	f.directional = input.get("directional", false) and not (has_v and Variants.is_active(variants, "FreeAiming", f.id))
 	var was_dash: bool = m.dash > 0
+	var ending_dash: bool = m.dash == 1 and not m.boost
 	_tick_timers(f, m, stats)
+	if ending_dash:
+		# End the burst on its last tick. Keep the requested running direction,
+		# not a second, uncontrolled slide. A dash jump owns its own velocity.
+		if is_zero_approx(move.x) or signf(move.x) != signf(f.vel.x):
+			f.vel.x = 0.0
+		else:
+			f.vel.x = clampf(f.vel.x, -stats.run, stats.run)
+		f.vel.y = 0.0
 	m.detonate = false
 	m.prism_move = move.x
 	if was_dash and m.dash == 0 and has_v and Variants.is_active(variants, "CursedDodges", f.id) and not m.get("dash_saved", false):
