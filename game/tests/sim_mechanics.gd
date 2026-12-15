@@ -143,7 +143,8 @@ func _movement() -> void:
 	_run(a, 7, [RIGHT])
 	a.step([JUMP])
 	_expect(not _event(a, "boost").is_empty() and f.vel.x > 750.0 and f.vel.y < -770.0, "dash jump")
-	_expect(f.invuln > 0.0 and f.invuln <= 0.09 and f.dash_cd > 0.5, "remaining catch window")
+	_expect(f.invuln > 0.0 and f.invuln <= (R.DASH - 8) * R.DT + 0.0001 and f.dash_cd > 0.5,
+			"remaining catch window")
 	a.step([JUMP])
 	_expect(_event(a, "boost").is_empty() and _event(a, "jump").is_empty(), "no second jump")
 	a.step([DASH])

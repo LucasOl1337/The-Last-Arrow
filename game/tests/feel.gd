@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_stop_and_turn()
 	_ice_still_slides()
 	_dodge_repeats()
+	_dodge_shape()
 	_jump()
 	_arrow_flight()
 	_sticking()
@@ -128,7 +129,7 @@ func _dodge_repeats() -> void:
 		_expect(ends.values().all(func(d: float) -> bool: return absf(d - first) < 0.01),
 				hero + ": the dodge ends on the same point both ways %s" % [ends])
 		var dash: float = R.HEROES[hero].dash
-		_expect(absf(first - dash * R.DASH * R.DT) < dash * R.DT, hero + ": dodge distance is its speed times its length")
+		_expect(absf(first - R.dash_travel(dash)) < dash * R.DT, hero + ": dodge distance follows its fading speed")
 		# Holding the way of the dodge keeps running; the other way answers at once.
 		var a := _arena(hero, 1500.0)
 		var f: Dictionary = a.state.fighters[0]
@@ -142,6 +143,49 @@ func _dodge_repeats() -> void:
 		var x: float = f.pos.x
 		a.step([{"move": Vector2.LEFT}])
 		_expect(f.vel.x < 0.0 and Maps.delta(Vector2(x, 0), f.pos).x <= 0.0, hero + ": turning out of a dodge has no drag")
+
+
+## The dodge bursts out and fades, an upward one rises about as high as a jump,
+## and a fresh press cancels it keeping its speed.
+func _dodge_shape() -> void:
+	for hero: String in R.ROSTER:
+		var dash: float = R.HEROES[hero].dash
+		var a := _arena(hero, 1425.0)
+		var f: Dictionary = a.state.fighters[0]
+		var y: float = f.pos.y
+		a.step([{"jump": true, "jump_held": true}])
+		var jump := 0.0
+		for i in 120:
+			a.step([{"jump_held": true}])
+			jump = maxf(jump, y - f.pos.y)
+		a = _arena(hero, 1425.0)
+		f = a.state.fighters[0]
+		a.step([{"dash": true, "move": Vector2.UP}])
+		_expect(is_equal_approx(-f.vel.y, dash * R.DASH_BURST), hero + ": the dodge bursts out")
+		_hold(a, {"move": Vector2.UP}, R.DASH - 1)
+		_expect(f.action == "dash" and absf(-f.vel.y - dash * R.DASH_FADE) < 1.0,
+				hero + ": the dodge fades to %.0f u/s on its last tick (%.0f)" % [dash * R.DASH_FADE, -f.vel.y])
+		var rise := 0.0
+		for i in 120:
+			a.step([{"move": Vector2.UP}])
+			rise = maxf(rise, y - f.pos.y)
+		_expect(rise > jump * 0.75 and rise < jump * 1.1,
+				hero + ": a dodge upward rises about a jump (%.2f of %.2f tiles)" % [rise / Maps.TILE, jump / Maps.TILE])
+		# A fresh press cancels: speed kept, no more catching, next dodge after the rest.
+		a = _arena(hero, 1500.0)
+		f = a.state.fighters[0]
+		a.step([{"dash": true, "move": Vector2.RIGHT}])
+		_hold(a, {"move": Vector2.RIGHT}, R.DASH_CHORD)
+		_expect(f.action == "dash", hero + ": an early press is still part of the dodge")
+		var speed: float = f.vel.x
+		a.step([{"dash": true, "move": Vector2.RIGHT}])
+		_expect(f.action != "dash" and f.vel.x > R.HEROES[hero].run and f.vel.x <= speed,
+				hero + ": a cancel keeps the dodge speed (%.0f u/s)" % f.vel.x)
+		_expect(f.invuln == 0.0 and f.dash_cd <= R.DASH_REST,
+				hero + ": a cancel drops the protection and readies the next dodge sooner")
+		_hold(a, {"move": Vector2.RIGHT}, ceili(R.DASH_REST * R.HZ) + 1)
+		a.step([{"dash": true, "move": Vector2.LEFT}])
+		_expect(f.action == "dash" and f.vel.x < 0.0, hero + ": a new dodge after the rest")
 
 
 func _jump() -> void:
