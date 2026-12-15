@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4104
+const VERSION := 0x544c4105
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -21,7 +21,7 @@ const PHASES := ["countdown", "playing", "roundover", "matchover"]
 const ACTIONS := ["idle", "run", "jump", "fall", "dash", "aim", "shoot", "melee", "ult", "death", "crouch"]
 const ARROWS := ["normal", "bolt", "bomb"]
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
-		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "thread", "crack"]
+		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack"]
 const KINDS := ARROWS + HEROES + ["melee"]
 const CAUSES := ["arrow", "bolt", "bomb", "stomp", "echo", "melee"] + HEROES + ["curtain"]
 const OPTIONAL := ["target", "kind", "cause", "dir", "point", "radius", "delay"]
@@ -37,7 +37,8 @@ static func config(source: Dictionary) -> Dictionary:
 	if not heroes is Array or heroes.size() < 2 or heroes[0] not in HEROES or heroes[1] not in HEROES:
 		return {}
 	var room := {
-		"humans": 2, "bots": 0, "characters": [heroes[0], heroes[1], HEROES[2], HEROES[3]],
+		# Only two archers play a LAN duel. The spare slots repeat the roster.
+		"humans": 2, "bots": 0, "characters": [heroes[0], heroes[1], HEROES[0], HEROES[1]],
 		"map": source.get("map", "moss"), "mode": source.get("mode", "versus"),
 		"target": source.get("target", 5), "difficulty": source.get("difficulty", "normal"),
 		"seed": source.get("seed", 1),
@@ -181,7 +182,7 @@ func _event(e: Dictionary) -> Dictionary:
 	if event.type in ["chest_open", "chest_spawn", "shoot", "impact", "pickup", "catch"] \
 			and event.get("kind") not in ARROWS:
 		_valid = false
-	if event.type == "explosion" and event.get("kind") not in ["bomb", "storm", "kaze", "akane"]:
+	if event.type == "explosion" and event.get("kind") not in ["bomb", "storm"]:
 		_valid = false
 	# Only the closing curtain kills without an attacker.
 	if event.actor == -1 and event.type not in ["chest_spawn", "round", "victory", "crack"] \
@@ -190,8 +191,6 @@ func _event(e: Dictionary) -> Dictionary:
 	if event.type == "kill" and not event.has_all(["target", "cause"]):
 		_valid = false
 	if event.type in ["melee", "echo"] and not event.has("dir"):
-		_valid = false
-	if event.type == "thread" and (event.get("kind") != "tsuki" or not event.has_all(["point", "radius"])):
 		_valid = false
 	return event
 

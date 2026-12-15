@@ -67,13 +67,12 @@ func _run() -> void:
 	var burst := _peak()
 	_check(burst > .01, "Efeitos audíveis sem música")
 	_check(burst <= 1.0, "Pico do conjunto de efeitos")
-	var tsuki := {"fighters":[{"hero":"tsuki"}]}
-	for event in ["ult","thread"]:
+	for hero in ["mizu", "storm"]:
 		bus.clear_buffer()
-		audio.record([{"type":event,"actor":0}], tsuki)
+		audio.record([{"type":"ult","actor":0}], {"fighters":[{"hero":hero}]})
 		await create_timer(.52).timeout
 		var peak := _peak()
-		_check(peak > .01 and peak <= 1.0, "Fio Lunar audível: " + event)
+		_check(peak > .01 and peak <= 1.0, "Poder audível: " + hero)
 	var cursor := audio._next
 	prefs.muted = true
 	audio.apply(prefs)

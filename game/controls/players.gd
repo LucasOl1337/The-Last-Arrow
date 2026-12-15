@@ -354,7 +354,7 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 const RUMBLE := {
 	"shoot": [.16, .05, .046], "dash": [.31, .08, .073], "boost": [.38, .18, .082],
 	"catch": [.68, .28, .096], "ult": [.25, .46, .125], "kill": [.4, .64, .14],
-	"melee": [.28, .16, .065], "thread": [.5, .1, .08],
+	"melee": [.28, .16, .065],
 }
 
 

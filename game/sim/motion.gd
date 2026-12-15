@@ -87,7 +87,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.boost
 		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, input.get("jump_held", false), launch)
 	_integrate(f, m)
-	if m.ult >= 0 and f.hero in ["storm", "kaze", "tsuki"]:
+	if m.ult >= 0 and f.hero == "storm":
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
 	f.action = _action(f, m)

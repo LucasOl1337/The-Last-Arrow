@@ -127,55 +127,12 @@ func _in_arc(f: Dictionary, p: Vector2, reach: float, threshold: float) -> bool:
 
 
 func _release(f: Dictionary, stats: Dictionary) -> void:
-	if f.hero == "tsuki":
-		_lunar_thread(f, stats)
-		return
-	if f.hero == "akane":
-		_blast(f.ult_point, f.id, "akane", stats.radius)
-		return
-	if f.hero == "storm":
-		_blast(f.pos, f.id, "storm", stats.radius)
-		for a: Dictionary in state.arrows:
-			if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
-				_sever(a, f)
-		return
-	# Kaze sends incoming arrows back down the chosen lane. No tracking.
-	events.append({"type": "explosion", "pos": f.pos, "actor": f.id, "dir": f.aim,
-			"kind": "kaze", "radius": stats.radius})
-	for other: Dictionary in state.fighters:
-		if other.id != f.id and other.alive and _in_arc(f, other.pos, stats.radius, 0.84):
-			_hit(other, f.id, "kaze")
+	# Storm's discharge: a blast around the body that also severs the
+	# arrows already in flight inside its radius.
+	_blast(f.pos, f.id, "storm", stats.radius)
 	for a: Dictionary in state.arrows:
-		if not a.stuck and a.owner != f.id and _in_arc(f, a.pos, stats.radius, 0.84):
-			events.append({"type": "clash", "pos": a.pos, "actor": f.id, "target": a.owner,
-					"kind": "kaze", "dir": f.aim})
-			a.owner = f.id
-			a.vel = f.aim * R.SPEED
-			a.angle = f.aim.angle()
-			a.hits = 0
-			a.age = 0.0
-
-
-# The thread follows the angle committed at wind-up. Project into one
-# unwrapped segment so the effect, hits and retrieval agree across a seam.
-func _lunar_thread(f: Dictionary, stats: Dictionary) -> void:
-	var length := Maps.delta(f.pos, f.ult_point).length()
-	events.append({"type":"thread", "actor":f.id, "kind":"tsuki", "pos":f.pos,
-			"point":f.ult_point, "radius":stats.radius})
-	for other: Dictionary in state.fighters:
-		if other.id != f.id and other.alive and _on_thread(f, other.pos, length, stats.radius):
-			_hit(other, f.id, "tsuki")
-	for i in range(state.arrows.size() - 1, -1, -1):
-		var a: Dictionary = state.arrows[i]
-		if a.stuck and _on_thread(f, a.pos, length, stats.radius) and _give(f, a.kind):
-			state.arrows.remove_at(i)
-			events.append({"type":"pickup", "actor":f.id, "kind":a.kind, "pos":a.pos})
-
-
-func _on_thread(f: Dictionary, point: Vector2, length: float, radius: float) -> bool:
-	var d := Maps.delta(f.pos, point)
-	var along := d.dot(f.aim)
-	return along >= 0 and along <= length and absf(d.cross(f.aim)) <= radius and grid.clear_line(f.pos, point)
+		if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
+			_sever(a, f)
 
 
 func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:

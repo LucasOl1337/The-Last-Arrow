@@ -26,7 +26,7 @@ func _check(condition: bool, message: String) -> void:
 func _actor(id: int, action: String, feet: Vector2, facing: int) -> Dictionary:
 	var h := R.LOW if action == "crouch" else R.HALF
 	return {
-		"hero": HEROES[id], "id": id % 4, "alive": action != "death", "half": h,
+		"hero": HEROES[id % HEROES.size()], "id": id % 4, "alive": action != "death", "half": h,
 		"pos": feet - Vector2(0, h.y), "vel": Vector2(400 * facing, 0), "grounded": true,
 		"facing": facing, "aim": Vector2(facing, 0), "invuln": 0.0, "action": action, "anim": 0.0,
 	}
@@ -49,7 +49,7 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 64, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [164, 218, 115, 117, 205][id], "Total de poses de " + hero)
+	_check(total == [164, 218][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
@@ -60,7 +60,7 @@ func _check_atlas(id: int) -> void:
 					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés")
 				if action in ["jump", "fall"]:
 					_check(frame[3] > 15, hero + " precisa aparecer de corpo inteiro no ar")
-			if action in ["aim","shoot"] or (hero == "tsuki" and action == "ult"):
+			if action in ["aim","shoot"]:
 				for j in 5:
 					actor.aim = Vector2.from_angle((j - 2) * PI * .25)
 					if left:

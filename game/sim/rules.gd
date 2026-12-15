@@ -58,7 +58,7 @@ const CHEST_HALF := 43.3 * 0.5
 const ICE_PUSH := 1700.0
 const ICE_GRIP := 760.0
 const CRACK_FUSE := 36
-const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
+const ROSTER := ["mizu", "storm"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
 ## Reach in the slower attacks compensates for their longer recovery.
@@ -72,21 +72,6 @@ const HEROES := {
 		"run": 342.0, "jump": 860.0, "gravity": 1760.0, "dash": 865.0, "inherit": 0.45,
 		"shot": 24, "melee": 50, "melee_cd": 0.68, "reach": 98.0,
 		"ult": 54, "impact": 29, "radius": 155.0, "range": 0.0,
-	},
-	"kaze": {
-		"run": 430.0, "jump": 865.0, "gravity": 1430.0, "dash": 1020.0, "inherit": 0.8,
-		"shot": 19, "melee": 28, "melee_cd": 0.42, "reach": 78.0,
-		"ult": 38, "impact": 24, "radius": 230.0, "range": 230.0,
-	},
-	"akane": {
-		"run": 392.0, "jump": 840.0, "gravity": 1600.0, "dash": 965.0, "inherit": 0.65,
-		"shot": 22, "melee": 34, "melee_cd": 0.50, "reach": 84.0,
-		"ult": 68, "impact": 53, "radius": 102.0, "range": 240.0,
-	},
-	"tsuki": {
-		"run": 417.0, "jump": 875.0, "gravity": 1570.0, "dash": 1000.0, "inherit": 0.7,
-		"shot": 21, "melee": 27, "melee_cd": 0.43, "reach": 76.0,
-		"ult": 59, "impact": 34, "radius": 33.0, "range": 366.0,
 	},
 }
 

@@ -140,26 +140,16 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 
 
 func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -> Vector2:
-	# Akane's seal lands at a fixed distance unless stopped by terrain.
-	# Aim once at a likely landing point, then let the opponent escape.
-	if f.hero in ["akane", "storm", "tsuki"]:
+	# Storm discharges around itself: fire only when the opponent should
+	# still be inside the blast at impact. Mizu lunges along a straight lane.
+	if f.hero == "storm":
 		var t: float = stats.impact * R.DT
 		var travel: Vector2 = rival.vel * t * 0.72
 		if not rival.grounded:
 			travel.y += R.HEROES[rival.hero].gravity * t * t * 0.33
-		var expected := grid.trace(rival.pos, travel)
-		var future := Maps.delta(f.pos, expected)
-		if f.hero == "tsuki":
-			if future.length() <= stats.range and grid.clear_line(f.pos, expected):
-				return future.normalized()
-		elif f.hero == "storm":
-			if d.length() < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
-				return d.normalized()
-		elif future.length() < stats.range + stats.radius:
-			var dir := future.normalized()
-			var mark := grid.trace(f.pos, dir * stats.range)
-			if Maps.delta(mark, expected).length() < stats.radius * 0.90:
-				return dir
+		var future := Maps.delta(f.pos, grid.trace(rival.pos, travel))
+		if d.length() < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
+			return d.normalized()
 	elif d.length() < stats.range + 12.0:
 		return d.normalized()
 	return Vector2.ZERO
@@ -229,11 +219,10 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 			target = other.id
 			goal = other.pos
 
-	# Storm presses in, Kaze seeks high ground, Akane pursues supplies and
-	# Mizu changes lanes often. Tsuki keeps an open lane for her thread.
+	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 226.0, "kaze": 362.0, "akane": 298.0, "mizu": 290.0, "tsuki": 332.0}[f.hero] + preferred
+		var stance: float = {"storm": 226.0, "mizu": 290.0}[f.hero] + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))
@@ -244,7 +233,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 			goal = patrol
 		elif nearest < tune.range - 15.0 and grid.clear_line(f.pos, goal):
 			goal = f.pos
-	var supply := 460.0 if f.hero == "akane" else 160.0
+	var supply := 160.0
 	if f.ammo.is_empty():
 		supply = minf(nearest * 1.3, 625.0)
 	if f.ammo.size() < R.MAX_AMMO:
@@ -328,8 +317,6 @@ func _perch(f: Dictionary) -> Vector2:
 		if d.y < -225.0 or absf(d.x) > 465.0 or d.length() < 60:
 			continue
 		var score := rng.randf_range(0.0, 330.0) - absf(d.y) * 0.25
-		if f.hero == "kaze":
-			score -= d.y * 0.8
 		if score > weight:
 			weight = score
 			best = center

@@ -9,7 +9,7 @@ const Combat = preload("res://sim/combat.gd")
 const Bot = preload("res://sim/bot.gd")
 const HEROES = R.HEROES
 const DT = R.DT
-const DEFAULT_ROSTER := ["mizu", "storm", "kaze", "akane"]
+const DEFAULT_ROSTER := ["mizu", "storm", "mizu", "storm"]
 
 var state: Dictionary = {}
 var events: Array = []
