@@ -3,6 +3,7 @@ extends RefCounted
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const Arsenal = preload("res://sim/arsenal.gd")
+const Variants = preload("res://sim/variants.gd")
 const CHEST_SIZE := Vector2(R.CHEST_HALF, 22.0)
 const LOOT_DELAY := 24  # 0.20 s to see the item before it can be collected.
 
@@ -12,24 +13,66 @@ var motion: Array
 var grid: Maps
 var rng: RandomNumberGenerator
 var gimmicks: Variant = null
+var variants: Dictionary = {}
 var next_arrow := 1
 var hits := {}
 
 
 func _init(world: Dictionary, log: Array, runtime: Array, map_data: Maps,
-		rand: RandomNumberGenerator = null, gimmick_engine: Variant = null) -> void:
+		rand: RandomNumberGenerator = null, gimmick_engine: Variant = null,
+		active_variants: Dictionary = {}) -> void:
 	state = world
 	events = log
 	motion = runtime
 	grid = map_data
 	rng = rand if rand != null else RandomNumberGenerator.new()
 	gimmicks = gimmick_engine
+	variants = active_variants
+
+
+func _same_team(a_id: int, b_id: int) -> bool:
+	if state.mode != "team_deathmatch" or a_id < 0 or b_id < 0:
+		return false
+	if a_id >= state.fighters.size() or b_id >= state.fighters.size():
+		return false
+	var ta: int = state.fighters[a_id].get("team", -1)
+	var tb: int = state.fighters[b_id].get("team", -2)
+	return ta >= 0 and ta == tb
+
+
+func _friendly_blocked(actor: int, target_id: int) -> bool:
+	if variants.is_empty():
+		return false
+	if not Variants.is_active(variants, "NoFriendlyFire"):
+		return false
+	return actor == target_id or _same_team(actor, target_id)
 
 
 func step() -> void:
 	# Each fighter gets to finish this tick's input. A simultaneous hit trades
 	# instead of being decided by player slot or projectile insertion order.
 	hits.clear()
+	var has_v := not variants.is_empty()
+	if has_v:
+		for f: Dictionary in state.fighters:
+			var m: Dictionary = motion[f.id]
+			if f.alive:
+				var drop_kind: String = m.get("clumsy_drop", "")
+				if not drop_kind.is_empty():
+					m.clumsy_drop = ""
+					var da := _arrow(f.id, drop_kind, f.pos, Vector2.ZERO)
+					_drop(da, -f.facing * 90.0)
+				var cursed: String = m.get("cursed_kill", "")
+				if not cursed.is_empty():
+					m.cursed_kill = ""
+					hits[f.id] = {"actor": f.id, "cause": cursed}
+			else:
+				var fuse: int = m.get("corpse_fuse", -1)
+				if fuse > 0:
+					m.corpse_fuse = fuse - 1
+					if m.corpse_fuse == 0 and not m.get("corpse_used", false):
+						m.corpse_used = true
+						_blast(f.pos, f.id, "corpse_bomb", R.BOMB_RADIUS)
 	_pickups()
 	for f: Dictionary in state.fighters:
 		if not f.alive or f.get("imprisoned", false):
@@ -46,16 +89,20 @@ func step() -> void:
 	_echoes()
 	_projectiles()
 	Arsenal.step_traps(state, self)
+	if has_v and Variants.is_active(variants, "InfiniteBrambles"):
+		for b: Dictionary in state.get("brambles", []):
+			b.life = maxf(float(b.get("life", 1.0)), 2.0)
 	Arsenal.step_brambles(state, motion, self)
 	Arsenal.step_prisms(state, events, grid, motion, self)
 	Arsenal.step_shocks(state)
-	Arsenal.step_orbs(state, events, grid, self, R.curtain(state.mode, state.phase, state.remaining))
+	var no_limit := has_v and Variants.is_active(variants, "NoTimeLimit")
+	Arsenal.step_orbs(state, events, grid, self, R.curtain(state.mode, state.phase, state.remaining, no_limit))
 	Arsenal.step_slowmo(state)
 	var killed_any := false
 	for id: int in hits:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
 		killed_any = true
-	if killed_any and state.mode in ["versus", "last"]:
+	if killed_any and state.mode in ["versus", "last", "team_deathmatch", "warlord"]:
 		var alive_count := 0
 		for f: Dictionary in state.fighters:
 			if f.alive:
@@ -97,7 +144,7 @@ func hazard(f: Dictionary) -> void:
 func kill_hazard(f: Dictionary, cause: String, actor: int = -1, bypass_shield: bool = false) -> void:
 	if not f.alive or f.invuln >= 0.000001:
 		return
-	if not bypass_shield and _protected(f):
+	if not bypass_shield and _protected(f, actor):
 		return
 	_kill(f, actor, cause)
 
@@ -112,7 +159,7 @@ func trigger_explosion(center: Vector2, actor: int, kind: String, radius: float)
 	hits = prev_hits
 
 
-func _protected(f: Dictionary) -> bool:
+func _protected(f: Dictionary, breaker := -1) -> bool:
 	if f.invuln >= 0.000001:
 		return true
 	if not f.get("shield", false):
@@ -120,7 +167,10 @@ func _protected(f: Dictionary) -> bool:
 	f.shield = false
 	# Let the hero get out of the contact that broke the shield.
 	f.invuln = 0.5
-	events.append({"type": "shield_break", "actor": f.id, "pos": f.pos, "kind": "shield"})
+	var ev := {"type": "shield_break", "actor": f.id, "pos": f.pos, "kind": "shield"}
+	if breaker >= 0 and breaker != f.id:
+		ev["breaker"] = breaker
+	events.append(ev)
 	return true
 
 
@@ -135,14 +185,25 @@ func _targets() -> Array:
 func _targetable(target: Dictionary, actor: int) -> bool:
 	if _pve():
 		return target.hp > 0 and target.spawn <= 0.0 and target.get("vulnerable", true)
-	return target.alive and target.id != actor
+	if not target.alive or target.id == actor:
+		return false
+	if _friendly_blocked(actor, target.id):
+		return false
+	return true
 
 
 ## Long-lived attacks keep their own list, not a global damage cooldown. Two
 ## heroes can hit the same monster simultaneously, even if its flash is active.
 func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}) -> void:
 	if not _pve():
-		if target.alive and not hits.has(target.id) and not _protected(target):
+		if _friendly_blocked(actor, target.id):
+			return
+		if target.alive and not hits.has(target.id) and not _protected(target, actor):
+			if not variants.is_empty() and Variants.is_active(variants, "GunnStyle") and target.get("hp", 1) > 1:
+				target.hp -= 1
+				target.invuln = 0.5
+				events.append({"type": "shield_break", "actor": target.id, "pos": target.pos, "kind": "shield"})
+				return
 			hits[target.id] = {"actor": actor, "cause": cause}
 		return
 	if not attack.is_empty():
@@ -200,6 +261,8 @@ func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}
 
 
 func _kill(f: Dictionary, actor: int, cause: String) -> void:
+	if not f.alive:
+		return
 	f.alive = false
 	f.charging = false
 	f.action = "death"
@@ -218,9 +281,13 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 	for a: Dictionary in state.arrows:
 		if a.kind == "trigger" and a.get("armed", false) and a.owner == f.id:
 			a.armed = false
+	var m: Dictionary = motion[f.id]
 	if state.mode == "headhunter":
 		f.respawn = R.RESPAWN * R.DT
-		motion[f.id].respawn = R.RESPAWN
+		m.respawn = R.RESPAWN
+	if not variants.is_empty() and Variants.is_active(variants, "ExplodingCorpses", f.id):
+		m.corpse_fuse = 90
+		m.corpse_used = false
 	if actor != f.id and actor >= 0:
 		var attacker: Dictionary = state.fighters[actor]
 		attacker.kills += 1
@@ -228,12 +295,23 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 			attacker.stomps += 1
 		if state.mode == "headhunter":
 			attacker.score += 1
+	elif state.mode == "headhunter":
+		# REA Headhunters rule: suicide penalizes -1 point.
+		f.score -= 1
 	events.append({"type": "kill", "pos": f.pos, "actor": actor, "target": f.id, "cause": cause})
 	var n: int = f.ammo.size()
 	for i in n:
 		var a := _arrow(f.id, f.ammo[i], f.pos, Vector2.ZERO)
 		_drop(a, (i - (n - 1) * 0.5) * 74.0)
 	f.ammo.clear()
+
+
+func detonate_corpse(f: Dictionary) -> void:
+	var m: Dictionary = motion[f.id]
+	if not f.alive and not m.get("corpse_used", false):
+		m.corpse_used = true
+		m.corpse_fuse = -1
+		_blast(f.pos, f.id, "corpse_bomb", R.BOMB_RADIUS)
 
 
 func _close_combat() -> void:
@@ -285,9 +363,10 @@ func _close_combat() -> void:
 			if f.vel.y <= 65.0 or (not campaign and other.invuln > 0):
 				continue
 			var half: Vector2 = Vector2.ONE * other.radius if campaign else other.half
+			var big_pad := 12.0 if (not campaign and other.get("big_head", false)) else 0.0
 			var d := Maps.delta(f.pos, other.pos)
 			var contact: float = f.half.y + half.y
-			if absf(d.x) > f.half.x + half.x - 2.0 or d.y > contact + 1.0 or d.y <= contact * 0.5:
+			if absf(d.x) > f.half.x + half.x - 2.0 + big_pad or d.y > contact + 1.0 or d.y <= contact * 0.5:
 				continue
 			var before := Maps.delta(m.previous, other.pos if campaign else motion[other.id].previous)
 			if before.y >= contact - 5.0 and d.y < before.y and grid.clear_line(f.pos, other.pos):
@@ -295,6 +374,7 @@ func _close_combat() -> void:
 				f.vel.y = -550.0
 				m.jump_cut = false
 				m.air_dash = true
+				m.dash_saved = true
 
 
 func _blade_reach(f: Dictionary, m: Dictionary, stats: Dictionary) -> float:
@@ -400,11 +480,13 @@ func _nyx_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 
 func _blast(center: Vector2, actor: int, kind: String, radius: float, attack: Dictionary = {}) -> void:
 	events.append({"type": "explosion", "pos": center, "actor": actor, "kind": kind, "radius": radius})
-	var self_hit := kind in ["bomb", "super_bomb", "trigger", "bomb_trap"]
+	var self_hit := kind in ["bomb", "super_bomb", "trigger", "bomb_trap", "corpse_bomb"]
 	var super_cross := kind == "super_bomb"
 	for target: Dictionary in _targets():
 		var owner := -1 if self_hit else actor
 		if not _targetable(target, owner):
+			continue
+		if _friendly_blocked(actor, target.id):
 			continue
 		var d := Maps.delta(center, target.pos)
 		var inside := d.length_squared() <= radius * radius
@@ -585,7 +667,9 @@ func _sever(a: Dictionary, f: Dictionary) -> void:
 func _projectiles() -> void:
 	var flying: Array[Dictionary] = []
 	var steps := 1
-	var reach := R.curtain(state.mode, state.phase, state.remaining)
+	var has_v := not variants.is_empty()
+	var no_limit := has_v and Variants.is_active(variants, "NoTimeLimit")
+	var reach := R.curtain(state.mode, state.phase, state.remaining, no_limit)
 	for i in range(state.arrows.size() - 1, -1, -1):
 		var a: Dictionary = state.arrows[i]
 		a.age += R.DT
@@ -610,7 +694,8 @@ func _projectiles() -> void:
 			a.drill_time += R.DT
 			var spd := minf(Arsenal.DRILL_MAX_SPEED, a.vel.length() + Arsenal.DRILL_ACCEL * R.DT)
 			a.vel = a.drill_dir * spd
-			if a.drill_time >= Arsenal.DRILL_MAX_TIME:
+			var inf_drill := has_v and Variants.is_active(variants, "InfiniteDrills")
+			if not inf_drill and a.drill_time >= Arsenal.DRILL_MAX_TIME:
 				a.drilling = false
 				a.pos = a.last_open
 				_drop(a, 0.0)
@@ -618,10 +703,13 @@ func _projectiles() -> void:
 		else:
 			if a.get("drill_after", 0.0) > 0.0:
 				a.drill_after = maxf(0.0, a.drill_after - R.DT)
-			var grav_mult: float = gimmicks.data.gravity_mult if gimmicks != null else 1.0
-			a.vel.y += Arsenal.arrow_gravity(a.kind, a.age, false, a.get("drill_after", 0.0)) * grav_mult * R.DT
+			var anti_grav := has_v and Variants.is_active(variants, "AntiGravityArrows", a.owner)
+			if not anti_grav:
+				var grav_mult: float = gimmicks.data.gravity_mult if gimmicks != null else 1.0
+				a.vel.y += Arsenal.arrow_gravity(a.kind, a.age, false, a.get("drill_after", 0.0)) * grav_mult * R.DT
 			if a.kind == "bolt":
-				_bolt_steer(a, reach)
+				if not (has_v and Variants.is_active(variants, "NoSeekingArrows", a.owner)):
+					_bolt_steer(a, reach)
 			else:
 				_seek(a, reach)
 		a.angle = a.vel.angle()
@@ -648,7 +736,7 @@ func _projectiles() -> void:
 					if a.get("drilling", false):
 						a.pos = p
 						continue
-					elif not a.get("drilled", false):
+					elif not a.get("drilled", false) or (has_v and Variants.is_active(variants, "InfiniteDrills")):
 						a.drilling = true
 						a.drill_time = 0.0
 						a.drill_dir = a.vel.normalized()
@@ -659,7 +747,7 @@ func _projectiles() -> void:
 						continue
 			elif not solid and a.kind == "drill" and a.get("drilling", false):
 				a.drilling = false
-				a.drilled = true
+				a.drilled = not (has_v and Variants.is_active(variants, "InfiniteDrills"))
 				a.drill_after = Arsenal.DRILL_AFTER_LIFE
 				a.vel = a.drill_dir * maxf(a.vel.length(), Arsenal.DRILL_MAX_SPEED)
 				a.pos = p
@@ -668,8 +756,11 @@ func _projectiles() -> void:
 						"dir": a.drill_dir})
 				continue
 			if solid and a.kind == "laser":
-				if a.bounces > 0:
+				var inf_laser := has_v and Variants.is_active(variants, "InfiniteLasers")
+				if inf_laser or a.bounces > 0:
 					_laser_bounce(a, prev, p)
+					if inf_laser:
+						a.bounces = maxi(a.bounces, 1)
 				else:
 					a.stuck = true
 					a.spent = true
@@ -705,6 +796,8 @@ func _projectiles() -> void:
 		if a.get("spent", false):
 			state.arrows.erase(a)
 		elif not a.stuck and a.age >= _max_flight_age(a.kind):
+			if a.kind == "laser" and has_v and Variants.is_active(variants, "InfiniteLasers"):
+				continue
 			a.pos = a.last_open
 			if a.kind in ["bomb", "super_bomb"]:
 				_arm_bomb(a)
@@ -787,18 +880,24 @@ func _bolt_steer(a: Dictionary, reach: float) -> void:
 func _seek(a: Dictionary, reach: float) -> void:
 	if a.owner < 0 or a.owner >= state.fighters.size() or not state.fighters[a.owner].alive:
 		return
+	var has_v := not variants.is_empty()
+	if has_v and Variants.is_active(variants, "NoSeekingArrows", a.owner):
+		return
 	var speed: float = a.vel.length()
 	if speed < 1.0:
 		return
+	var mult := 2.0 if (has_v and Variants.is_active(variants, "SuperSeekingArrows", a.owner)) else 1.0
 	var heading: Vector2 = a.vel / speed
-	var seek_range := Arsenal.FEATHER_SEEK_RANGE if a.kind == "feather" else R.SEEK_RANGE
+	var seek_range := (Arsenal.FEATHER_SEEK_RANGE if a.kind == "feather" else R.SEEK_RANGE) * mult
 	var seek_cone := Arsenal.FEATHER_SEEK_CONE if a.kind == "feather" else R.SEEK_CONE
-	var seek_turn := Arsenal.FEATHER_SEEK_TURN if a.kind == "feather" \
-			else (Arsenal.LASER_SEEK_TURN if a.kind == "laser" else R.SEEK_TURN)
+	var seek_turn := (Arsenal.FEATHER_SEEK_TURN if a.kind == "feather" \
+			else (Arsenal.LASER_SEEK_TURN if a.kind == "laser" else R.SEEK_TURN)) * mult
 	var best := Vector2.ZERO
 	var nearest := seek_range * seek_range
 	for f: Dictionary in _targets():
 		if not _targetable(f, a.owner) or (a.has("struck") and f.id in a.struck):
+			continue
+		if state.mode == "team_deathmatch" and _same_team(a.owner, f.id):
 			continue
 		var d := Maps.delta(a.pos, f.pos)
 		if reach > 0.0 and absf(d.x - (f.pos.x - a.pos.x)) > 0.5:
@@ -890,6 +989,7 @@ func _contact(a: Dictionary) -> void:
 				and absf(d.x) <= Arsenal.DODGE_CATCH_HALF.x and absf(d.y) <= Arsenal.DODGE_CATCH_HALF.y:
 			f.catches += 1
 			m.catch_delay = Arsenal.DODGE_CATCH_DELAY
+			m.dash_saved = true
 			events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": a.kind,
 					"target": a.owner})
 			if a.kind == "bolt":
@@ -950,7 +1050,7 @@ func _arrow_hit(a: Dictionary, target: Dictionary) -> void:
 				Arsenal.spawn_prism(state, events, target, a.owner, true)
 				a.stuck = true
 				a.spent = true
-			elif _protected(target):
+			elif _protected(target, a.owner):
 				_drop(a, 0.0)
 			else:
 				Arsenal.spawn_prism(state, events, target, a.owner, false)
@@ -964,6 +1064,7 @@ func _arrow_hit(a: Dictionary, target: Dictionary) -> void:
 				var push: Vector2 = a.vel.normalized() if a.vel.length_squared() > 1.0 else Vector2.RIGHT
 				target.vel = Vector2(push.x * Arsenal.TOY_KNOCKBACK, minf(target.vel.y, -160.0))
 				target.grounded = false
+				events.append({"type": "hat_pop", "actor": a.owner, "target": target.id, "pos": target.pos})
 			events.append({"type": "clash", "pos": a.pos, "actor": a.owner,
 					"target": target.id, "kind": "toy", "dir": a.vel.normalized()})
 			_drop(a, -signf(a.vel.x) * 140.0)
@@ -990,9 +1091,10 @@ func _give(f: Dictionary, kind: String, next := false) -> bool:
 		return Arsenal.give_equipment(f, kind)
 	if Arsenal.is_orb(kind) or kind == "bomb_trap":
 		return true
+	var max_ammo := R.MAX_AMMO if variants.is_empty() else Variants.quiver_limit(variants, f.id)
 	# Keep legacy quivers FIFO. In the rift, a special is ready immediately.
 	var priority := kind == "drill" or (kind != "normal" and (next or _physical_loot()))
-	if f.ammo.size() >= R.MAX_AMMO:
+	if f.ammo.size() >= max_ammo:
 		var index: int = f.ammo.rfind("normal")
 		if kind == "normal" or index < 0:
 			return false
@@ -1111,10 +1213,15 @@ func _pickups() -> void:
 				state.arrows.remove_at(i)
 				events.append({"type": "pickup", "pos": a.pos, "actor": f.id, "kind": a.kind})
 				break
+	var has_v := not variants.is_empty()
 	for i in range(state.chests.size() - 1, -1, -1):
 		var c: Dictionary = state.chests[i]
 		_move_loot(c)
 		var ctype: String = c.get("chest_type", "normal")
+		if has_v and Variants.is_active(variants, "BottomlessTreasure"):
+			ctype = "bottomless"
+		elif has_v and Variants.is_active(variants, "AlwaysBigTreasure") and not c.get("open", false):
+			ctype = "large"
 		# Bottomless chest re-arms periodically after dispensing an item.
 		if ctype == "bottomless" and c.get("rearm", 0) > 0:
 			c.rearm -= 1
@@ -1128,7 +1235,7 @@ func _pickups() -> void:
 			var timer: int = c.get("auto_timer", Arsenal.AUTO_OPEN_TICKS) - 1
 			c["auto_timer"] = timer
 			if timer <= 0:
-				if c.kind == "bomb_trap":
+				if c.kind == "bomb_trap" or (has_v and Variants.is_active(variants, "BombChests")):
 					state.chests.remove_at(i)
 					Arsenal.spawn_bomb_trap(state, events, c.pos, -1)
 					continue
@@ -1147,13 +1254,8 @@ func _pickups() -> void:
 			var d := Maps.delta(f.pos, c.pos)
 			if absf(d.x) > R.CHEST_REACH.x or absf(d.y) > R.CHEST_REACH.y or not grid.clear_line(f.pos, c.pos):
 				continue
-			# Large chest spits 3 items in a fan arc!
-			if ctype == "large" and not c.get("open", false):
-				state.chests.remove_at(i)
-				_open_large_chest(c, f.id)
-				break
-			# Bomb trap ignites immediately on opening!
-			if c.kind == "bomb_trap":
+			# Bomb trap (or BombChests variant) ignites immediately on opening!
+			if c.kind == "bomb_trap" or (has_v and Variants.is_active(variants, "BombChests")):
 				if ctype == "bottomless":
 					c.open = true
 					c.rearm = Arsenal.BOTTOMLESS_COOLDOWN
@@ -1161,6 +1263,11 @@ func _pickups() -> void:
 				else:
 					state.chests.remove_at(i)
 					Arsenal.spawn_bomb_trap(state, events, c.pos, f.id)
+				break
+			# Large chest (or AlwaysBigTreasure variant) spits 3 items in a fan arc!
+			if ctype == "large" and not c.get("open", false):
+				state.chests.remove_at(i)
+				_open_large_chest(c, f.id)
 				break
 			if _physical_loot() and not c.get("open", false):
 				c.open = true

@@ -20,6 +20,7 @@ const LIFE := {
 	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
 	"shock": .36, "orb": .65, "prism": .35, "prism_break": .38, "bramble": .30,
 	"flap": .18, "ledge": .16,
+	"revive": .50, "chalice_capture": .60, "ghost_banish": .32, "hat_pop": .28,
 }
 ## Shards of cracked ice as it gives way.
 const SHARD := Color("bfefff")
@@ -299,11 +300,23 @@ func _draw() -> void:
 	if motion:
 		_lights()
 	for c in _state.chests:
+		if c.get("cooldown", 0) > 0:
+			continue
 		if c.get("open", false):
 			_loot(c.pos, c.kind)
 		else:
 			_chest(c.pos)
 			ArsenalArt.draw_chest_badge(self, c, _clock)
+			if c.get("preview", false):
+				_loot(c.pos + Vector2(0, -34.0), c.kind)
+	if _state.has("chalice"):
+		_draw_chalice(_state.chalice)
+	for t: Dictionary in _state.get("targets", []):
+		if t.alive:
+			_draw_target(t)
+	for g: Dictionary in _state.get("ghosts", []):
+		_draw_ghost(g)
+	var show_cd: bool = "ShowDodgeCooldown" in _state.get("variants_active", [])
 	for f in _state.fighters:
 		if not f.alive:
 			continue
@@ -312,6 +325,11 @@ func _draw() -> void:
 		if f.get("shield", false):
 			_ward(f.pos)
 		ArsenalArt.draw_fighter_gear(self, f, _clock, motion)
+		if show_cd and f.dash_cd > 0.0:
+			var frac := clampf(1.0 - f.dash_cd / Rules.DASH_CD, 0.0, 1.0)
+			var bar := _cell(f.pos + Vector2(0, -f.half.y - 16.0))
+			_px(bar - Vector2i(10, 1), OUTLINE, 20, 3)
+			_px(bar - Vector2i(9, 0), Paint.GOLD, roundi(18.0 * frac), 1)
 		if f.get("charging", false) or f.action == "aim":
 			_aim_marker(f)
 		if motion and _state.phase == "playing":
@@ -328,6 +346,11 @@ func _draw() -> void:
 		_arrow(arrow)
 		ArsenalArt.draw_arrow_extras(self, arrow, _clock, motion)
 	ArsenalArt.draw_world(self, _state, _clock, motion)
+	var orbs: Dictionary = _state.get("orbs", {})
+	if float(_state.get("lava_y", -1.0)) > 0.0 and str(orbs.get("lava_phase", "idle")) == "idle":
+		_draw_lava(float(_state.lava_y))
+	if bool(_state.get("darkness", false)) and float(orbs.get("dark", 0.0)) <= 0.0:
+		_draw_darkness()
 	for entry in _rings:
 		_effect(entry.ev, entry.age / entry.life, entry.age)
 
@@ -1030,6 +1053,7 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				"player_ghost": Color("82f0ff"), "queen": Paint.GOLD, "cataclysm_core": Paint.GOLD,
 				"king_reaper": Color("e84a90"), "amaranth_captain": Color("6ef0d2"),
 				"root_hydra": Color("79e858"), "stone_colossus": Color("d8c29d"),
+				"target": Color("ff6c5c"),
 			}.get(e.kind, Color("ff8c55"))
 			size = 132.0 if boss else (64.0 if e.kind == "ram" else 50.0)
 			amount = 23 if boss else 9
@@ -1151,6 +1175,22 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			size = 26.0
 			if flash:
 				_spark(p, c.lerp(Paint.PALE, .5), 3)
+		"revive":
+			c = Paint.HINT
+			size = float(e.get("radius", Rules.SHOCK_RADIUS))
+			amount = 18
+			_ring(p, maxf(U, size * (0.2 + 0.8 * k)), 3 if flash else 2, _tone(c, fade))
+			if flash:
+				_spark(p, Paint.PALE, 10, Color.WHITE)
+		"chalice_capture":
+			c = Paint.GOLD
+			size = 110.0
+			amount = 24
+			_ring(p, maxf(U, size * (0.15 + 0.85 * k)), 3, _tone(c, fade))
+		"ghost_banish", "hat_pop":
+			c = Paint.PALE
+			size = 38.0
+			amount = 12
 		_: size = 26.0
 	if not motion:
 		amount = 4
@@ -1172,3 +1212,72 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			_px(cell, ink, 2, 2)
 		else:
 			_px(cell, ink)
+
+
+# --- Modes & Variants visuals (Trials Targets, TeamReviver, Chalice, Ghosts, Lava, Dark) ---
+
+func _draw_target(t: Dictionary) -> void:
+	var p: Vector2 = t.pos
+	var flash: bool = float(t.get("flash", 0.0)) > 0.0
+	var r: float = float(t.get("radius", 24.0))
+	var rim_c := Color.WHITE if flash else (Color("63efff") if t.kind == "moving" else Color("ff6c5c"))
+	for shift in _wrap(p, r + 14.0):
+		var q := p + shift
+		_disc(q, r, OUTLINE)
+		_disc(q, r - 3.0, rim_c)
+		_disc(q, r * 0.62, Paint.PALE)
+		_disc(q, r * 0.32, Color("d83a2e") if not flash else Paint.GOLD)
+		if t.kind == "shielded" and int(t.get("hp", 1)) > 1:
+			var side: int = int(t.get("facing", -1))
+			var shield_at := _cell(q + Vector2(side * (r + 4.0), 0.0))
+			_px(shield_at - Vector2i(2, 12), OUTLINE, 5, 24)
+			_px(shield_at - Vector2i(1, 11), Paint.GOLD, 3, 22)
+
+
+func _draw_chalice(ch: Dictionary) -> void:
+	var p: Vector2 = ch.pos
+	var prog: float = clampf(float(ch.get("progress", 0.0)), 0.0, 1.0)
+	var holder: int = int(ch.get("holder", -1))
+	var ring_c: Color = Paint.SLOT[holder] if holder >= 0 and holder < 4 else Paint.GOLD
+	for shift in _wrap(p, Rules.CHALICE_RADIUS + 12.0):
+		var q := p + shift
+		_ring(q, Rules.CHALICE_RADIUS, 2, Color(Paint.GOLD, 0.4), 0.0, PI, 12, _clock * 1.2)
+		if prog > 0.01:
+			_ring(q, Rules.CHALICE_RADIUS - 4.0, 3, ring_c, -PI * 0.5, prog * PI)
+		var o := _cell(q)
+		_px(o + Vector2i(-8, 4), OUTLINE, 16, 6)
+		_px(o + Vector2i(-7, 5), Color("8a6128"), 14, 4)
+		_px(o + Vector2i(-5, -8), OUTLINE, 10, 12)
+		_px(o + Vector2i(-4, -7), Paint.GOLD, 8, 6)
+		_px(o + Vector2i(-2, -1), Paint.GOLD, 4, 6)
+		_spark(q - Vector2(0, 12.0), Paint.GOLD, 3)
+	for g: Dictionary in ch.get("ghosts", []):
+		_draw_ghost({"pos": g.pos, "owner": -1, "radius": g.get("radius", 18.0)})
+
+
+func _draw_ghost(g: Dictionary) -> void:
+	var p: Vector2 = g.pos
+	var owner: int = int(g.get("owner", -1))
+	var c: Color = Paint.SLOT[owner] if owner >= 0 and owner < 4 else Color("c97dff")
+	var r: float = float(g.get("radius", 18.0))
+	for shift in _wrap(p, r + 10.0):
+		var q := p + shift + Vector2(0, sin(_clock * 7.0 + p.x * 0.05) * 4.0)
+		_disc(q, r, Color(c, 0.65), HALF)
+		_ring(q, r, 2, Paint.PALE, 0.0, PI, 6, _clock * 3.0)
+		var o := _cell(q)
+		_px(o + Vector2i(-3, -2), Paint.PALE, 2, 2)
+		_px(o + Vector2i(2, -2), Paint.PALE, 2, 2)
+
+
+func _draw_lava(lava_y: float) -> void:
+	var top := floori(lava_y / U)
+	var bottom := ceili(Maps.HEIGHT / U)
+	draw_rect(Rect2(0.0, float(top) * U, Maps.WIDTH, float(bottom - top) * U), Color("c42b1c", 0.85))
+	draw_rect(Rect2(0.0, float(top) * U, Maps.WIDTH, 3.0 * U), Color("ffb84d"))
+
+
+func _draw_darkness() -> void:
+	draw_rect(Rect2(0.0, 0.0, Maps.WIDTH, Maps.HEIGHT), Color(0.01, 0.02, 0.03, 0.78))
+	for f: Dictionary in _state.fighters:
+		if f.alive and not f.get("stealth", false):
+			_ring(f.pos, 52.0, 2, Color(Paint.GOLD, 0.35), 0.0, PI, 8, _clock)

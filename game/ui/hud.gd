@@ -22,6 +22,10 @@ const WING := [
 ]
 const STAGES := 5
 const FINISH := Arsenal.CAUSE_NAMES_PT
+const FINISH_EXTRA := {
+	"ghost": "Fantasma", "chalice": "Espírito do Cálice", "lava": "Lava",
+	"cursed_bow": "Arco Amaldiçoado", "cursed_dodge": "Esquiva Amaldiçoada", "corpse_bomb": "Corpo Explosivo",
+}
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
 const SUPER_BOMB := ["#.#", "###", "###", ".#."]
@@ -100,7 +104,8 @@ func record(events: Array) -> void:
 				if e.actor >= 0:
 					_notices[e.actor] = {"text":desc, "until":_time + hold}
 			"kill":
-				_last = {"kind": FINISH.get(e.cause, "Abate"), "target": e.target, "actor": e.actor, "until": _time + 1.6}
+				var kind_name: String = FINISH.get(e.cause, FINISH_EXTRA.get(e.cause, "Abate"))
+				_last = {"kind": kind_name, "target": e.target, "actor": e.actor, "until": _time + 1.6}
 
 
 func present(s: Dictionary, dt: float) -> void:
@@ -129,11 +134,16 @@ func _draw() -> void:
 	else:
 		if state.mode == "campaign":
 			_campaign_clock()
+		elif state.mode == "trials":
+			_trials_clock()
 		else:
 			_clock_strip()
-		var seats: Array = SEATS[clampi(state.fighters.size(), 2, 4)]
-		for f: Dictionary in state.fighters:
-			_score(f, Rect2(Vector2(seats[f.id], 1), CARD))
+		if state.mode != "trials":
+			var seats: Array = SEATS[clampi(state.fighters.size(), 2, 4)]
+			for f: Dictionary in state.fighters:
+				_score(f, Rect2(Vector2(seats[f.id], 1), CARD))
+		else:
+			_score(state.fighters[0], Rect2(Vector2(102, 1), CARD))
 	# Reserve silhouettes before laying out labels, even when two players cross.
 	var zoom := view.x.x
 	for f: Dictionary in state.fighters:
@@ -161,9 +171,11 @@ func _draw() -> void:
 		return
 	if state.mode == "campaign":
 		_campaign()
+	elif state.mode == "trials":
+		_trials_overlay()
 	elif state.phase == "countdown":
 		var value := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
-		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
+		var chapter := "CAÇADA" if state.mode == "headhunter" else ("EQUIPES · R%d" % state.round if state.mode == "team_deathmatch" else ("CÁLICE · R%d" % state.round if state.mode == "warlord" else "RODADA %d" % state.round))
 		write(chapter, 240, 104, GOLD, 2, CENTER, INK)
 		_big(str(value), 240, 146, PALE, 4)
 		if state.round == 1 and pad_family and not families.is_empty():
@@ -171,10 +183,11 @@ func _draw() -> void:
 	elif state.phase == "roundover":
 		_round()
 	elif state.phase == "playing":
-		var caption: String = MAPS[state.map]
+		var caption: String = MAPS.get(state.map, state.map)
 		if LEVEL_NAMES.has(state.get("level", "")):
 			caption += "   ·   " + LEVEL_NAMES[state.level]
-		if Rules.curtain(state.mode, state.phase, state.remaining) > 0:
+		var no_limit: bool = "NoTimeLimit" in state.get("variants_active", [])
+		if Rules.curtain(state.mode, state.phase, state.remaining, no_limit) > 0:
 			caption = "A cortina está fechando"
 		var orbs: Dictionary = state.get("orbs", {})
 		if orbs.get("chaos", false):
@@ -187,11 +200,16 @@ func _draw() -> void:
 			caption = "Orbe do Tempo · 0,5×"
 		elif orbs.get("space", 0.0) > 0.0:
 			caption = "Orbe do Vazio"
+		elif state.mode == "warlord" and state.has("chalice") and float(state.chalice.progress) > 0.05:
+			var pct := roundi(float(state.chalice.progress) * 100.0)
+			caption = "Cálice em captura   ·   %d%%" % pct
 		if not _last.is_empty() and _last.until > _time:
 			var target: String = HERO[state.fighters[_last.target].hero][0]
 			caption = "%s   /   %s" % [_last.kind, target + " caiu"]
 		if local_id >= 0:
 			caption = "Rede local   ·   P%d     /     " % (local_id + 1) + caption
+		if int(state.get("variants_count", 0)) > 0:
+			caption += "   ·   %d mod%s" % [int(state.variants_count), "s" if int(state.variants_count) > 1 else ""]
 		if muted:
 			caption += "   ·   Som desligado"
 		var w := measure_tiny(caption) + 10
@@ -385,18 +403,48 @@ func _campaign_panel(accent: Color) -> void:
 		write(footer, 240, y + 62, accent, 1, CENTER)
 
 
+func _trials_clock() -> void:
+	_taken.append(CLOCK)
+	var tr: Dictionary = state.get("trial", {})
+	var ms: int = int(tr.get("elapsed_ms", 0))
+	var shown := "%.3f s" % (float(ms) / 1000.0)
+	var alpha := .32 if _busy(CLOCK) else 1.0
+	box(CLOCK, Color(DARK, .95 * alpha), Color(GOLD, .75 * alpha))
+	tiny("ALVOS %d/%d" % [int(tr.get("targets_left", 0)), int(tr.get("targets_total", 0))], 240, 8, Color(GOLD, alpha), CENTER)
+	write(shown, 240, 18, Color(PALE, alpha), 1, CENTER)
+
+
+func _trials_overlay() -> void:
+	var tr: Dictionary = state.get("trial", {})
+	if state.phase == "countdown":
+		write(str(tr.get("name", "PROVA")), 240, 108, GOLD, 2, CENTER, INK)
+		write("Alvos: %d   ·   Flechas: %d" % [int(tr.get("targets_total", 0)), int(tr.get("arrows", 0))],
+				240, 128, PALE, 1, CENTER, INK)
+	elif state.phase == "playing":
+		var caption := "%s   ·   Mestre %.2fs   ·   Diam %.2fs   ·   Ouro %.2fs   ·   R Reiniciar" % [
+			str(tr.get("name", "")), float(tr.get("dev_sec", 0.0)),
+			float(tr.get("diamond_sec", 0.0)), float(tr.get("gold_sec", 0.0)),
+		]
+		var w := measure_tiny(caption) + 10
+		box(Rect2(240 - ceili(w * .5), 260, w, 9), SHADE, Color(GOLD, .4))
+		tiny(caption, 240, 267, PALE, CENTER)
+
+
 func _clock_strip() -> void:
 	_taken.append(CLOCK)
+	var no_limit: bool = "NoTimeLimit" in state.get("variants_active", [])
 	var remaining := ceili(state.remaining) if state.phase == "playing" else (120 if state.mode == "headhunter" else 90)
-	var clock := "%d:%02d" % [floori(remaining / 60.0), remaining % 60]
-	var title: String = MODES[state.mode].to_upper()
-	if state.mode != "headhunter":
+	var clock := "∞" if no_limit else ("%d:%02d" % [floori(remaining / 60.0), remaining % 60])
+	var title: String = MODES.get(state.mode, state.mode).to_upper()
+	if state.mode == "team_deathmatch" and state.has("team_scores"):
+		title = "AZ %d · %d RB" % [int(state.team_scores[0]), int(state.team_scores[1])]
+	elif state.mode != "headhunter" or state.get("goal_mode", "timed") == "points":
 		title += " / %d" % state.target
 	var alpha := .32 if _busy(CLOCK) else 1.0
 	box(CLOCK, Color(DARK, .9 * alpha), Color(GOLD, .7 * alpha))
 	tiny(title, 240, 8, Color(GOLD, alpha), CENTER)
 	var shown := clock if state.phase in ["countdown", "playing"] else "FIM"
-	write(shown, 240, 18, Color(RED if remaining <= 10 else TEXT, alpha), 1, CENTER)
+	write(shown, 240, 18, Color(RED if not no_limit and remaining <= 10 else TEXT, alpha), 1, CENTER)
 
 
 func _busy(r: Rect2) -> bool:
@@ -419,7 +467,8 @@ func _busy(r: Rect2) -> bool:
 
 func _score(f: Dictionary, r: Rect2) -> void:
 	_taken.append(r)
-	var c: Color = SLOT[f.id]
+	var team_id: int = int(f.get("team", -1))
+	var c: Color = TEAMS[team_id] if team_id >= 0 and team_id < 2 else SLOT[f.id]
 	var alpha := .24 if _busy(r) else 1.0 if f.alive else .62
 	var x := r.position.x
 	var y := r.position.y
@@ -427,7 +476,7 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
 	tiny(HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
-	if state.mode != "campaign":
+	if state.mode not in ["campaign", "trials"]:
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
 		var note := "Volta após a onda" if state.mode == "campaign" else "Eliminado"
@@ -449,16 +498,20 @@ func _score(f: Dictionary, r: Rect2) -> void:
 		gear_x += 6
 	if f.get("mirror", false):
 		inked(MIRROR_ICON, Vector2(gear_x, y + 10), Color(ArsenalArt.ITEM_COLORS.mirror, alpha), Color(INK, alpha))
-	if f.ammo.is_empty():
+	var secret_arrows: bool = "SecretArrows" in state.get("variants_active", [])
+	if secret_arrows:
+		tiny("ALJAVA OCULTA", x + 3, y + 14, Color(MUTED, alpha))
+	elif f.ammo.is_empty():
 		tiny("SEM FLECHAS", x + 3, y + 14, Color(RED, alpha))
-	# Same reading as the arrows in the arena: owner colour with a dark rim.
-	var at := x + 4
-	var own: Color = c.lerp(PALE, .24)
-	for kind: String in f.ammo:
-		var color := Color(own if kind == "normal" else Effects.ARROW.get(kind, own), alpha)
-		var icon: Array = ARROW_ICONS.get(kind, ARROW)
-		inked(icon, Vector2(at, y + 14 - icon.size()), color, Color(INK, alpha))
-		at += 4
+	else:
+		# Same reading as the arrows in the arena: owner colour with a dark rim.
+		var at := x + 4
+		var own: Color = c.lerp(PALE, .24)
+		for kind: String in f.ammo:
+			var color := Color(own if kind == "normal" else Effects.ARROW.get(kind, own), alpha)
+			var icon: Array = ARROW_ICONS.get(kind, ARROW)
+			inked(icon, Vector2(at, y + 14 - icon.size()), color, Color(INK, alpha))
+			at += 4
 	# Dash recharge runs along the bottom edge.
 	var dash := clampf(1 - f.dash_cd / Rules.DASH_CD, 0, 1)
 	fill(x + 1, y + 16, roundf((CARD.x - 2) * dash), 1, Color(c, .95 * alpha))
@@ -545,6 +598,14 @@ func _round() -> void:
 	var winner: int = state.winner
 	var tint: Color = SLOT[winner] if winner >= 0 else GOLD
 	var title: String = "Empate" if winner < 0 else HERO[state.fighters[winner].hero][0] + " vence"
+	if state.mode == "team_deathmatch":
+		var wt: int = int(state.get("winner_team", -1))
+		if wt >= 0 and wt < 2:
+			tint = TEAMS[wt]
+			title = "Equipe " + TEAM_NAMES[wt] + " vence"
+		else:
+			title = "Empate"
+			tint = GOLD
 	var count: int = state.fighters.size()
 	var w := maxi(maxi(180, measure(title, 2) + 24), 90 + 11 * state.target)
 	var h := 44 + count * 12

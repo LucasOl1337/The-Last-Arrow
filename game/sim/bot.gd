@@ -258,6 +258,8 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	for other: Dictionary in world.fighters:
 		if other.id == f.id or not other.alive:
 			continue
+		if world.mode == "team_deathmatch" and f.get("team", -1) >= 0 and other.get("team", -2) == f.get("team", -1):
+			continue
 		var gap := Maps.delta(f.pos, other.pos).length()
 		if not grid.clear_line(f.pos, other.pos):
 			gap += 165.0
@@ -271,6 +273,10 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 			nearest = gap
 			target = other.id
 			goal = other.pos
+	if world.mode == "warlord" and world.has("chalice"):
+		var ch: Dictionary = world.chalice
+		if Maps.delta(f.pos, ch.pos).length() < nearest + 120.0:
+			goal = ch.pos
 
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():

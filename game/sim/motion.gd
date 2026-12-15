@@ -3,16 +3,19 @@ extends RefCounted
 const Maps = preload("res://sim/maps.gd")
 const R = preload("res://sim/rules.gd")
 const Arsenal = preload("res://sim/arsenal.gd")
+const Variants = preload("res://sim/variants.gd")
 
 var grid: Maps
 var events: Array
 var gimmicks: Variant = null
+var variants: Dictionary = {}
 
 
-func _init(map_data: Maps, log: Array, gimmick_engine: Variant = null) -> void:
+func _init(map_data: Maps, log: Array, gimmick_engine: Variant = null, active_variants: Dictionary = {}) -> void:
 	grid = map_data
 	events = log
 	gimmicks = gimmick_engine
+	variants = active_variants
 
 
 static func fresh() -> Dictionary:
@@ -23,6 +26,9 @@ static func fresh() -> Dictionary:
 		"kazan_burst": false, "kazan_wall": false, "nyx_dest": Vector2.ZERO,
 		"ledge": 0, "ledge_cd": 0, "ledge_away": 0, "ledge_hold": 0, "wing_cd": 0, "catch_delay": 0,
 		"detonate": false, "trigger_cd": 0, "prism_move": 0.0,
+		"air_jump": true, "dash_saved": false, "dash_was_active": false, "frozen": 0,
+		"regen_arrow": 0, "regen_shield": 0, "corpse_fuse": -1, "corpse_used": false,
+		"cursed_kill": "", "clumsy_drop": "",
 	}
 
 
@@ -40,15 +46,29 @@ func blink_target(origin: Vector2, dir: Vector2, max_range: float, half: Vector2
 
 func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var stats: Dictionary = R.HEROES[f.hero]
+	var has_v := not variants.is_empty()
+	if m.get("frozen", 0) > 0:
+		m.frozen -= 1
+		_tick_timers(f, m, stats)
+		f.vel.x = 0.0
+		_integrate(f, m)
+		f.action = "idle"
+		f.anim += R.DT
+		return
 	var move := R.direction(input, "move")
 	var pointer := R.direction(input, "aim")
 	var jump: bool = input.get("jump", false)
-	var dash: bool = input.get("dash", false)
+	var dash: bool = input.get("dash", false) and not (has_v and Variants.is_active(variants, "NoDodging", f.id))
 	var action: String = f.action
-	f.directional = input.get("directional", false)
+	f.directional = input.get("directional", false) and not (has_v and Variants.is_active(variants, "FreeAiming", f.id))
+	var was_dash: bool = m.dash > 0
 	_tick_timers(f, m, stats)
 	m.detonate = false
 	m.prism_move = move.x
+	if was_dash and m.dash == 0 and has_v and Variants.is_active(variants, "CursedDodges", f.id) and not m.get("dash_saved", false):
+		m.cursed_kill = "cursed_dodge"
+	if has_v:
+		_tick_regen(f, m)
 	if f.get("imprisoned", false):
 		f.charging = false
 		m.fire = false
@@ -83,6 +103,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	m.previous = f.pos
 	if f.grounded:
 		m.air_dash = true
+		m.air_jump = true
 	if m.ledge != 0:
 		if _step_ledge(f, m, stats, move, jump, dash, input):
 			_bow(f, m, stats, input)
@@ -170,6 +191,24 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
 
 
+func _tick_regen(f: Dictionary, m: Dictionary) -> void:
+	if Variants.is_active(variants, "RegeneratingArrows", f.id) and f.ammo.is_empty():
+		m.regen_arrow = m.get("regen_arrow", 0) + 1
+		if m.regen_arrow >= 180:
+			m.regen_arrow = 0
+			f.ammo.append("normal")
+			events.append({"type": "pickup", "actor": f.id, "pos": f.pos, "kind": "normal"})
+	else:
+		m.regen_arrow = 0
+	if Variants.is_active(variants, "RegeneratingShields", f.id) and not f.get("shield", false):
+		m.regen_shield = m.get("regen_shield", 0) + 1
+		if m.regen_shield >= 480:
+			m.regen_shield = 0
+			f.shield = true
+	else:
+		m.regen_shield = 0
+
+
 func _left(time: float) -> float:
 	# Snap elapsed timers to zero despite accumulating fractional ticks.
 	return 0.0 if time <= R.DT + 0.000001 else time - R.DT
@@ -211,16 +250,20 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 	var dash_mult := 1.0
 	if gimmicks != null:
 		dash_mult = gimmicks.surface_modifiers(f).dash_mult
-	m.dash = R.DASH + (R.dodge_buttons(input_held) - 1) * R.DASH_EXTRA
-	m.dash_long = m.dash - R.DASH
+	var super_dodge := not variants.is_empty() and Variants.is_active(variants, "SuperDodging", f.id)
+	m.dash = R.DASH + (R.dodge_buttons(input_held) - 1) * R.DASH_EXTRA + (8 if super_dodge else 0)
+	m.dash_long = m.dash - R.DASH - (8 if super_dodge else 0)
 	m.dash_age = 0
+	m.dash_saved = false
 	m.dash_x = int(signf(dir.x)) if is_zero_approx(dir.y) else 0
 	m.air_dash = false
 	m.steer_lock = 0
 	m.jump_cut = false
-	f.vel = dir * stats.dash * dash_mult
+	f.vel = dir * stats.dash * dash_mult * (1.8 if super_dodge else 1.0)
 	f.invuln = maxf(f.invuln, R.DASH * R.DT)
 	f.dash_cd = R.DASH_CD
+	if not variants.is_empty() and Variants.is_active(variants, "ClumsyArchers", f.id) and not f.ammo.is_empty():
+		m.clumsy_drop = f.ammo.pop_back()
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
 
 
@@ -255,6 +298,7 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 
 func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 		jump: bool, held: bool, launch: bool) -> void:
+	var has_v := not variants.is_empty()
 	var mods: Dictionary = gimmicks.surface_modifiers(f) if gimmicks != null else {
 		"speed_mult": 1.0, "accel_override": -1.0, "gravity_mult": 1.0,
 		"on_coals": false, "wind_force": Vector2.ZERO, "tornado_lift": 0.0,
@@ -263,6 +307,8 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		var speed: float = stats.run * mods.speed_mult
 		if f.get("speed_boots", false):
 			speed *= Arsenal.SPEED_BOOTS_MULT
+		if has_v and Variants.is_active(variants, "Encumbrance", f.id):
+			speed = maxf(140.0, speed - 55.0 * f.ammo.size())
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
 		var move_x := signf(move.x)
@@ -273,9 +319,11 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		if not mods.wind_force.is_zero_approx():
 			goal += mods.wind_force.x * (0.35 if f.grounded else 0.85)
 		var acceleration := 4750.0 if f.grounded else 2550.0
+		var slippery: bool = f.grounded and (grid.on_ice(f.pos, f.half) or (has_v and Variants.is_active(variants, "SlipperyFloors"))) \
+				and not (has_v and Variants.is_active(variants, "NoSlipping", f.id))
 		if mods.accel_override > 0.0:
 			acceleration = mods.accel_override
-		elif f.grounded and grid.on_ice(f.pos, f.half):
+		elif slippery:
 			# Slippery ice: speed builds slowly and lingers when braking or turning.
 			var gathering := goal != 0.0 and signf(goal) == signf(f.vel.x) and absf(goal) > absf(f.vel.x)
 			acceleration = R.ICE_PUSH if gathering or is_zero_approx(f.vel.x) else R.ICE_GRIP
@@ -292,6 +340,14 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			f.vel.x = -m.wall * 510.0
 			m.steer_lock = 16
 			m.air_dash = true
+			m.air_jump = true
+		_jump(f, m, stats, false)
+		jumped = true
+	elif m.buffer > 0 and m.get("air_jump", false) and m.ult < 0 and f.half == R.HALF \
+			and has_v and Variants.is_active(variants, "DoubleJumping", f.id):
+		m.air_jump = false
+		if absf(move.x) > 0.1:
+			f.vel.x = signf(move.x) * maxf(absf(f.vel.x), stats.run)
 		_jump(f, m, stats, false)
 		jumped = true
 	var wings_ok: bool = bool(f.get("wings", false)) and float(f.get("wings_burn", 0.0)) <= 0.0
@@ -492,8 +548,16 @@ func _update_cloak(f: Dictionary, m: Dictionary, jump: bool) -> void:
 
 func _bow(f: Dictionary, m: Dictionary, stats: Dictionary, input: Dictionary) -> void:
 	m.fire = false
-	if input.get("cancel", false) or m.melee > 0 or m.ult >= 0 or f.ammo.is_empty():
+	if input.get("cancel", false) or m.melee > 0 or m.ult >= 0:
 		f.charging = false
+		return
+	if f.ammo.is_empty():
+		f.charging = false
+		if input.get("shoot", false):
+			if not variants.is_empty() and Variants.is_active(variants, "CursedBows", f.id):
+				m.cursed_kill = "cursed_bow"
+			elif not variants.is_empty() or f.human:
+				events.append({"type": "empty_shot", "actor": f.id, "pos": f.pos})
 		return
 	var held: bool = input.get("shoot_held", false)
 	if (input.get("shoot", false) or held) and m.shot == 0:

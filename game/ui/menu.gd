@@ -5,6 +5,10 @@ const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Campaign := preload("res://sim/campaign.gd")
+const Rules := preload("res://sim/rules.gd")
+const Variants := preload("res://sim/variants.gd")
+const Awards := preload("res://sim/awards.gd")
+const Trials := preload("res://sim/trials.gd")
 const Protocol := preload("res://net/protocol.gd")
 const PROGRESS := "user://fendas.cfg"
 const DIFFICULTY := {"easy":"Fácil", "normal":"Normal", "hard":"Difícil"}
@@ -12,11 +16,13 @@ const LAYOUT_LABEL := {"mouse":"Teclado e mouse", "classic":"Clássico", "platfo
 const DEFAULT_MATCH := {
 	"humans": 1, "bots": 1, "characters": ["mizu", "storm", "kazan", "nyx"],
 	"map": "moss", "mode": "versus", "difficulty": "normal", "target": 5,
+	"teams": [0, 1, 0, 1], "match_length": "standard", "variants": {"global": {}, "players": {}},
 }
 const PAGE_FOCUS := {
 	"title": "play", "setup": "go", "settings": "layout", "guide": "back",
 	"pause": "continue", "result": "again", "lan": "host", "waiting": "back",
-	"confirm": "back", "credits": "back", "test_pad":"back",
+	"confirm": "back", "credits": "back", "test_pad": "back",
+	"variants": "v_0", "trials": "tr_0", "archives": "arch_back",
 }
 signal command(action: String)
 var page := "title"
@@ -60,6 +66,16 @@ var _pose_start := 0.0
 var pad_check: PadCheck
 var seats := []
 var _settings_focus := ""
+var variant_cat := 0
+var variant_scroll := 0
+var variant_preset_idx := 0
+var variant_player_cursor := 0
+var trial_tier := 1
+var selected_trial := 0
+var archive_tab := 0
+var archive_scroll := 0
+var _archive_cache := {}
+var _trials_cache := {}
 
 
 func _ready() -> void:
@@ -180,6 +196,16 @@ func open(next: String, hint := "") -> void:
 	if next in ["guide", "settings", "credits"]:
 		if page in ["pause", "title", "setup"]:
 			previous = page
+	if next == "variants":
+		variant_scroll = 0
+		if not config.has("variants"):
+			config["variants"] = Variants.empty()
+	if next == "archives":
+		_archive_cache = Awards.load_archive()
+		_trials_cache = Trials.summary()
+		archive_scroll = 0
+	if next == "trials":
+		_trials_cache = Trials.load_progress()
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -192,6 +218,8 @@ func open(next: String, hint := "") -> void:
 		_map_before_net = config.map
 		if config.map not in Protocol.MAPS:
 			config.map = "moss"
+		if config.mode not in Protocol.MODES:
+			config.mode = "versus"
 		_total_before_net = Vector2i(config.humans, config.bots)
 		config.humans = 2
 		config.bots = 0
@@ -199,7 +227,9 @@ func open(next: String, hint := "") -> void:
 	page = next
 	_preview.visible = page == "setup"
 	_pose_start = _clock
-	focus = PAGE_FOCUS[next]
+	focus = PAGE_FOCUS.get(next, "back")
+	if next == "result" and match_state.get("mode", "") == "trials":
+		focus = "next_trial" if int(match_state.get("trial", {}).get("index", 47)) < Trials.CATALOG.size() - 1 else "again"
 	if next == "settings" and (using_pad or combo):
 		focus = "pad_layout"
 	if next == "settings" and leaving_test:
@@ -237,6 +267,9 @@ func _draw() -> void:
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
+		"variants": _variants_page()
+		"trials": _trials_page()
+		"archives": _archives_page()
 		"settings": _settings()
 		"test_pad":
 			_heading("Testar controles", "Aperte um botão ou incline um analógico para escolher o controle.")
@@ -251,7 +284,7 @@ func _draw() -> void:
 		"lan", "waiting": _network()
 		"confirm": _confirm()
 		"credits": _credits()
-	if using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits"]:
+	if using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits", "variants", "trials", "archives"]:
 		_bottom_hint()
 
 
@@ -271,15 +304,15 @@ func _title() -> void:
 	var mark := Vector2(147, 10 + lift)
 	art(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
 	art(LOGO, mark)
-	var frame := Rect2(166, 111, 148, 134)
+	var frame := Rect2(166, 101, 148, 152)
 	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
 	box(frame, Color("071b1cec"), Color("5283798c"), 2)
-	divider(240, 118, 44)
-	for i in 6:
-		var id: String = ["play", "campaign", "lan", "guide", "settings", "quit"][i]
-		var value: String = ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Opções", "Sair"][i]
-		_button(id, value, Rect2(176, 124 + i * 18, 128, 16), i == 0, true)
-	divider(240, 237, 44)
+	divider(240, 108, 44)
+	var title_ids := ["play", "campaign", "lan", "guide", "trials", "archives", "settings", "quit"]
+	var title_labels := ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Provas", "Arquivos", "Opções", "Sair"]
+	for i in title_ids.size():
+		_button(title_ids[i], title_labels[i], Rect2(176, 113 + i * 16, 128, 14), i == 0, true)
+	divider(240, 246, 44)
 	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
 			Color("c0d4c9"), 1, LEFT, INK)
 	_bottom_hint(false)
@@ -374,7 +407,10 @@ func _setup() -> void:
 		_row("bots", "Bots", str(config.bots), Rect2(left, 199, 178, 15), 60)
 		if config.bots:
 			_row("difficulty", "Nível dos bots", DIFFICULTY[config.difficulty], Rect2(left, 217, 178, 15), 60)
-		elif config.mode != "headhunter":
+		elif config.mode == "headhunter":
+			var ml: String = str(config.get("match_length", "standard"))
+			_row("match_length", "Duração", Rules.MATCH_LENGTH_NAMES.get(ml, "Padrão"), Rect2(left, 217, 178, 15), 66)
+		else:
 			_row("target", "Vitórias", str(config.target), Rect2(left, 217, 178, 15), 60)
 	var count: int = config.humans + config.bots
 	var cx := 208
@@ -383,8 +419,13 @@ func _setup() -> void:
 		write("3 ONDAS POR FASE", 457, 67, MUTED, 1, RIGHT)
 	elif not host_setup and config.bots and config.mode != "headhunter":
 		_row("target", "Vitórias", str(config.target), Rect2(377, 56, 80, 14), 34)
+	elif not host_setup and config.bots and config.mode == "headhunter":
+		var ml2: String = str(config.get("match_length", "standard"))
+		_row("match_length", "Meta", Rules.MATCH_LENGTH_NAMES.get(ml2, "Padrão"), Rect2(365, 56, 92, 14), 48)
 	elif config.mode == "headhunter":
-		write("2 MINUTOS", 457, 67, MUTED, 1, RIGHT)
+		var ml3: String = str(config.get("match_length", "standard"))
+		var lbl := "2 MINUTOS" if ml3 == "timed" else "META %d PTS" % Rules.headhunter_goal(count, ml3)
+		write(lbl, 457, 67, MUTED, 1, RIGHT)
 	var dy := _card_spacing(count)
 	for i in count:
 		var hero: String = config.characters[i]
@@ -392,13 +433,18 @@ func _setup() -> void:
 		var active := focus == key
 		var r := _card(i, count)
 		items.append({"id":key, "rect":to_units(r), "cycle":true, "split":(r.end.x - 20) * PX})
-		var ink: Color = SLOT[i]
+		var is_tdm: bool = config.mode == "team_deathmatch"
+		var teams_arr: Array = config.get("teams", [0, 1, 0, 1])
+		var team_id: int = int(teams_arr[i]) if i < teams_arr.size() else (i % 2)
+		var ink: Color = TEAMS[team_id] if is_tdm else SLOT[i]
 		box(r, Color("153630") if active else Color("061b20eb"), GOLD if active else Color(ink, .55), 1,
 				Color(GOLD, .25) if active else CLEAR)
 		var top := r.position.y + floorf((r.size.y - 34) * .5)
 		face(hero, Vector2(r.position.x + 4, r.position.y + floorf((r.size.y - 26) * .5)))
 		var x0 := r.position.x + 35
 		var slot := ("P" if i < config.humans else "BOT ") + str(i + 1)
+		if is_tdm:
+			slot += " · " + ("AZ" if team_id == 0 else "RB")
 		var plate := measure(slot) + 5
 		box(Rect2(x0, top + 1, plate, 11), ink, CLEAR)
 		write(slot, x0 + 3, top + 10, DARK)
@@ -431,15 +477,26 @@ func _setup() -> void:
 	var info: String = _distribution.get("text", "")
 	if not host_setup and config.humans > 0:
 		write(info, cx, 235, RED if needs else MUTED)
-	_button("back", "Voltar", Rect2(23, 240, 56, 18))
-	_button("guide", "Como jogar", Rect2(84, 240, 70, 18))
+	if not coop and not host_setup:
+		var v_count := Variants.count_active(config.get("variants", {}))
+		var v_label := "Mods (%d)" % v_count if v_count > 0 else "Modificadores"
+		_button("back", "Voltar", Rect2(23, 240, 48, 18))
+		_button("variants", v_label, Rect2(75, 240, 82, 18))
+		_button("guide", "Guia", Rect2(161, 240, 46, 18))
+	else:
+		_button("back", "Voltar", Rect2(23, 240, 56, 18))
+		_button("guide", "Como jogar", Rect2(84, 240, 70, 18))
 	_button("go", ready_text, Rect2(337, 238, 120, 21), true)
 	if using_pad and not status:
 		# Start begins the match from anywhere on this page.
 		pad_glyph("menu", Vector2(357, 248), pad_family)
-		hints([["lb", "Regras"], ["rb", "Arqueiros"]], 162, 253, pad_family, LEFT)
+		var pad_tip := [["lb", "Regras"], ["rb", "Arqueiros"]]
+		if config.mode == "team_deathmatch":
+			pad_tip.append(["x", "Time"])
+		hints(pad_tip, 212 if not coop and not host_setup else 162, 253, pad_family, LEFT)
 	else:
-		write(status if status else "F5  ·  Iniciar partida", 162, 253, RED if status else PALE)
+		var tip_str := status if status else ("T: Time  ·  F5: Iniciar" if config.mode == "team_deathmatch" else "F5 · Iniciar")
+		write(tip_str, 212 if not coop and not host_setup else 162, 253, RED if status else PALE)
 
 
 static func _card_spacing(count: int) -> int:
@@ -597,40 +654,93 @@ func _pause() -> void:
 
 
 func _result() -> void:
+	if match_state.get("mode", "") == "trials":
+		_trial_result()
+		return
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
 	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
 	var coop: bool = match_state.mode == "campaign"
+	var is_tdm: bool = match_state.mode == "team_deathmatch"
+	if is_tdm:
+		var wt: int = int(match_state.get("winner_team", -1))
+		title = "Equipe %s venceu!" % TEAM_NAMES[wt] if wt >= 0 and wt < 2 else "Empate"
 	var caption: String
 	if coop:
 		title = "Fendas seladas!" if match_state.cleared else "Fim da expedição"
 		caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, "Hardcore" if match_state.hardcore else "Normal", match_state.wave]
 	else:
-		caption = MAPS[match_state.map] + "    /    " + MODES[match_state.mode]
+		caption = MAPS.get(match_state.map, match_state.map) + "    /    " + MODES.get(match_state.mode, match_state.mode)
 	var count: int = match_state.fighters.size()
-	var height := 117 + 19 * count
-	var top := 128 - roundf(height * .5)
-	_dialog(title, caption, top, height, 316)
+	var awards: Array = match_state.get("awards", [])
+	var show_awards := not coop and not awards.is_empty()
+	var award_rows := mini(awards.size(), 4) if show_awards else 0
+	var height := 117 + 18 * count + (14 + award_rows * 11 if show_awards else 0)
+	var top := clampf(130.0 - roundf(height * .5), 8.0, 60.0)
+	_dialog(title, caption, top, height, 344)
 	for j in 4:
-		write(["Pontos", "Abates", "Capturas", "Pisões"][j], 242 + j * 41, top + 66, GOLD, 1, CENTER)
+		write(["Pontos", "Abates", "Capturas", "Pisões"][j], 246 + j * 41, top + 62, GOLD, 1, CENTER)
 	for i in count:
-		var hero: String = match_state.fighters[i].hero
-		var y := top + 70 + i * 19
-		fill(90, y, 300, 18, Color(SLOT[i], .16 if winner == i else .05))
-		face(hero, Vector2(91, y + 1), true)
-		write(("P%d" if match_state.fighters[i].human else "BOT %d") % (i + 1), 112, y + 13, SLOT[i])
-		write(HERO[hero][0], 146, y + 13, PALE)
+		var fighter: Dictionary = match_state.fighters[i]
+		var hero: String = fighter.hero
+		var y := top + 66 + i * 18
+		var tint_c: Color = TEAMS[fighter.team] if is_tdm and int(fighter.get("team", -1)) >= 0 else SLOT[i]
+		fill(78, y, 324, 17, Color(tint_c, .16 if winner == i else .05))
+		face(hero, Vector2(79, y + 1), true)
+		write(("P%d" if fighter.human else "BOT %d") % (i + 1), 100, y + 12, tint_c)
+		write(HERO[hero][0], 134, y + 12, PALE)
 		for j in 4:
-			var stat := str(match_state.fighters[i][["score", "kills", "catches", "stomps"][j]])
-			write(stat, 242 + j * 41, y + 13, GOLD if j == 0 else TEXT, 1, CENTER)
-	var buttons_y := top + 76 + 19 * count
+			var stat := str(fighter[["score", "kills", "catches", "stomps"][j]])
+			write(stat, 246 + j * 41, y + 12, GOLD if j == 0 else TEXT, 1, CENTER)
+	var next_y := top + 72 + 18 * count
+	if show_awards:
+		write("PRÊMIOS DA PARTIDA", 84, next_y + 4, GOLD)
+		next_y += 10
+		for k in award_rows:
+			var aw: Dictionary = awards[k]
+			var pid: int = clampi(int(aw.get("player", 0)), 0, 3)
+			var ptag := ("P%d" if match_state.fighters[pid].human else "B%d") % (pid + 1)
+			tiny(ptag, 84, next_y + 7, SLOT[pid])
+			write(str(aw.get("name", "")), 104, next_y + 8, PALE)
+			tiny(str(aw.get("value", "")), 396, next_y + 7, HINT, RIGHT)
+			next_y += 11
+		next_y += 4
 	var again := ("Jogar de novo" if match_state.cleared else "Repetir fase") if coop else "Revanche"
-	_button("again", again, Rect2(110, buttons_y, 120, 19), true)
+	_button("again", again, Rect2(110, next_y, 120, 19), true)
 	if can_replay:
-		_button("replay", "Rever último lance", Rect2(238, buttons_y, 132, 19))
-	_button("home", "Voltar ao menu", Rect2(175, buttons_y + 23, 130, 17), false, true)
+		_button("replay", "Rever último lance", Rect2(238, next_y, 132, 19))
+	_button("home", "Voltar ao menu", Rect2(175, next_y + 22, 130, 16), false, true)
 	if status:
-		write(status, 240, buttons_y - 4, HINT, 1, CENTER)
+		write(status, 240, next_y - 3, HINT, 1, CENTER)
+
+
+func _trial_result() -> void:
+	var tr: Dictionary = match_state.get("trial", {})
+	var medal: String = str(tr.get("medal", "bronze"))
+	var medal_name: String = Trials.MEDAL_NAMES.get(medal, "Bronze")
+	var medal_c: Color = MEDAL_COLORS.get(medal, GOLD)
+	var time_str: String = Trials.format_ms(int(tr.get("elapsed_ms", 0)))
+	var title := "Prova Concluída!"
+	var sub := "%s   ·   %s" % [str(tr.get("name", "")), Trials.TIER_NAMES.get(int(tr.get("tier", 1)), "")]
+	_dialog(title, sub, 38, 186, 300)
+	write(time_str, 240, 112, PALE, 2, CENTER, CLEAR, INK)
+	gem(Vector2(180, 128), 5, medal_c)
+	write("Medalha: " + medal_name, 192, 132, medal_c)
+	if bool(tr.get("new_record", false)):
+		write("NOVO RECORDE!", 240, 146, HINT, 1, CENTER)
+	else:
+		write("Recorde: " + Trials.format_ms(int(tr.get("best_ms", 0))), 240, 146, MUTED, 1, CENTER)
+	tiny("Ouro %.2fs  ·  Diamante %.2fs  ·  Mestre %.2fs" % [
+		float(tr.get("gold_sec", 0.0)), float(tr.get("diamond_sec", 0.0)), float(tr.get("dev_sec", 0.0))
+	], 240, 160, TEXT, CENTER)
+	var has_next: bool = int(tr.get("index", 47)) < Trials.CATALOG.size() - 1
+	if has_next:
+		_button("next_trial", "Próxima Prova", Rect2(114, 170, 120, 19), true)
+		_button("again", "Repetir Prova", Rect2(246, 170, 120, 19))
+	else:
+		_button("again", "Repetir Prova", Rect2(180, 170, 120, 19), true)
+	_button("trials", "Lista de Provas", Rect2(114, 194, 120, 17))
+	_button("home", "Menu Principal", Rect2(246, 194, 120, 17), false, true)
 
 
 func _network() -> void:
@@ -730,12 +840,15 @@ func _adjust(id: String, direction: int) -> void:
 					config.stage = _unlocked(config.hardcore)
 					config.map = "rift%d" % config.stage
 				else:
-					config.mode = _cycle(Protocol.MODES, config.mode, direction)
+					config.mode = _cycle(Protocol.MODES if host_setup else LOCAL_MODES, config.mode, direction)
 			"stage":
 				config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
 				config.map = "rift%d" % config.stage
 			"difficulty": config.difficulty = _cycle(DIFFICULTY.keys(), config.difficulty, direction)
 			"target": config.target = _cycle([3, 5, 7], config.target, direction)
+			"match_length":
+				var lengths := ["instant", "quick", "standard", "epic", "timed"]
+				config["match_length"] = _cycle(lengths, str(config.get("match_length", "standard")), direction)
 			"humans":
 				var total: int = config.bots + config.humans
 				if config.mode == "campaign":
@@ -764,6 +877,8 @@ func _back() -> void:
 		"pause": command.emit("continue")
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
+		"variants": open("setup")
+		"trials", "archives": open("title")
 		"waiting": command.emit("cancel_network")
 		"setup": open("lan" if host_setup else "title")
 		"result": command.emit("home")
@@ -772,13 +887,25 @@ func _back() -> void:
 
 func _activate(id: String) -> void:
 	command.emit("accept")
+	if page == "variants":
+		_activate_variant_item(id)
+		return
+	if page == "trials":
+		_activate_trial_item(id)
+		return
+	if page == "archives":
+		_activate_archive_item(id)
+		return
 	match id:
 		"play": open("setup")
 		"campaign": _campaign_setup()
-		"guide", "settings", "credits", "lan", "test_pad": open(id)
+		"guide", "settings", "credits", "lan", "test_pad", "variants", "trials", "archives": open(id)
 		"host": open("setup")
-		"back": _back()
+		"back", "arch_back": _back()
 		"quit": open("confirm")
+		"next_trial":
+			selected_trial = clampi(int(match_state.get("trial", {}).get("index", 0)) + 1, 0, Trials.CATALOG.size() - 1)
+			command.emit("start_trial")
 		"go":
 			if not host_setup and _distribution.get("missing", 0) > 0:
 				status = "Conecte os controles ou reduza os jogadores."
@@ -811,6 +938,12 @@ func _key(action: String) -> void:
 	if action == "back":
 		command.emit("navigate")
 		_back()
+		return
+	if page == "variants" and _variant_key(action):
+		return
+	if page == "trials" and _trial_key(action):
+		return
+	if page == "archives" and _archive_key(action):
 		return
 	if action == "quick" and page == "setup":
 		_activate("go")
@@ -919,6 +1052,18 @@ func handle_event(e: InputEvent) -> void:
 			KEY_ESCAPE, KEY_BACKSPACE: _key("back")
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _key("confirm")
 			KEY_F5: _key("quick")
+			KEY_Q:
+				if page in ["variants", "trials", "archives"]:
+					_key("tab_prev")
+			KEY_E:
+				if page in ["variants", "trials", "archives"]:
+					_key("tab_next")
+			KEY_T:
+				if page == "setup" and config.mode == "team_deathmatch" and focus.begins_with("p"):
+					_toggle_team(int(focus.substr(1)))
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				if page == "variants":
+					_toggle_focused_variant_player(e.keycode - KEY_1)
 	elif e is InputEventJoypadButton:
 		_pad_button(e)
 	elif e is InputEventJoypadMotion:
@@ -1089,6 +1234,8 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_X:
 				if _keypad:
 					_key("erase")
+				elif page == "setup" and config.mode == "team_deathmatch" and focus.begins_with("p"):
+					_toggle_team(int(focus.substr(1)))
 			JOY_BUTTON_Y:
 				if page == "settings":
 					_activate("test_pad")
@@ -1096,9 +1243,399 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_LEFT_SHOULDER:
 				if page == "setup":
 					_set_focus("mode")
+				elif page in ["variants", "trials", "archives"]:
+					_key("tab_prev")
 			JOY_BUTTON_RIGHT_SHOULDER:
 				if page == "setup":
 					var slot := _archer_slot(0)
 					if slot >= 0:
 						status = ""
 						_set_focus("p%d" % slot)
+				elif page in ["variants", "trials", "archives"]:
+					_key("tab_next")
+
+
+# --- Equipes, Modificadores (89 Variantes), Provas (48 Trials) & Arquivos ------
+
+func _toggle_team(slot: int) -> void:
+	if slot < 0 or slot >= 4:
+		return
+	var teams_arr: Array = config.get("teams", [0, 1, 0, 1]).duplicate()
+	while teams_arr.size() < 4:
+		teams_arr.append(teams_arr.size() % 2)
+	teams_arr[slot] = 1 - int(teams_arr[slot])
+	config["teams"] = teams_arr
+	command.emit("navigate")
+	queue_redraw()
+
+
+func _variants_page() -> void:
+	var vcfg: Dictionary = Variants.normalize(config.get("variants", {}))
+	config["variants"] = vcfg
+	var active_total := Variants.count_active(vcfg)
+	var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
+	var list: Array = Variants.by_category(cat.id)
+	_heading("Modificadores (%d/89)" % active_total,
+			"Q/E ou LB/RB troca categoria · Enter alterna Global · 1-4 ou Setas ajusta handicap por jogador.")
+	# Category tabs row
+	var tx := 23.0
+	for i in Variants.CATEGORIES.size():
+		var c: Dictionary = Variants.CATEGORIES[i]
+		var w := 58.0 if i < 6 else 74.0
+		var r := Rect2(tx, 56, w, 13)
+		var cid := "vcat_%d" % i
+		items.append({"id": cid, "rect": to_units(r), "cycle": false})
+		var selected := i == variant_cat
+		var hot := focus == cid
+		box(r, Color("f1bf63") if hot else (Color("1a4440") if selected else Color("091e22")),
+				PALE if hot else (GOLD if selected else EDGE))
+		tiny(c.name.to_upper(), r.get_center().x, r.position.y + 9,
+				DARK if hot else (GOLD if selected else MUTED), CENTER)
+		tx += w + 2.0
+	# Presets bar
+	var px := 23.0
+	for i in Variants.PRESETS.size():
+		var pr: Dictionary = Variants.PRESETS[i]
+		var pw := 84.0
+		var r := Rect2(px, 72, pw, 13)
+		var pid := "vpre_%d" % i
+		items.append({"id": pid, "rect": to_units(r), "cycle": false})
+		var hot := focus == pid
+		box(r, Color("f1bf63") if hot else Color("0d262b"), GOLD if hot else EDGE)
+		tiny(pr.name.to_upper(), r.get_center().x, r.position.y + 9, DARK if hot else PALE, CENTER)
+		px += pw + 3.0
+	# Variant list (7 visible rows)
+	var visible_rows := 7
+	var max_scroll := maxi(0, list.size() - visible_rows)
+	variant_scroll = clampi(variant_scroll, 0, max_scroll)
+	var focused_meta: Dictionary = {}
+	for row_i in mini(visible_rows, list.size()):
+		var idx := variant_scroll + row_i
+		var meta: Dictionary = list[idx]
+		var vid := "v_%d" % idx
+		var r := Rect2(23, 89 + row_i * 17, 434, 15)
+		items.append({"id": vid, "rect": to_units(r), "cycle": false})
+		var hot := focus == vid
+		if hot:
+			focused_meta = meta
+		var g_on := Variants.is_global(vcfg, meta.id)
+		var any_p := Variants.any_player_active(vcfg, meta.id)
+		box(r, RAISED if hot else Color("081d22e8"), GOLD if hot else (HINT if any_p else Color("34524d")))
+		write("%02d. %s" % [meta.index, meta.name], 30, r.position.y + 11, PALE if hot else (GOLD if any_p else TEXT))
+		var status_txt := "GLOBAL ON" if g_on else ("POR JOGADOR" if any_p else "OFF")
+		var status_c := HINT if g_on else (GOLD if any_p else MUTED)
+		tiny(status_txt, 344, r.position.y + 10, status_c, RIGHT)
+		if meta.per_player:
+			for p in 4:
+				var p_on := Variants.is_active(vcfg, meta.id, p)
+				var pr_box := Rect2(352 + p * 25, r.position.y + 2, 22, 11)
+				box(pr_box, Color(SLOT[p], 0.85) if p_on else Color("071518"),
+						PALE if hot and p == variant_player_cursor else (SLOT[p] if p_on else EDGE))
+				tiny("P%d" % (p + 1), pr_box.get_center().x, pr_box.position.y + 8,
+						DARK if p_on else MUTED, CENTER)
+		else:
+			tiny("GLOBAL", 448, r.position.y + 10, MUTED, RIGHT)
+	# Scroll indicator & Description footer
+	box(Rect2(23, 211, 434, 24), Color("06181ce8"), EDGE)
+	var desc_line := str(focused_meta.get("desc", "Escolha um modificador para ver seu efeito detalhado."))
+	if list.size() > visible_rows:
+		tiny("%d-%d de %d" % [variant_scroll + 1, mini(variant_scroll + visible_rows, list.size()), list.size()],
+				452, 221, MUTED, RIGHT)
+	write(desc_line, 30, 226, PALE)
+	_button("back", "Voltar", Rect2(23, 240, 74, 18))
+
+
+func _toggle_focused_variant_player(slot: int) -> void:
+	if not focus.begins_with("v_"):
+		return
+	var idx := int(focus.substr(2))
+	var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
+	var list: Array = Variants.by_category(cat.id)
+	if idx < 0 or idx >= list.size():
+		return
+	var meta: Dictionary = list[idx]
+	if meta.per_player:
+		config["variants"] = Variants.toggle_player(config.get("variants", {}), meta.id, slot)
+		command.emit("accept")
+		queue_redraw()
+
+
+func _activate_variant_item(id: String) -> void:
+	if id == "back":
+		_back()
+		return
+	if id.begins_with("vcat_"):
+		variant_cat = clampi(int(id.substr(5)), 0, Variants.CATEGORIES.size() - 1)
+		variant_scroll = 0
+		focus = "v_0"
+		queue_redraw()
+		return
+	if id.begins_with("vpre_"):
+		var pidx := clampi(int(id.substr(5)), 0, Variants.PRESETS.size() - 1)
+		var preset_id: String = Variants.PRESETS[pidx].id
+		config["variants"] = Variants.apply_preset(preset_id)
+		queue_redraw()
+		return
+	if id.begins_with("v_"):
+		var idx := int(id.substr(2))
+		var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
+		var list: Array = Variants.by_category(cat.id)
+		if idx >= 0 and idx < list.size():
+			config["variants"] = Variants.toggle_global(config.get("variants", {}), list[idx].id)
+			queue_redraw()
+
+
+func _variant_key(action: String) -> bool:
+	var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
+	var list: Array = Variants.by_category(cat.id)
+	match action:
+		"tab_prev", "tab_next":
+			variant_cat = posmod(variant_cat + (1 if action == "tab_next" else -1), Variants.CATEGORIES.size())
+			variant_scroll = 0
+			focus = "v_0"
+			command.emit("navigate")
+			queue_redraw()
+			return true
+		"up", "down":
+			if focus.begins_with("v_"):
+				var idx := int(focus.substr(2))
+				var step := 1 if action == "down" else -1
+				var nxt := idx + step
+				if nxt >= 0 and nxt < list.size():
+					focus = "v_%d" % nxt
+					if nxt < variant_scroll:
+						variant_scroll = nxt
+					elif nxt >= variant_scroll + 7:
+						variant_scroll = nxt - 6
+					command.emit("navigate")
+					queue_redraw()
+					return true
+				elif nxt >= list.size():
+					focus = "back"
+					command.emit("navigate")
+					queue_redraw()
+					return true
+				else:
+					focus = "vpre_0"
+					command.emit("navigate")
+					queue_redraw()
+					return true
+			elif focus == "back" and action == "up" and not list.is_empty():
+				var last_i := list.size() - 1
+				variant_scroll = maxi(0, last_i - 6)
+				focus = "v_%d" % last_i
+				command.emit("navigate")
+				queue_redraw()
+				return true
+		"left", "right":
+			if focus.begins_with("v_"):
+				var idx := int(focus.substr(2))
+				if idx >= 0 and idx < list.size() and list[idx].per_player:
+					variant_player_cursor = posmod(variant_player_cursor + (1 if action == "right" else -1), 4)
+					config["variants"] = Variants.toggle_player(config.get("variants", {}), list[idx].id, variant_player_cursor)
+					command.emit("accept")
+					queue_redraw()
+					return true
+				variant_cat = posmod(variant_cat + (1 if action == "right" else -1), Variants.CATEGORIES.size())
+				variant_scroll = 0
+				focus = "v_0"
+				command.emit("navigate")
+				queue_redraw()
+				return true
+	return false
+
+
+func _trials_page() -> void:
+	var prog: Dictionary = _trials_cache if not _trials_cache.is_empty() else Trials.load_progress()
+	var records: Dictionary = prog.get("records", {})
+	var sum := Trials.summary()
+	_heading("Provas de Precisão (%d/48)" % int(sum.completed),
+			"Destrua todos os alvos no menor tempo. Medalhas: B:%d · O:%d · D:%d · M:%d" % [
+				int(sum.bronze), int(sum.gold), int(sum.diamond), int(sum.master)])
+	for t: int in [1, 2, 3]:
+		var r := Rect2(23 + (t - 1) * 146, 56, 140, 14)
+		var tid := "tier_%d" % t
+		items.append({"id": tid, "rect": to_units(r), "cycle": false})
+		var hot := focus == tid
+		var active: bool = trial_tier == t
+		box(r, Color("f1bf63") if hot else (Color("1a4440") if active else Color("091e22")),
+				PALE if hot else (GOLD if active else EDGE))
+		write(Trials.TIER_NAMES[t], r.get_center().x, r.position.y + 10,
+				DARK if hot else (GOLD if active else TEXT), 1, CENTER)
+	var list := Trials.by_tier(trial_tier)
+	for i in list.size():
+		var info: Dictionary = list[i]
+		var col := i / 8
+		var row := i % 8
+		var r := Rect2(23 + col * 220, 75 + row * 19, 214, 17)
+		var btn_id := "tr_%d" % info.index
+		items.append({"id": btn_id, "rect": to_units(r), "cycle": false})
+		var hot := focus == btn_id
+		var rec: Dictionary = records.get(info.id, {})
+		var medal: String = str(rec.get("medal", ""))
+		var best_ms: int = int(rec.get("best_ms", 0))
+		box(r, RAISED if hot else Color("081d22e8"), GOLD if hot else (MEDAL_COLORS.get(medal, EDGE) if not medal.is_empty() else Color("34524d")))
+		if not medal.is_empty():
+			gem(Vector2(r.position.x + 8, r.position.y + 8), 3, MEDAL_COLORS.get(medal, GOLD))
+		else:
+			gem(Vector2(r.position.x + 8, r.position.y + 8), 2, EDGE, true)
+		write(info.tower_name, r.position.x + 16, r.position.y + 12, PALE if hot else TEXT)
+		var right_txt := Trials.format_ms(best_ms) if best_ms > 0 else "%d fl" % int(info.arrows)
+		tiny(right_txt, r.end.x - 5, r.position.y + 11, MEDAL_COLORS.get(medal, MUTED) if best_ms > 0 else MUTED, RIGHT)
+	_button("back", "Voltar", Rect2(23, 240, 74, 18))
+
+
+func _activate_trial_item(id: String) -> void:
+	if id == "back":
+		_back()
+		return
+	if id.begins_with("tier_"):
+		trial_tier = clampi(int(id.substr(5)), 1, 3)
+		var first_idx := (trial_tier - 1) * 16
+		focus = "tr_%d" % first_idx
+		queue_redraw()
+		return
+	if id.begins_with("tr_"):
+		selected_trial = clampi(int(id.substr(3)), 0, Trials.CATALOG.size() - 1)
+		command.emit("start_trial")
+
+
+func _trial_key(action: String) -> bool:
+	if action in ["tab_prev", "tab_next"]:
+		trial_tier = 1 + posmod(trial_tier - 1 + (1 if action == "tab_next" else -1), 3)
+		focus = "tr_%d" % ((trial_tier - 1) * 16)
+		command.emit("navigate")
+		queue_redraw()
+		return true
+	return false
+
+
+func _archives_page() -> void:
+	var data: Dictionary = _archive_cache if not _archive_cache.is_empty() else Awards.load_archive()
+	var tsum: Dictionary = _trials_cache if not _trials_cache.is_empty() else Trials.summary()
+	var unlocked_cnt: int = data.get("awards_unlocked", {}).size()
+	_heading("Arquivos", "Estatísticas acumuladas, 72 prêmios pós-partida, 48 Provas e histórico.")
+	var tab_names := ["Resumo", "Prêmios (%d/72)" % unlocked_cnt, "Provas (%d/48)" % int(tsum.completed), "Histórico"]
+	for i in tab_names.size():
+		var r := Rect2(23 + i * 109, 56, 105, 14)
+		var tid := "atab_%d" % i
+		items.append({"id": tid, "rect": to_units(r), "cycle": false})
+		var hot := focus == tid
+		var active := archive_tab == i
+		box(r, Color("f1bf63") if hot else (Color("1a4440") if active else Color("091e22")),
+				PALE if hot else (GOLD if active else EDGE))
+		tiny(tab_names[i].to_upper(), r.get_center().x, r.position.y + 10,
+				DARK if hot else (GOLD if active else TEXT), CENTER)
+	box(Rect2(23, 74, 434, 160), Color("071b20ee"), EDGE)
+	var totals: Dictionary = data.get("totals", {})
+	var kstats: Dictionary = data.get("kill_stats", {})
+	match archive_tab:
+		0:
+			var mins := int(float(data.get("time_played_sec", 0.0)) / 60.0)
+			var left_lines := [
+				"Partidas concluídas: %d" % int(data.get("matches_played", 0)),
+				"Rodadas jogadas: %d" % int(data.get("rounds_played", 0)),
+				"Tempo em combate: %d min" % mins,
+				"Vitórias: Mizu %d · Storm %d · Kazan %d · Nyx %d" % [
+					int(data.get("wins_by_hero", {}).get("mizu", 0)),
+					int(data.get("wins_by_hero", {}).get("storm", 0)),
+					int(data.get("wins_by_hero", {}).get("kazan", 0)),
+					int(data.get("wins_by_hero", {}).get("nyx", 0)),
+				],
+				"Abates totais: %d   ·   Disparos: %d" % [int(totals.get("Kills", 0)), int(totals.get("Shots", 0))],
+				"Capturas aéreas: %d   ·   Pisões: %d" % [int(totals.get("ArrowsCaught", 0)), int(totals.get("Stomps", 0))],
+				"Escudos quebrados: %d   ·   Revives: %d" % [int(totals.get("ShieldsBroken", 0)), int(totals.get("Revives", 0))],
+				"Prêmios desbloqueados: %d / 72" % unlocked_cnt,
+				"Provas concluídas: %d / 48" % int(tsum.completed),
+			]
+			for i in left_lines.size():
+				write(left_lines[i], 34, 90 + i * 15, PALE if i < 3 else TEXT)
+			var right_lines := [
+				"CAUSAS DE ABATE",
+				"Flechas: %d" % int(kstats.get("Arrow", 0)),
+				"Raio/Choque: %d" % int(kstats.get("Shock", 0)),
+				"Explosões: %d" % int(kstats.get("Explosion", 0)),
+				"Pisões: %d" % int(kstats.get("JumpedOn", 0)),
+				"Cortina/Miasma: %d" % int(kstats.get("Miasma", 0)),
+				"Auto-abates: %d" % int(kstats.get("SelfKills", 0)),
+				"Fogo Amigo: %d" % int(kstats.get("TeamKills", 0)),
+			]
+			for i in right_lines.size():
+				write(right_lines[i], 286, 90 + i * 16, GOLD if i == 0 else TEXT)
+		1:
+			var unlocked: Dictionary = data.get("awards_unlocked", {})
+			var per_page := 9
+			var max_s := maxi(0, Awards.CATALOG.size() - per_page)
+			archive_scroll = clampi(archive_scroll, 0, max_s)
+			for i in per_page:
+				var idx := archive_scroll + i
+				if idx >= Awards.CATALOG.size():
+					break
+				var aw: Dictionary = Awards.CATALOG[idx]
+				var cnt: int = int(unlocked.get(aw.id, 0))
+				var y := 88 + i * 16
+				gem(Vector2(34, y - 4), 2, GOLD if cnt > 0 else EDGE, cnt == 0)
+				write("%02d. %s" % [idx + 1, aw.name], 42, y, GOLD if cnt > 0 else MUTED)
+				tiny(aw.desc if cnt > 0 else "???", 210, y - 1, TEXT if cnt > 0 else EDGE)
+				tiny("×%d" % cnt if cnt > 0 else "-", 448, y - 1, HINT if cnt > 0 else EDGE, RIGHT)
+			tiny("Setas Cima/Baixo rolam (%d-%d de 72)" % [archive_scroll + 1, mini(archive_scroll + per_page, 72)], 240, 231, MUTED, CENTER)
+		2:
+			var rows := [
+				"Provas concluídas: %d / 48" % int(tsum.completed),
+				"Medalhas de Bronze: %d / 48" % int(tsum.bronze),
+				"Medalhas de Ouro: %d / 48" % int(tsum.gold),
+				"Medalhas de Diamante: %d / 48" % int(tsum.diamond),
+				"Medalhas de Mestre: %d / 48" % int(tsum.master),
+			]
+			var cols: Array[Color] = [PALE, MEDAL_COLORS.bronze, MEDAL_COLORS.gold, MEDAL_COLORS.diamond, MEDAL_COLORS.master]
+			for i in rows.size():
+				write(rows[i], 40, 98 + i * 22, cols[i])
+		3:
+			var hist: Array = data.get("recent_matches", [])
+			if hist.is_empty():
+				write("Nenhuma partida registrada ainda.", 240, 152, MUTED, 1, CENTER)
+			else:
+				for i in mini(8, hist.size()):
+					var m: Dictionary = hist[i]
+					var y := 90 + i * 17
+					var line := "%s · %s · %d rodadas · %.0fs" % [
+						MODES.get(str(m.get("mode", "versus")), str(m.get("mode", ""))),
+						MAPS.get(str(m.get("map", "moss")), str(m.get("map", ""))),
+						int(m.get("rounds", 1)), float(m.get("duration_sec", 0.0)),
+					]
+					write(line, 34, y, PALE)
+					tiny(str(m.get("top_award", "")), 448, y - 1, GOLD, RIGHT)
+	_button("arch_back", "Voltar", Rect2(23, 240, 74, 18), true)
+
+
+func _activate_archive_item(id: String) -> void:
+	if id == "arch_back" or id == "back":
+		_back()
+		return
+	if id.begins_with("atab_"):
+		archive_tab = clampi(int(id.substr(5)), 0, 3)
+		archive_scroll = 0
+		queue_redraw()
+
+
+func _archive_key(action: String) -> bool:
+	match action:
+		"tab_prev", "left":
+			archive_tab = posmod(archive_tab - 1, 4)
+			archive_scroll = 0
+			command.emit("navigate")
+			queue_redraw()
+			return true
+		"tab_next", "right":
+			archive_tab = posmod(archive_tab + 1, 4)
+			archive_scroll = 0
+			command.emit("navigate")
+			queue_redraw()
+			return true
+		"up", "down":
+			if archive_tab == 1:
+				archive_scroll = clampi(archive_scroll + (3 if action == "down" else -3), 0, Awards.CATALOG.size() - 9)
+				command.emit("navigate")
+				queue_redraw()
+				return true
+	return false

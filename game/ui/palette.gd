@@ -24,6 +24,12 @@ const RAISED := Color("163a37")
 const BRONZE := Color("8a6128")
 const CLEAR := Color(0, 0, 0, 0)
 const SLOT := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
+const TEAMS := [Color("5ec4ff"), Color("ff7466")]
+const TEAM_NAMES := ["Azul", "Rubro"]
+const MEDAL_COLORS := {
+	"bronze": Color("d58b4e"), "gold": Color("ffd783"),
+	"diamond": Color("79f0ff"), "master": Color("e996ff"),
+}
 const PadStyle := preload("res://controls/pad_style.gd")
 const HEROES := preload("res://sim/rules.gd").ROSTER
 const HERO := {
@@ -32,11 +38,18 @@ const HERO := {
 	"kazan": ["Kazan", "Salto da Fênix", "Dispara em chamas na mira, explode brasas e quebra âmbar.", Color("ff9248")],
 	"nyx": ["Nyx", "Fenda Astral", "Teleporta na mira, estilhaça flechas e fere rivais na chegada.", Color("c98bff")],
 }
-const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
+const LOCAL_MODES := ["versus", "last", "headhunter", "team_deathmatch", "warlord"]
+const MODES := {
+	"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada",
+	"team_deathmatch": "Equipes", "warlord": "Cálice", "campaign": "Campanha", "trials": "Provas",
+}
 const MODE_INFO := {
 	"versus": "Três flechas por arqueiro. Sobreviva para marcar.",
 	"last": "Uma flecha por arqueiro. Sem baús. Recupere cada disparo.",
-	"headhunter": "Dois minutos de luta. Renascimentos e vitória por abates.",
+	"headhunter": "Abates valem +1 e suicídio -1. Vença pela meta ou pelo tempo.",
+	"team_deathmatch": "Azul contra Rubro. Fique 1 s sobre o aliado caído para revivê-lo.",
+	"warlord": "Domine o altar do Cálice por 2,25 s ou elimine todos os rivais.",
+	"trials": "Destrua todos os alvos o mais rápido possível com flechas limitadas.",
 }
 const Landscape := preload("res://render/landscape.gd")
 const MAPS := {

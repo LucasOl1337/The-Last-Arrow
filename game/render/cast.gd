@@ -199,6 +199,8 @@ func _fighter(f: Dictionary) -> void:
 	var alpha := 1.0 if f.alive else ceilf((1.0 - smoothstep(0.72, 1.1, age)) * 4.0) / 4.0
 	if f.alive and f.get("mirror", false):
 		alpha *= clampf(f.get("cloak_alpha", 0.20), 0.15, 1.0)
+	elif f.alive and f.get("invisible", false):
+		alpha *= 0.20
 	if alpha <= 0.0:
 		return
 	var t := _elapsed(f, action, age)
@@ -225,6 +227,11 @@ func _fighter(f: Dictionary) -> void:
 	if action != "crouch" and f.half.y < R.HALF.y and frame[5] > 0:
 		squash = maxf(1.0, roundf(frame[5] * f.half.y / R.HALF.y)) / frame[5]
 	var slot: Color = SLOTS[f.id]
+	var team_id: int = f.get("team", -1)
+	if team_id == 0:
+		slot = Color("5ec4ff")
+	elif team_id == 1:
+		slot = Color("ff7466")
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
@@ -249,6 +256,12 @@ func _fighter(f: Dictionary) -> void:
 		if f.alive and f.get("wings", false):
 			ArsenalArt.draw_wings(self, feet, f.half, f.facing, f.grounded, _clock, alpha)
 		_sprite(tex, frame, at, flip, squash, rim, fade)
+		if f.alive and f.get("big_head", false):
+			var head_at := _snap(feet - Vector2(0, f.half.y * 1.95))
+			_ring(head_at, 9, Color(slot, alpha * 0.9))
+			_dot(head_at, 6, Color("ffd783", alpha * 0.8))
+		if f.alive and team_id >= 0:
+			_dot(_snap(feet + Vector2(0, 3.0)), 4, slot)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)

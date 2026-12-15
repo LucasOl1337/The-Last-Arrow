@@ -3,6 +3,8 @@ extends Node
 const Arena := preload("res://sim/arena.gd")
 const Rules := preload("res://sim/rules.gd")
 const Arsenal := preload("res://sim/arsenal.gd")
+const Awards := preload("res://sim/awards.gd")
+const Trials := preload("res://sim/trials.gd")
 const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
@@ -245,6 +247,9 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
+	if state.get("mode", "") == "trials" and ((key and event.keycode == KEY_R) or (pad and event.button_index == JOY_BUTTON_BACK)):
+		_start(active_config.duplicate(true))
+		return
 	players.handle_event(event)
 
 
@@ -257,6 +262,15 @@ func _command(action: String) -> void:
 			var config := menu.config.duplicate(true)
 			config.seed = randi()
 			_start(config)
+		"start_trial":
+			var t_idx := clampi(menu.selected_trial, 0, Trials.CATALOG.size() - 1)
+			var t_info := Trials.info(t_idx)
+			var t_cfg := {
+				"mode": "trials", "humans": 1, "bots": 0, "map": t_info.map,
+				"characters": [menu.config.characters[0], "storm", "kazan", "nyx"],
+				"trial_index": t_idx, "seed": 7000 + t_idx,
+			}
+			_start(t_cfg)
 		"host", "join": _connect_room(action)
 		"cancel_network":
 			_home()
@@ -495,7 +509,9 @@ func _consume(events: Array) -> void:
 	if state.phase == "matchover":
 		menu.hide()
 		mode = "ending"
-		_end_time = END_HOLD
+		_end_time = 0.25 if state.mode == "trials" else END_HOLD
+		if not _smoke and not _demo and role == LOCAL and state.mode not in ["campaign", "dark_world", "trials"]:
+			Awards.record_match(state, state.get("awards", []), arena.awards_tracker)
 		if _smoke:
 			print("TLA_SMOKE ", JSON.stringify({"map":state.map, "mode":state.mode, "winner":state.winner, "rounds":state.round, "ticks":state.tick, "replay":replay.available()}))
 			get_tree().quit(0 if replay.available() else 2)

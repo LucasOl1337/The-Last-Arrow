@@ -68,6 +68,20 @@ const SEEK_TURN := 2.0
 const CURTAIN_TIME := 30.0
 const CURTAIN_CURVE := 2.0
 const CURTAIN_MODES := ["versus", "last"]
+const EXTRA_CURTAIN_MODES := ["team_deathmatch", "warlord"]
+const MATCH_LENGTHS := ["instant", "quick", "standard", "epic"]
+const MATCH_LENGTH_NAMES := {
+	"instant": "Relâmpago", "quick": "Rápida", "standard": "Padrão", "epic": "Épica", "timed": "2 Min",
+}
+const MATCH_LENGTH_MULT := {"instant": 0.01, "quick": 0.5, "standard": 1.0, "epic": 2.0}
+## TeamReviver (REA: 60f delay, 60f revive, 32px*5 shock circle) & Warlord ChalicePad (2.25s fill).
+const REVIVE_DELAY := 120
+const REVIVE_TIME := 120
+const REVIVE_FROZEN := 30
+const REVIVE_RADIUS := 56.0
+const SHOCK_RADIUS := 160.0
+const CHALICE_FILL_RATE := 1.0 / 2.25
+const CHALICE_RADIUS := 68.0
 ## Chests never spawn where the curtain will be in this many seconds, and
 ## vanish once the curtain covers the whole 13-pixel sprite (43.3 units).
 ## A spawn skipped this way does not use up the round's chest budget.
@@ -118,6 +132,16 @@ static func arrow_velocity(f: Dictionary, kind := "normal") -> Vector2:
 	return f.aim * base + f.vel * HEROES[f.hero].inherit
 
 
+static func headhunter_goal(player_count: int, length := "standard") -> int:
+	var base := 5 if player_count <= 2 else (8 if player_count == 3 else 10)
+	return maxi(1, roundi(base * float(MATCH_LENGTH_MULT.get(length, 1.0))))
+
+
+static func versus_goal(player_count: int, length := "standard") -> int:
+	var base := 5 if player_count <= 2 else (4 if player_count == 3 else 3)
+	return maxi(1, roundi(base * float(MATCH_LENGTH_MULT.get(length, 1.0))))
+
+
 ## How many dodge buttons the input holds together, 1 to 4.
 static func dodge_buttons(input: Dictionary) -> int:
 	for n in [4, 3, 2]:
@@ -134,8 +158,8 @@ static func bow_point(f: Dictionary) -> Vector2:
 
 
 ## Gravity on an arrow of this kind and age.
-static func arrow_gravity(kind: String, age: float) -> float:
-	if kind == "laser" or kind == "feather":
+static func arrow_gravity(kind: String, age: float, anti_gravity := false) -> float:
+	if anti_gravity or kind in ["laser", "feather"]:
 		return 0.0
 	if kind == "bolt":
 		return BOLT_GRAVITY
@@ -151,8 +175,8 @@ static func direction(input: Dictionary, key: String) -> Vector2:
 
 ## Distance in arena units the curtain covers from each side, 0 when absent.
 ## Derived only from public state, so a guest draws it without extra fields.
-static func curtain(mode: String, phase: String, remaining: float) -> float:
-	if phase != "playing" or mode not in CURTAIN_MODES or remaining >= CURTAIN_TIME:
+static func curtain(mode: String, phase: String, remaining: float, no_limit := false) -> float:
+	if no_limit or phase != "playing" or (mode not in CURTAIN_MODES and mode not in EXTRA_CURTAIN_MODES) or remaining >= CURTAIN_TIME:
 		return 0.0
 	var progress := 1.0 - maxf(remaining, 0.0) / CURTAIN_TIME
 	return Maps.WIDTH * 0.5 * pow(progress, CURTAIN_CURVE)

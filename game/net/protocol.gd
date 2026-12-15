@@ -135,7 +135,8 @@ func _fighter(f: Dictionary, slot: int) -> Dictionary:
 	result["cloak_alpha"] = _float(f.get("cloak_alpha", 1.0), 0.0, 1.0)
 	for field in ["anim", "invuln", "dash_cd", "melee_cd", "ult_cd", "respawn"]:
 		result[field] = _float(f.get(field, 0.0), 0.0, 180.0)
-	for field in ["score", "kills", "catches", "stomps"]:
+	result["score"] = _number(f.get("score", 0), 0x7fffffff, -128)
+	for field in ["kills", "catches", "stomps"]:
 		result[field] = _number(f.get(field, 0), 0x7fffffff)
 	var ammo: Array = f.get("ammo", [])
 	result["ammo"] = []
