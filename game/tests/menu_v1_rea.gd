@@ -149,6 +149,8 @@ func _test_versus_setup_and_variants() -> void:
 	menu.config.mode = "team_deathmatch"
 	menu.config.humans = 1
 	menu.config.bots = 3
+	await _tap(KEY_F5)
+	_check(menu.page == "archers", "Escolha separada das regras")
 	menu._set_focus("p0")
 	await _frame()
 	var t0_before: int = int(menu.config.teams[0])
@@ -157,7 +159,8 @@ func _test_versus_setup_and_variants() -> void:
 	await _pad(JOY_BUTTON_X)
 	_check(int(menu.config.teams[0]) == t0_before, "Botão X no controle alterna time em Equipes")
 
-	_check(not menu.items.any(func(i): return i.id == "map"), "Sem seletor de arena nas regras")
+	_check(not menu.items.any(func(i): return i.id == "map"), "Sem seletor de arena nos participantes")
+	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
 	_check(menu.page == "arena" and menu.focus == "go", "Etapa própria de arena")
 	# Cycle all 11 arenas + rift1 and ensure redraw succeeds for every arena
@@ -187,6 +190,7 @@ func _test_versus_setup_and_variants() -> void:
 		await _frame()
 	_check(seen_heroes.size() == 2 and seen_heroes.has_all(Palette.HEROES), "Dois heróis em Montar Partida")
 
+	await _tap(KEY_ESCAPE)
 	# Open Modificadores (89 Variantes) from Setup
 	menu._activate("variants")
 	await _frame()
@@ -232,6 +236,8 @@ func _test_versus_setup_and_variants() -> void:
 	menu.config.bots = 1
 	await _tap(KEY_F5)
 	await _tap(KEY_ENTER)
+	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
 	_step(Rules.COUNTDOWN + 5)
 	_check(app.mode == "playing" and app.state.mode == "warlord" and app.state.map == "abyss",
 			"Partida de Cálice no Abismo do Cataclismo iniciada pelo menu")
@@ -268,6 +274,8 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	menu._sync_campaign_config()
 	await _frame()
 	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 6)
 	_check(app.mode == "playing" and app.state.round == 12 and int(app.state.get("stage_count", 0)) == 12,
 			"Fenda 12 iniciada com stage_count=12 e HUD ativo")
@@ -284,6 +292,8 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	menu._adjust("stage", 1)
 	await _frame()
 	_check(menu.config.get("gauntlet", "") == "archer_horde", "Segunda Horda: Horda dos Arqueiros")
+	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 6)
 	_check(app.mode == "playing" and app.state.get("campaign_kind", "") == "gauntlet" and int(app.state.waves) == 6,
@@ -310,6 +320,8 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	menu.config.difficulty_tier = 2
 	menu._sync_campaign_config()
 	await _frame()
+	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 6)
 	_check(app.mode == "playing" and app.state.mode == "dark_world"
@@ -380,6 +392,10 @@ func _test_lan_2_heroes_11_arenas() -> void:
 	await _frame()
 	_check(menu.page == "setup" and menu.host_setup, "Entrar na configuração de Duelo em Rede")
 	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_F5)
 	var lan_maps := {}
 	for _i in Protocol.MAPS.size():
 		lan_maps[menu.config.map] = true
@@ -393,6 +409,7 @@ func _test_lan_2_heroes_11_arenas() -> void:
 		menu._adjust("p0", 1)
 		await _frame()
 	_check(lan_heroes.size() == 2 and lan_heroes.has_all(Palette.HEROES), "Dois heróis no Duelo em Rede")
+	await _tap(KEY_ESCAPE)
 	await _tap(KEY_ESCAPE)
 	await _tap(KEY_ESCAPE)
 	_check(menu.page == "title" and not menu.host_setup, "Retorno limpo do Duelo em Rede")
