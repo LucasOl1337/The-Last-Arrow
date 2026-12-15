@@ -49,7 +49,7 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 128, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [164, 218][id], "Total de poses de " + hero)
+	_check(total == [164, 218, 164, 164][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)

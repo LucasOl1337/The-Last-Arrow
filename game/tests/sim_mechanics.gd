@@ -359,9 +359,9 @@ func _abilities() -> void:
 	_expect(_event(a, "ult").is_empty(), "cooldown holds after the discharge")
 
 
-## Only Mizu and Storm remain, so three or four archers repeat heroes.
+## All four archers are in the roster; repeated picks still work cleanly.
 func _repeated_heroes() -> void:
-	_expect(R.ROSTER == ["mizu", "storm"], "roster holds only Mizu and Storm")
+	_expect(R.ROSTER == ["mizu", "storm", "kazan", "nyx"], "roster holds all four archers")
 	for count in [2, 3, 4]:
 		var a := Arena.new()
 		a.setup({"humans": 0, "bots": count, "seed": 11})

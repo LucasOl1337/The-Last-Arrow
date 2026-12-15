@@ -317,14 +317,14 @@ func _campaign_pads() -> void:
 	_check(menu.focus == "p1" and menu.config.characters[1] == _other(before[1])
 			and menu.config.characters[0] == before[0], "RB de P2 na campanha")
 	await _taps([LEFT])
-	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0]) and menu.config.characters[1] == _other(before[1]),
+	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0], -1) and menu.config.characters[1] == _other(before[1]),
 			"P1 e P2 alternam a seleção na campanha")
 	await _taps([BACK])
 	_check(menu.config == original, "voltar da campanha preserva os personagens do versus")
 
 
-func _other(hero: String) -> String:
-	return "storm" if hero == "mizu" else "mizu"
+func _other(hero: String, step := 1) -> String:
+	return Rules.ROSTER[posmod(Rules.ROSTER.find(hero) + step, Rules.ROSTER.size())]
 
 
 func _keypad() -> void:
@@ -346,16 +346,16 @@ func _keypad() -> void:
 	_check(menu.address == "2" and app.role == Main.LOCAL, "substituir o IP sem iniciar a conexão")
 	await _taps([JOY_BUTTON_X, BACK])
 	_check(menu.address == "127.0.0.1" and not menu._keypad, "cancelar alteração")
-	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
+	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, RIGHT])
 	_check(menu.host_setup and menu.config.characters[0] == "storm", "selecionar Storm em rede")
-	await _taps([RIGHT, DOWN, RIGHT])
+	await _taps([LEFT, DOWN, LEFT])
 	_check(menu.config.characters[1] == "mizu", "anfitrião ainda escolhe o personagem do convidado")
-	await _taps([LEFT, BACK, BACK])
+	await _taps([RIGHT, BACK, BACK])
 
 
 func _setup() -> void:
 	var menu := app.menu
-	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
+	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, RIGHT])
 	_check(menu.config.characters[0] == "storm" and menu.focus == "p0", "atalho para Storm")
 	await _frame("setup-ps")
 	var original: Array = menu.config.characters.duplicate()
@@ -528,11 +528,17 @@ func _four_pads() -> void:
 	for i in ids.size():
 		_press(JOY_BUTTON_RIGHT_SHOULDER, ids[i])
 		_check(menu.focus == "p%d" % i, "R1/RB foca o assento de P%d" % (i + 1))
-	# Two heroes: every step flips one card, so check each intermediate step.
+	# Four heroes: step forward/back across the roster and verify per-pad isolation.
 	var p2_only: Array = original.duplicate()
-	p2_only[1] = _other(original[1])
+	p2_only[1] = _other(original[1], 1)
+	var p2_prev: Array = original.duplicate()
+	p2_prev[1] = _other(original[1], -1)
 	var p1_only: Array = original.duplicate()
-	p1_only[0] = _other(original[0])
+	p1_only[0] = _other(original[0], 1)
+	var p1_twice: Array = original.duplicate()
+	p1_twice[0] = _other(original[0], 2)
+	var p1_twice_p2_prev: Array = p1_twice.duplicate()
+	p1_twice_p2_prev[1] = _other(original[1], -1)
 	_press(YES, XBOX)
 	_check(menu.focus == "p1" and menu.config.characters == p2_only,
 			"P2 confirma com foco em P4 e muda somente P2")
@@ -540,14 +546,16 @@ func _four_pads() -> void:
 	_axis(JOY_AXIS_LEFT_X, 1, REPLACEMENT)
 	_check(menu.focus == "p0" and menu.config.characters == p1_only, "analógico de P1 não altera P2")
 	menu._process(.40)
-	_check(menu.focus == "p0" and menu.config.characters == original,
+	_check(menu.focus == "p0" and menu.config.characters == p1_twice,
 			"repetição do analógico de P1 não altera P2")
 	_press(LEFT, XBOX)
 	menu._process(.50)
 	_axis(JOY_AXIS_LEFT_X, 0, REPLACEMENT)
-	_check(menu.focus == "p1" and menu.config.characters == p2_only,
+	_check(menu.focus == "p1" and menu.config.characters == p1_twice_p2_prev,
 			"trocar de controle interrompe a repetição sem transferi-la")
 	_press(RIGHT, XBOX)
+	_press(LEFT, REPLACEMENT)
+	_press(LEFT, REPLACEMENT)
 	_check(menu.config.characters == original, "restaurar escolhas de quatro jogadores")
 	await _frame("setup-four")
 	await _taps([START], REPLACEMENT)

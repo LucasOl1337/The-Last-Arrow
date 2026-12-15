@@ -139,8 +139,8 @@ func _voice_policy(audio: Mixer) -> void:
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
-	# All 30 SFX banks load cleanly and expose distinct streams.
-	_check(Mixer.SFX_BANKS.size() == 30, "Todos os 30 bancos de SFX carregados")
+	# All 32 SFX banks load cleanly and expose distinct streams.
+	_check(Mixer.SFX_BANKS.size() == 32, "Todos os 32 bancos de SFX carregados")
 	for id in Mixer.SFX_BANKS:
 		_check(not audio.streams_for(id).is_empty(), "Banco carregado: " + id)
 	# Simultaneous jump + shoot fire on two distinct voices without queuing.
@@ -220,7 +220,7 @@ func _run() -> void:
 	var burst := _peak()
 	_check(burst > .01, "Efeitos audíveis sem música")
 	_check(burst <= 1.0, "Pico do conjunto de efeitos")
-	for hero in ["mizu", "storm"]:
+	for hero in ["mizu", "storm", "kazan", "nyx"]:
 		bus.clear_buffer()
 		audio.record([{"type":"ult","actor":0}], {"fighters":[{"hero":hero}]})
 		await create_timer(.52).timeout
