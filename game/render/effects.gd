@@ -715,7 +715,10 @@ func _arrow(a: Dictionary) -> void:
 		# recoverable. Draw its head sunk into the wall it hit.
 		var heading := Vector2.from_angle(a.angle)
 		if _blocked(at + heading * 8.0 * U):
-			at += heading * 6.0 * U
+			# Ease into the surface over four display frames, instead of
+			# teleporting six pixels on the contact frame.
+			var settle := smoothstep(0.0, 8.0 * Rules.DT, float(a.get("age", 1.0))) if motion else 1.0
+			at += heading * 6.0 * U * settle
 	for shift in _wrap(at, 82.0):
 		var p: Vector2 = at + shift
 		var tip := _cell(p)

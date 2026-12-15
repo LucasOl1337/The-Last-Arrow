@@ -36,11 +36,11 @@ const ECHO_TRAVEL := 26
 const LUNGE := 15
 const KAZAN_SURGE := 16
 const NYX_VORTEX := 24
-const SPEED := 1260.0
-const GRAVITY := 425.0
-## A fresh arrow flies straight this long before gravity starts to pull it,
-## so a level shot crosses the arena instead of dipping into the floor.
-const STRAIGHT := 0.2
+## A little under eleven canvas pixels per frame at 60 fps. Preserve the
+## original arc across gaps while giving the eye longer to follow it.
+const SPEED := 1080.0
+const GRAVITY := 312.0
+const STRAIGHT := 28.0 * DT
 ## Height of the bow above the soles, standing and crouched. Shots leave and
 ## the aim marker sits at this height instead of the middle of the body.
 const BOW := 48.0
@@ -60,7 +60,8 @@ const FEATHER_SPEED := 1800.0
 ## in radians on each side of the heading, turn in radians per second.
 const SEEK_RANGE := 240.0
 const SEEK_CONE := 0.55
-const SEEK_TURN := 2.0
+## Keep the assist from pulling a slower sprite into a crouching player.
+const SEEK_TURN := 1.7
 ## Closing curtain. In the last CURTAIN_TIME seconds of a round a lethal wall
 ## grows from both sides of the arena and meets in the middle as the clock
 ## runs out. Reach grows as progress^CURTAIN_CURVE: a curve above 1 starts

@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_ground_response()
 	_dash_exit()
 	_aim_and_ammo()
+	_flight_timing()
 	_duels()
 	_abilities()
 	_repeated_heroes()
@@ -263,6 +264,32 @@ func _movement() -> void:
 	_expect(f.half == R.LOW and f.pos.y + f.half.y == 800.0, "crouch locks feet")
 	a.step([])
 	_expect(f.half == R.HALF and f.pos.y == 768.0, "stand with headroom")
+
+
+func _flight_timing() -> void:
+	# Fixed first moss layout: short diagonal, upper gap, lower gap.
+	for route: Array in [
+		[Vector2(300, 768), Vector2(1, -1).normalized(), 15, Vector2(400, 650)],
+		[Vector2(240, 218), Vector2.RIGHT, 100, Vector2(1150, 258)],
+		[Vector2(330, 768), Vector2.RIGHT, 95, Vector2(1188, 800)],
+	]:
+		var a := _arena()
+		a.state.fighters[0].pos = route[0]
+		a.state.fighters[1].pos = Vector2(1400, 768)
+		a.step([{"shoot": true, "aim": route[1]}])
+		_expect(a.state.arrows.size() == 1, "visible on first tick")
+		if a.state.arrows.is_empty():
+			continue
+		var sprite: Dictionary = a.state.arrows[0]
+		var ticks := 1
+		while not sprite.stuck and ticks < R.HZ:
+			a.step([])
+			ticks += 1
+		_expect(sprite.stuck and absi(ticks - route[2]) <= 1, "moss flight time: %d" % ticks)
+		_expect(sprite.pos.distance_to(route[3]) < 5.0, "same platform contact")
+		var at: Vector2 = sprite.pos
+		_run(a, 8)
+		_expect(sprite.pos == at and sprite.vel == Vector2.ZERO, "settling is visual only")
 
 
 func _aim_and_ammo() -> void:
