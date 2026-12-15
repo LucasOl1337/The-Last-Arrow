@@ -38,6 +38,9 @@ var mode := "home"
 var role := LOCAL
 var state: Dictionary = {}
 var active_config: Dictionary = {}
+## What _update_mouse last asked of the system cursor (tests read these).
+var cursor_shown := false
+var cursor_aim := false
 
 var _quitting := false
 var _focused := true
@@ -191,6 +194,8 @@ func _show_bindings() -> void:
 func _update_mouse() -> void:
 	var aim := mode == "playing" and not menu.visible and players.uses_mouse()
 	var show_cursor := (menu.visible and not menu.using_pad and not menu.combo) or aim
+	cursor_shown = show_cursor
+	cursor_aim = aim
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if show_cursor else Input.MOUSE_MODE_HIDDEN
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS if aim else Input.CURSOR_ARROW)
 
@@ -239,7 +244,10 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
+	var had_mouse := players.uses_mouse()
 	players.handle_event(event)
+	if had_mouse != players.uses_mouse():
+		_update_mouse()
 
 
 func _command(action: String) -> void:
@@ -339,6 +347,7 @@ func _start(options: Dictionary) -> void:
 	field.show()
 	players.setup(1 if role != LOCAL else options.humans, menu.prefs.layout, menu.primary_pad,
 			menu.combo, menu.prefs.pad_layout, menu.devices())
+	players.set_mouse_active(not menu.using_pad)
 	_show_bindings()
 	mode = "playing"
 	audio.set_quiet(false)

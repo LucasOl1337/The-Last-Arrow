@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_distribution()
 	_keyboard()
 	_mouse()
+	_mouse_beside_pad()
 	_platform()
 	_pads()
 	_disconnect()
@@ -161,6 +162,76 @@ func _mouse() -> void:
 	_check(not _frames()[0].shoot_held, "Soltar o último vínculo")
 	_check(input.sample([], TARGET)[0].aim == Vector2.ZERO, "Sem personagem")
 	_check(input.sample(FIGHTERS, ORIGIN)[0].aim == Vector2.ZERO, "Sem tremor no centro")
+
+
+func _move_mouse(relative: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.relative = relative
+	input.handle_event(event)
+
+
+# A controller connected on the PC takes P1, but "Teclado e mouse" keeps the
+# cursor aim: the mouse leads while it was the last thing moved.
+func _mouse_beside_pad() -> void:
+	input.setup(1, "mouse", -1, false, "classic", [5])
+	_check(input.uses_mouse(), "Mouse mira com controle ligado em P1")
+	input.set_mouse_active(false)
+	_check(not input.uses_mouse(), "Menu usado no controle começa sem cursor")
+	_click(MOUSE_BUTTON_LEFT)
+	_click(MOUSE_BUTTON_LEFT, false)
+	_check(not _frames()[0].shoot, "Clique sem mover o mouse não toma o controle")
+	_move_mouse(Vector2(2, 1))
+	_check(not input.uses_mouse(), "Esbarrão no mouse não troca a mira")
+	_move_mouse(Vector2(14, -6))
+	_check(input.uses_mouse(), "Mover o mouse devolve o cursor")
+	for diagonal: Vector2 in [Vector2(1, -1), Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var frame: Dictionary = input.sample(FIGHTERS, ORIGIN + diagonal * 90.0)[0]
+		_check(frame.aim.is_equal_approx(diagonal.normalized()) and not frame.plant,
+				"Cursor na diagonal %s com controle ligado" % diagonal)
+	_click(MOUSE_BUTTON_LEFT)
+	var shot: Dictionary = input.sample(FIGHTERS, ORIGIN + Vector2(-60, -50))[0]
+	_check(shot.shoot and shot.aim.is_equal_approx(Vector2(-1, -1).normalized()), "Clique atira para o cursor")
+	_click(MOUSE_BUTTON_LEFT, false)
+	_axis(5, JOY_AXIS_LEFT_X, .2)
+	_check(input.uses_mouse(), "Analógico em repouso não esconde o cursor")
+	_axis(5, JOY_AXIS_LEFT_X, .7)
+	_check(not input.uses_mouse() and _frames()[0].aim.y == 0.0, "Analógico do P1 devolve a mira ao controle")
+	_axis(5, JOY_AXIS_LEFT_X, 0)
+	_move_mouse(Vector2(20, 0))
+	_button(5, JOY_BUTTON_A)
+	_check(not input.uses_mouse(), "Botão do P1 devolve a mira ao controle")
+	_button(5, JOY_BUTTON_A, false)
+	input.setup(2, "mouse", -1, false, "classic", [5, 6])
+	input.set_mouse_active(false)
+	_move_mouse(Vector2(20, 0))
+	_button(6, JOY_BUTTON_A)
+	_check(input.uses_mouse(), "Controle de P2 não esconde o cursor de P1")
+	input.setup(1, "classic", -1, false, "classic", [5])
+	_move_mouse(Vector2(20, 0))
+	_check(not input.uses_mouse(), "Clássico não usa o mouse")
+	input.setup(1, "mouse", -1, true, "classic", [5])
+	_move_mouse(Vector2(20, 0))
+	_check(not input.uses_mouse(), "Modo Combo não usa o mouse")
+	# In the arena the arrow leaves toward the cursor, diagonals included.
+	input.setup(2, "mouse", -1, false, "classic", [5])
+	var game := Arena.new()
+	game.setup({"humans":2, "bots":0, "seed":3})
+	for i in Rules.COUNTDOWN:
+		game.step([])
+	for diagonal: Vector2 in [Vector2(1, -1), Vector2(-1, -1), Vector2(1, 0)]:
+		var f: Dictionary = game.state.fighters[0]
+		var cursor: Vector2 = f.pos + diagonal * 150.0
+		var known: Array = game.state.arrows.map(func(a): return a.id)
+		_click(MOUSE_BUTTON_LEFT)
+		for i in 10:
+			game.step(input.sample(game.state.fighters, cursor))
+		_click(MOUSE_BUTTON_LEFT, false)
+		game.step(input.sample(game.state.fighters, cursor))
+		var fired: Array = game.state.arrows.filter(func(a): return a.id not in known)
+		_check(fired.size() == 1 and fired[0].vel.normalized().dot(diagonal.normalized()) > .99,
+				"Flecha sai na direção do cursor %s" % diagonal)
+		for i in 60:
+			game.step(input.sample(game.state.fighters, Vector2.INF))
 
 
 func _platform() -> void:

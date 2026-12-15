@@ -165,6 +165,10 @@ var _pad_layout := "classic"
 var _pads_only := false
 var _vacant: Array[int] = []
 var _last_lost := -1
+# With a controller on P1 the keyboard keeps working, and the mouse takes over
+# the aim while it was the last thing moved. A button or stick on that
+# controller hands the aim back to it.
+var _mouse_active := true
 
 
 func _init() -> void:
@@ -240,6 +244,7 @@ func setup(count: int, layout: String, primary := -1, pads_only := false, pad_la
 	_devices = distribution(count, devices, primary, pads_only).pads
 	_vacant.clear()
 	_last_lost = -1
+	_mouse_active = true
 	_seats.clear()
 	for slot in _devices.size():
 		_seats.append(Seat.new())
@@ -247,7 +252,17 @@ func setup(count: int, layout: String, primary := -1, pads_only := false, pad_la
 
 
 func uses_mouse() -> bool:
-	return not _pads_only and _layout != "classic" and not _devices.is_empty() and _devices[0] == -1
+	return _mouse_layout() and (_devices[0] == -1 or _mouse_active)
+
+
+func _mouse_layout() -> bool:
+	return not _pads_only and _layout != "classic" and not _devices.is_empty()
+
+
+## Who aims for P1 when a match starts: the mouse, unless the menus were being
+## used with a controller.
+func set_mouse_active(active: bool) -> void:
+	_mouse_active = active
 
 
 func lost_slot() -> int:
@@ -309,6 +324,10 @@ func handle_event(event: InputEvent) -> void:
 			_seats[0].keys.update(key, action, event.pressed)
 		elif _seats.size() > 1 and P2.has(key):
 			_seats[1].keys.update(key, P2[key], event.pressed)
+	elif event is InputEventMouseMotion:
+		# A deliberate move, not a bumped desk, brings the cursor back.
+		if _mouse_layout() and event.relative.length_squared() >= 16.0:
+			_mouse_active = true
 	elif event is InputEventMouseButton and uses_mouse():
 		if MOUSE.has(event.button_index):
 			_seats[0].keys.update(-event.button_index, MOUSE[event.button_index], event.pressed)
@@ -316,6 +335,8 @@ func handle_event(event: InputEvent) -> void:
 		var slot := pad_slot(event.device)
 		if slot < 0:
 			return
+		if slot == 0 and (event.pressed if event is InputEventJoypadButton else absf(event.axis_value) >= .35):
+			_mouse_active = false
 		var pad := _seats[slot].pad
 		if event is InputEventJoypadButton:
 			pad.button(event.button_index, event.pressed)
@@ -342,7 +363,7 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 		if move == Vector2.ZERO:
 			move = keys.direction()
 		var frame := {"move": move, "aim": aim, "crouch": move.y > 0, "directional": true,
-				"plant": _devices[slot] >= 0 and not pad.independent_aim()}
+				"plant": _devices[slot] >= 0 and not mouse_aim and not pad.independent_aim()}
 		for action in ["jump", "shoot", "melee", "ult", "dash"]:
 			frame[action] = keys.edges.has(action) or pad.edges.has(action)
 		# Dodge buttons held together stretch the dodge (see Rules.DASH_EXTRA).

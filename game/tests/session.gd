@@ -80,6 +80,7 @@ func _run() -> void:
 	await _menus()
 	await _match()
 	await _camera()
+	await _cursor()
 	await _results()
 	await _campaign()
 	await _lan_setup()
@@ -181,6 +182,41 @@ func _camera() -> void:
 	app._process(1.0 / 60)
 	_check(app.hud.view == Transform2D.IDENTITY, "Select mantém a arena inteira")
 	app._home()
+
+
+# "Teclado e mouse" shows the crosshair in the arena, even with a controller on P1.
+func _cursor() -> void:
+	var config := app.menu.config.duplicate(true)
+	config.merge({"humans":1, "bots":1, "seed":22}, true)
+	app.menu.using_pad = false
+	app._start(config)
+	_step(Rules.COUNTDOWN + 2)
+	_check(app.cursor_shown and app.cursor_aim, "Cursor em cruz na arena com Teclado e mouse")
+	# A controller on P1 whose owner drove the menus with it starts without the cursor.
+	app.players.setup(1, "mouse", -1, false, "classic", [5])
+	app.players.set_mouse_active(false)
+	app._update_mouse()
+	_check(not app.cursor_shown, "Cursor escondido quando P1 joga no controle")
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(24, -10)
+	app._input(motion)
+	_check(app.cursor_shown and app.cursor_aim, "Mover o mouse mostra o cursor ao lado do controle")
+	var button := InputEventJoypadButton.new()
+	button.device = 5
+	button.button_index = JOY_BUTTON_A
+	button.pressed = true
+	app._input(button)
+	_check(not app.cursor_shown, "Botão do controle de P1 esconde o cursor")
+	button.pressed = false
+	app._input(button)
+	app.menu.using_pad = false
+	app.menu.prefs.layout = "classic"
+	app._apply_preferences(false)
+	_check(not app.cursor_shown, "Clássico joga sem cursor")
+	app.menu.prefs.layout = "mouse"
+	app._apply_preferences(false)
+	app._home()
+	_check(app.cursor_shown and not app.cursor_aim, "Seta comum no menu")
 
 
 func _results() -> void:

@@ -100,7 +100,7 @@ Ligue os controles antes de abrir o jogo pelo Combo. Em **Opções**, pressione 
 | Poder | R | P |
 | Pausar | Esc | Esc |
 
-No PC, P1 começa em **Teclado e mouse**. Segure Q ou o clique esquerdo para armar o arco, aponte com o mouse e solte para atirar. A mira trava na mais próxima das oito direções. Em **Opções → Teclado de P1**, **Clássico** mira com WASD e **Plataforma** pula com W e esquiva com Espaço, mantendo a mira no mouse. Em Plataforma, W pula e Espaço esquiva. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
+No PC, P1 começa em **Teclado e mouse**. Segure Q ou o clique esquerdo para armar o arco, aponte com o mouse e solte para atirar. A mira trava na mais próxima das oito direções. Se um controle ligado ficar com P1, o teclado continua valendo e mover o mouse traz o cursor de volta; um botão ou analógico desse controle devolve a mira a ele. Em **Opções → Teclado de P1**, **Clássico** mira com WASD e **Plataforma** pula com W e esquiva com Espaço, mantendo a mira no mouse. Em Plataforma, W pula e Espaço esquiva. **F10** silencia o áudio e **F11** alterna a tela cheia. Na rede, o jogo continua com o menu aberto. Na reprise, **Espaço** ou o botão de confirmar pausa. Use **Esc** ou o botão de voltar para retornar ao resultado.
 
 ## Desenvolvimento
 
