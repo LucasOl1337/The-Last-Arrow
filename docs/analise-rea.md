@@ -15,6 +15,23 @@ O REA encontrou o mesmo interpretador ELF, `/lib64/ld-linux-x86-64.so.2`. A tabe
 
 O [site do jogo](https://www.towerfall-game.com/) e a [página na Steam](https://store.steampowered.com/app/251470/TowerFall_Ascension/) dão contexto para as mecânicas de arena, como disputar flechas recuperáveis, jogar no sofá e rever um lance. Tempos de esquiva, trajetórias, personagens, cenários, animações e colisões desta versão vêm do nosso trabalho. Os metadados do executável não medem resposta dos controles, latência ou equilíbrio de combate.
 
+## Campanha 0.9.1: comparação estática e teste próprio
+
+Em uma inspeção separada com `rea inspect-managed-members`, o módulo gerenciado local de TowerFall Ascension (SHA-256 `70bea4801b08d3d44242b109d7baf8fc451afbd3f2d150ff22a01f023d5e030e`) apresentou 1.251 tipos, 9.810 métodos, 8.676 campos e 63.162 relações estáticas de chamada. Os números abaixo descrevem vínculos entre tipos, não chamadas por quadro. Não executamos o jogo de referência nessa inspeção nem importamos fases, arte ou código dele.
+
+| Relação estática observada | Solução própria em The Last Arrow |
+| --- | --- |
+| QuestControl → Level (16) | `campaign.gd` define encontros, portais e reservas; `arena.gd` conduz as transições de onda e fase. |
+| Enemy → WrapMath (21), Player (16), Arrow (7) | `swarm.gd` atualiza ameaças e padrões de ataque. `combat.gd` arbitra golpes, flechas e dano aos jogadores. |
+| Explosion → WrapMath (12) | `maps.gd` mede distâncias através das bordas e registra blocos rompidos para a reprise. |
+| TreasureSpawner → TreasureChest (6) | A arena escolhe o local do baú; abertura, queda do item e coleta são etapas separadas do combate. |
+
+O teste `godot --headless --path game --script res://tests/campaign.gd` inclui um piloto solo por comandos, transições controladas nas oito combinações de dificuldade e tamanho de equipe e uma medição de carga. No pacote integrado 0.9.2, 3.600 passos da rainha Hardcore, com quatro jogadores protegidos e gravação da reprise, levaram em média **0,217 ms por passo** (pico de 26 projéteis hostis simultâneos). A simulação roda a 120 Hz, com 8,33 ms disponíveis por passo. A média exclui desenho e áudio: não é uma medida de FPS nem uma comparação de velocidade entre os dois jogos.
+
+Para comparar candidatos, repetimos as poses no mesmo cenário e as aberturas de `res://tests/encounters.gd` (cinco fases × três ondas × quatro tamanhos de equipe × duas dificuldades, sem comandos). Da 0.9.0 à integração, as aberturas com baú em linha livre a até 250 unidades passaram de 34 para 120. Nos primeiros dois segundos, as aberturas com três ou mais avisos simultâneos caíram de 37 para zero e as com morte, de sete para zero.
+
+O teste isolado de mudança de fase não detectava que uma equipe rápida podia matar a rainha sem enfrentar o mergulho ou a espiral. Sobrepusemos o aviso à proteção da transformação e medimos a luta de ponta a ponta. No Normal integrado, com semente 75, Storm Dragon solo e uma equipe de quatro alternando Storm Dragon e Mizu completaram as 15 ondas. Ambos enfrentaram o mergulho e a espiral; o ataque em espiral ficou ativo por 192 e 122 passos, respectivamente. No Hardcore, o piloto solo perdeu na segunda onda e o grupo venceu. Uma semente e uma política de comandos não estimam dificuldade ou diversão para jogadores humanos.
+
 ## Materiais do The Last Arrow
 
 - **Unity** preserva as animações de Mizu e Storm Dragon, sons, marca e a primeira implementação das habilidades. O [acervo](../archive/) inclui o laboratório de agentes da versão anterior.

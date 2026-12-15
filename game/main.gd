@@ -6,6 +6,7 @@ const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
 const Framing := preload("res://render/framing.gd")
+const SwarmArt := preload("res://render/swarm_art.gd")
 const Cast := preload("res://render/cast.gd")
 const Effects := preload("res://render/effects.gd")
 const Curtain := preload("res://render/curtain.gd")
@@ -20,6 +21,7 @@ const END_HOLD := 1.05
 enum { LOCAL = -1, HOST, GUEST }
 
 var level := Landscape.new()
+var swarm_art := SwarmArt.new()
 var cast := Cast.new()
 var effects := Effects.new()
 var curtain := Curtain.new()
@@ -58,7 +60,7 @@ func _ready() -> void:
 	var world := PixelScreen.make(self, PixelScreen.WORLD, false)
 	world.add_child(field)
 	# The curtain covers the whole arena, under the HUD's own canvas.
-	for layer in [level, cast, effects, curtain]:
+	for layer in [level, swarm_art, cast, effects, curtain]:
 		field.add_child(layer)
 	curtain.closing.connect(audio.play.bind("curtain"))
 	var interface := PixelScreen.make(self, PixelScreen.UI, true)
@@ -90,7 +92,7 @@ func _ready() -> void:
 		for arg in args:
 			if arg.begins_with("--map=") and arg.substr(6) in Menu.MAPS:
 				options.map = arg.substr(6)
-			if arg.begins_with("--mode=") and arg.substr(7) in Menu.MODES:
+			if arg.begins_with("--mode=") and arg.substr(7) in Menu.Protocol.MODES:
 				options.mode = arg.substr(7)
 			if arg.begins_with("--seed="):
 				options.seed = int(arg.substr(7))
@@ -265,6 +267,8 @@ func _command(action: String) -> void:
 		"again":
 			if role == LOCAL:
 				var config := active_config.duplicate(true)
+				if state.mode == "campaign":
+					config.stage = 1 if state.cleared else state.round
 				config.seed = randi()
 				_start(config)
 			else:
@@ -445,6 +449,8 @@ func _physics_process(_dt: float) -> void:
 
 func _consume(events: Array) -> void:
 	replay.record(state, events)
+	if state.mode == "campaign" and state.phase == "roundover" and not events.is_empty():
+		menu.unlock(state.round + 1, state.hardcore)
 	if not _smoke:
 		_play_events(events, state)
 		if not events.is_empty() and menu.prefs.rumble and not menu.visible and _focused:
@@ -461,6 +467,8 @@ func _consume(events: Array) -> void:
 			for event in events:
 				if event.type == "kill":
 					_hitstop = 7
+				elif event.type == "mob_down":
+					_hitstop = maxi(_hitstop, 7 if event.kind == "queen" else 2)
 				elif event.type in ["clash", "catch"]:
 					_hitstop = maxi(3, _hitstop)
 	if state.phase == "matchover":
@@ -473,11 +481,13 @@ func _consume(events: Array) -> void:
 
 
 func _play_events(events: Array, view: Dictionary) -> void:
+	# A telegraphed attack can start on an otherwise silent simulation tick.
+	if not events.is_empty() or view.get("mode") == "campaign":
+		audio.record(events, view)
 	if events.is_empty():
 		return
 	effects.record(events)
 	hud.record(events)
-	audio.record(events, view)
 
 
 func _process(dt: float) -> void:
@@ -511,6 +521,8 @@ func _draw_world(view: Dictionary, dt: float) -> void:
 	# Arenas with several layouts deal a new one each round.
 	level.arrange(view.get("level", view.map), view.get("broken", 0))
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
+	swarm_art.motion = menu.prefs.motion
+	swarm_art.present(view, _elapsed)
 	cast.present(view, _elapsed)
 	curtain.present(view, _elapsed)
 	# The pixel grid has no zoom: the whole arena stays in view at scale 1.

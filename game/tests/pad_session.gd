@@ -140,7 +140,9 @@ func _run() -> void:
 	app.set_physics_process(false)
 	app.set_process(false)
 	await _frame("title-ps")
+	await _mixed_setup()
 	await _menus()
+	await _campaign_pads()
 	await _keypad()
 	await _setup()
 	await _play()
@@ -152,6 +154,33 @@ func _run() -> void:
 	await create_timer(.4).timeout
 	print("Combo com controles: %d verificações, %d falhas." % [checks, failures])
 	quit(1 if failures else 0)
+
+
+func _mixed_setup() -> void:
+	var menu := TestMenu.new()
+	menu.ids = [PS]
+	root.add_child(menu)
+	menu.configure(false, "ps")
+	menu.config.humans = 3
+	menu.config.bots = 0
+	menu.open("setup")
+	await _frame()
+	menu._set_focus("p0")
+	var button := InputEventJoypadButton.new()
+	button.device = PS
+	button.button_index = YES
+	button.pressed = true
+	menu.handle_event(button)
+	_check(menu._distribution.pads == [-1, -1, PS] and menu.focus == "p2"
+			and menu.config.characters == ["mizu", "storm", "akane", "akane"], "controle de P3 não altera P1 no teclado")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_UP
+	menu.handle_event(key)
+	key.keycode = KEY_RIGHT
+	menu.handle_event(key)
+	_check(menu.focus == "p1" and menu.config.characters[1] == "kaze", "teclado escolhe o cartão em foco após usar o controle")
+	menu.free()
 
 
 func _menus() -> void:
@@ -178,13 +207,13 @@ func _menus() -> void:
 	_check(menu.focus == "play", "analógico na zona morta")
 	_axis(JOY_AXIS_LEFT_Y, 1)
 	_axis(JOY_AXIS_LEFT_Y, .89)
-	_check(menu.focus == "lan", "uma única navegação por inclinação")
+	_check(menu.focus == "campaign", "uma única navegação por inclinação")
 	menu._process(.40)
-	_check(menu.focus == "guide", "repetição ao segurar o analógico")
+	_check(menu.focus == "lan", "repetição ao segurar o analógico")
 	_axis(JOY_AXIS_LEFT_Y, 0)
 	menu._process(.5)
-	_check(menu.focus == "guide" and menu.primary_pad == PS, "repouso para a repetição e PS assume P1")
-	await _taps([YES])
+	_check(menu.focus == "lan" and menu.primary_pad == PS, "repouso para a repetição e PS assume P1")
+	await _taps([DOWN, YES])
 	_check(menu.page == "guide" and menu.pad_family == "ps", "ajuda do PlayStation")
 	await _frame("guide-ps")
 	await _taps([BACK, UP, UP, YES])
@@ -208,7 +237,7 @@ func _menus() -> void:
 	await _frame("settings-ps")
 	await _diagnostic()
 	await _taps([BACK])
-	await _taps([DOWN, DOWN, YES], XBOX)
+	await _taps([DOWN, DOWN, DOWN, YES], XBOX)
 	_check(menu.page == "guide" and menu.pad_family == "xbox" and menu.prefs.pad_layout == "triggers", "ajuda Xbox com gatilhos")
 	await _frame("guide-xbox")
 	await _taps([BACK], XBOX)
@@ -274,9 +303,23 @@ func _diagnostic() -> void:
 			"Options retorna à linha de origem e encerra a prévia")
 
 
+func _campaign_pads() -> void:
+	var menu := app.menu
+	var original: Dictionary = menu.config.duplicate(true)
+	await _taps([DOWN, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT])
+	_check(menu.config.mode == "campaign" and menu.config.humans == 2 and menu.config.bots == 0, "campanha com dois humanos")
+	await _taps([JOY_BUTTON_RIGHT_SHOULDER, RIGHT], XBOX)
+	_check(menu.focus == "p1" and menu.config.characters[1] == "kaze", "RB de P2 na campanha")
+	await _taps([LEFT])
+	_check(menu.focus == "p0" and menu.config.characters[0] == "tsuki" and menu.config.characters[1] == "kaze",
+			"P1 e P2 alternam a seleção na campanha")
+	await _taps([BACK])
+	_check(menu.config == original, "voltar da campanha preserva os personagens do versus")
+
+
 func _keypad() -> void:
 	var menu := app.menu
-	await _taps([DOWN, YES, DOWN, YES])
+	await _taps([DOWN, DOWN, YES, DOWN, YES])
 	_check(menu._keypad, "teclado numérico pelo controle")
 	await _taps([YES])
 	_check(menu.address == "1", "primeiro dígito substitui o IP sugerido")
@@ -295,7 +338,9 @@ func _keypad() -> void:
 	_check(menu.address == "127.0.0.1" and not menu._keypad, "cancelar alteração")
 	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
 	_check(menu.host_setup and menu.config.characters[0] == "tsuki", "selecionar a Tsuki em rede")
-	await _taps([RIGHT, BACK, BACK])
+	await _taps([RIGHT, DOWN, RIGHT])
+	_check(menu.config.characters[1] == "kaze", "anfitrião ainda escolhe o personagem do convidado")
+	await _taps([LEFT, BACK, BACK])
 
 
 func _setup() -> void:
@@ -303,7 +348,12 @@ func _setup() -> void:
 	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
 	_check(menu.config.characters[0] == "tsuki" and menu.focus == "p0", "atalho para Tsuki")
 	await _frame("setup-ps")
-	await _taps([JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT, RIGHT, RIGHT])
+	var original: Array = menu.config.characters.duplicate()
+	await _taps([JOY_BUTTON_RIGHT_SHOULDER, RIGHT], XBOX)
+	_check(menu.config.characters == original and not menu.status.is_empty(), "avisar que o controle não tem assento sem trocar o humano")
+	await _taps([JOY_BUTTON_RIGHT_SHOULDER, DOWN, RIGHT])
+	_check(menu.config.characters[1] == "kaze", "controle ainda escolhe o bot")
+	await _taps([LEFT, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT, RIGHT, RIGHT])
 	_check(menu.config.humans == 4 and menu.config.bots == 0, "quatro assentos")
 	await _taps([START])
 	_check(menu.visible and menu._distribution.missing == 2, "impedir início com assentos sem controle")
@@ -463,6 +513,27 @@ func _four_pads() -> void:
 			DOWN, DOWN, RIGHT, RIGHT, RIGHT], REPLACEMENT)
 	var ids := [REPLACEMENT, XBOX, PS, THIRD]
 	_check(menu.page == "setup" and menu._distribution.pads == ids and menu.config.bots == 0, "montar partida de quatro")
+	var original: Array = menu.config.characters.duplicate()
+	for i in ids.size():
+		_press(JOY_BUTTON_RIGHT_SHOULDER, ids[i])
+		_check(menu.focus == "p%d" % i, "R1/RB foca o assento de P%d" % (i + 1))
+	_press(YES, XBOX)
+	_check(menu.focus == "p1" and menu.config.characters == ["tsuki", "kaze", "kaze", "akane"],
+			"P2 confirma com foco em P4 e muda somente P2")
+	_press(LEFT, XBOX)
+	_axis(JOY_AXIS_LEFT_X, 1, REPLACEMENT)
+	menu._process(.40)
+	_check(menu.focus == "p0" and menu.config.characters == ["storm", "storm", "kaze", "akane"],
+			"analógico de P1 e repetição não alteram P2")
+	_press(LEFT, XBOX)
+	menu._process(.50)
+	_axis(JOY_AXIS_LEFT_X, 0, REPLACEMENT)
+	_check(menu.focus == "p1" and menu.config.characters == ["storm", "mizu", "kaze", "akane"],
+			"trocar de controle interrompe a repetição sem transferi-la")
+	_press(RIGHT, XBOX)
+	_press(LEFT, REPLACEMENT)
+	_press(LEFT, REPLACEMENT)
+	_check(menu.config.characters == original, "restaurar escolhas de quatro jogadores")
 	await _frame("setup-four")
 	await _taps([START], REPLACEMENT)
 	_check(app.state.fighters.size() == 4 and app.hud.families == ["ps","xbox","ps","xbox"] and app.hud.triggers,

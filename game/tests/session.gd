@@ -81,6 +81,7 @@ func _run() -> void:
 	await _match()
 	await _camera()
 	await _results()
+	await _campaign()
 	await _lan_setup()
 	app.free()
 	_migration()
@@ -220,9 +221,38 @@ func _results() -> void:
 	await _tap(KEY_ENTER)
 
 
+func _campaign() -> void:
+	app.menu.config.humans = 1
+	app.menu.config.bots = 1
+	await _tap(KEY_DOWN)
+	await _tap(KEY_ENTER)
+	_check(app.menu.config.mode == "campaign" and app.menu.config.bots == 0, "Campanha sem bots")
+	app.menu._adjust("mode", 1)
+	_check(app.menu.config.hardcore, "Alternar para Hardcore")
+	await _tap(KEY_F5)
+	_step(Rules.COUNTDOWN + 2)
+	_check(app.state.map == "rift1" and app.state.fighters.size() == 1, "Campanha solo")
+	for wave in 3:
+		app.state.monsters.clear()
+		_step(1)
+		_step(Rules.COUNTDOWN if wave < 2 else Rules.ROUND_OVER + Rules.COUNTDOWN)
+	_check(app.state.round == 2 and app.menu._unlocked(true) == 2 and app.menu._unlocked(false) == 1,
+			"Progresso por dificuldade")
+	app.arena._phase_ticks = 1
+	_step(160)
+	await _draw_frame()
+	_check(app.mode == "result" and not app.state.cleared, "Derrota em equipe")
+	await _tap(KEY_ENTER)
+	_check(app.state.round == 2 and app.state.wave == 1, "Repetir a fase atual")
+	app._home()
+	await _draw_frame()
+	_check(app.menu.config.mode != "campaign" and app.menu.config.bots == 1, "Restaurar os duelos")
+
+
 func _lan_setup() -> void:
 	app.menu.config.humans = 1
 	app.menu.config.bots = 3
+	await _tap(KEY_DOWN)
 	await _tap(KEY_DOWN)
 	await _tap(KEY_ENTER)
 	await _tap(KEY_ENTER)

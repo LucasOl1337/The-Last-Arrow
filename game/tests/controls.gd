@@ -139,7 +139,8 @@ func _keyboard() -> void:
 
 
 func _mouse() -> void:
-	input.setup(2, "mouse")
+	# Ignore physical pads connected to the test machine: P1 needs the mouse.
+	input.setup(2, "mouse", -1, false, "classic", [])
 	_key(KEY_A)
 	_click(MOUSE_BUTTON_RIGHT)
 	_click(MOUSE_BUTTON_RIGHT, false)
@@ -163,7 +164,7 @@ func _mouse() -> void:
 
 
 func _platform() -> void:
-	input.setup(1, "platform")
+	input.setup(1, "platform", -1, false, "classic", [])
 	_key(KEY_D)
 	_key(KEY_W)
 	_key(KEY_SPACE)

@@ -6,6 +6,7 @@ const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const Motion = preload("res://sim/motion.gd")
 const Combat = preload("res://sim/combat.gd")
+const Campaign = preload("res://sim/campaign.gd")
 const Bot = preload("res://sim/bot.gd")
 const HEROES = R.HEROES
 const DT = R.DT
@@ -18,6 +19,7 @@ var _rng := RandomNumberGenerator.new()
 var _map: Maps
 var _movement: Motion
 var _combat: Combat
+var _campaign: Campaign
 var _runtime: Array = []
 var _brains: Array = []
 var _phase_ticks := 0
@@ -39,6 +41,10 @@ func setup(config: Dictionary) -> void:
 	var target: int = config.get("target", 5)
 	var seed_value: int = config.get("seed", 1)
 	var roster: Array = config.get("characters", DEFAULT_ROSTER)
+	_campaign = null
+	if mode == "campaign":
+		humans = maxi(1, humans)
+		count = humans
 	_rng.seed = seed_value
 	if not Maps.ARENAS.has(map_id) and not Maps.LAYOUTS.has(map_id):
 		map_id = "moss"
@@ -48,11 +54,13 @@ func setup(config: Dictionary) -> void:
 	_brains.clear()
 	_runtime.clear()
 	state = {
-		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last"] else "versus",
+		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last", "campaign"] else "versus",
 		"phase": "countdown", "remaining": 0.0,
 		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
 		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
 	}
+	if mode == "campaign":
+		_campaign = Campaign.new(state, _map, events, config)
 	_movement = Motion.new(_map, events)
 	_combat = Combat.new(state, events, _runtime, _map)
 	for id in count:
@@ -72,6 +80,9 @@ func _phase(name: String, ticks: int) -> void:
 
 func _round() -> void:
 	state.round += 1
+	if _campaign:
+		_campaign.stage()
+		_levels = [state.map]
 	_deal()
 	state.winner = -1
 	state.chests.clear()
@@ -82,6 +93,35 @@ func _round() -> void:
 	for f: Dictionary in state.fighters:
 		var slot: int = (f.id + state.round - 1) % _map.starts.size()
 		_spawn(f, _map.starts[slot] * Maps.TILE)
+	if _campaign:
+		_wave()
+	else:
+		_phase("countdown", R.COUNTDOWN)
+
+
+func _wave() -> void:
+	# Keep equipment and damage to the map, not projectiles in flight.
+	state.arrows.clear()
+	state.echoes.clear()
+	for f: Dictionary in state.fighters:
+		if not f.alive:
+			# A survivor may be standing on the fallen archer's old start.
+			# Cycle through the other starts to keep both silhouettes readable.
+			for i in _map.starts.size():
+				var feet: Vector2 = _map.starts[(f.id + i) % _map.starts.size()] * Maps.TILE
+				var center := feet - Vector2(0, R.HALF.y)
+				var free := true
+				for other: Dictionary in state.fighters:
+					if other.alive and Maps.delta(center, other.pos).length_squared() < 10000.0:
+						free = false
+				if free:
+					_spawn(f, feet)
+					break
+		while f.ammo.size() < 3:
+			f.ammo.append("normal")
+	_campaign.wave()
+	_chest_ticks = R.FIRST_CHEST
+	_campaign.supply(events, true)
 	_phase("countdown", R.COUNTDOWN)
 
 
@@ -130,7 +170,7 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var center := feet - Vector2(0, R.HALF.y)
 	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
 	f.merge({"pos": center, "vel": Vector2.ZERO, "facing": facing, "aim": Vector2(facing, 0),
-			"alive": true, "half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
+			"alive": true, "shield": false, "half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
 			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
 			"respawn": 0.0, "charging": false, "directional": false, "ult_point": center,
 			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)
@@ -152,6 +192,8 @@ func step(inputs: Array) -> void:
 		if _phase_ticks == 0:
 			if state.phase == "roundover":
 				_round()
+			elif _campaign:
+				_phase("playing", _campaign.duration())
 			else:
 				_phase("playing", R.HUNT_DURATION if state.mode == "headhunter" else R.ROUND_DURATION)
 		return
@@ -177,7 +219,23 @@ func step(inputs: Array) -> void:
 		if _chest_ticks == 0:
 			_chest()
 			_chest_ticks = R.CHEST_INTERVAL
-	_score()
+	if _campaign:
+		_resolve_wave()
+	else:
+		_score()
+
+
+func _resolve_wave() -> void:
+	for id in _campaign.threats():
+		_combat.hazard(state.fighters[id])
+	if state.monsters.is_empty():
+		if state.wave < state.waves:
+			_wave()
+		else:
+			state.cleared = state.round == Campaign.ENCOUNTERS.size()
+			_finish(state.cleared)
+	elif _phase_ticks <= 0 or not _campaign.can_continue(_runtime):
+		_phase("matchover", 0)
 
 
 func _respawn() -> void:
@@ -185,7 +243,7 @@ func _respawn() -> void:
 		if f.alive:
 			continue
 		f.anim += DT
-		if state.mode != "headhunter":
+		if state.mode != "headhunter" and (not _campaign or f.respawn <= 0.0):
 			continue
 		var m: Dictionary = _runtime[f.id]
 		m.respawn = maxi(0, m.respawn - 1)
@@ -200,15 +258,27 @@ func _respawn() -> void:
 			for other: Dictionary in state.fighters:
 				if other.alive:
 					closest = minf(closest, Maps.delta(p, other.pos).length_squared())
+			if _campaign:
+				for mob: Dictionary in state.monsters:
+					closest = minf(closest, Maps.delta(p, mob.pos).length_squared())
+				# A clear spot now can be in the path of a shot when the
+				# protection wears off. Ignore shots expiring before then.
+				for shot: Dictionary in state.hazards:
+					if shot.life > R.PROTECTION:
+						var next := Maps.wrap_pos(shot.pos + shot.vel * R.PROTECTION)
+						closest = minf(closest, Maps.delta(p, next).length_squared())
 			if closest > best_distance:
 				best_distance = closest
 				best = foot
-		if best_distance > 85.0 * 85.0:
+		if _campaign or best_distance > 85.0 * 85.0:
 			_spawn(f, best)
 
 
 func _chest() -> void:
 	if state.chests.size() >= 3 or _chests_left == 0:
+		return
+	if _campaign:
+		_campaign.supply(events, false)
 		return
 	var first := _rng.randi_range(0, _map.safe_feet.size() - 1)
 	var reach := R.curtain(state.mode, state.phase, state.remaining - R.CURTAIN_CHEST_LEAD)
@@ -222,7 +292,10 @@ func _chest() -> void:
 			if Maps.delta(p, c.pos).length_squared() < 10000.0:
 				open = false
 		if open:
-			var kind: String = ["normal", "bolt", "bomb"][_rng.randi_range(0, 2)]
+			var loot := ["normal", "bolt", "bomb"]
+			if state.level in Campaign.NAMES:
+				loot = ["bolt", "bomb", "drill", "shield"]
+			var kind: String = loot[_rng.randi_range(0, loot.size() - 1)]
 			state.chests.append({"pos": p, "kind": kind})
 			_chests_left -= 1 if _chests_left > 0 else 0
 			events.append({"type": "chest_spawn", "actor": -1, "pos": p, "kind": kind})

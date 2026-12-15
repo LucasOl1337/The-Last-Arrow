@@ -2,9 +2,20 @@ extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
 const Effects := preload("res://render/effects.gd")
-const SHOT_COLORS := {"normal": Color("ffe5a4"), "bolt": Color("59f9ff"), "bomb": Color("ff7853")}
+const LOOT_NAMES := {"normal":"+2 FLECHAS", "bolt":"RAIO", "bomb":"BOMBA", "drill":"BROCA", "shield":"ESCUDO"}
+const BROCA := [".#.", "###", ".##", "##.", ".#."]
+const SHIELD := [".###.", "#####", "##.##", ".###.", "..#.."]
+const HEART := [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
+const MASK := ["#.....#", "#######", "#######", "#..#..#", ".#####.", "..#.#.."]
+## The seals' wing motif is mirrored around the countdown medallion.
+const WING := [
+	"######...........", ".#######.........", "..#########......", "....##########...",
+	".......#########.", "..#####...#######", "....######...####", "......#######..##",
+	"...........####.#", ".......####..###.", "..........####...", ".............##..",
+]
+const STAGES := 5
 const FINISH := {
-	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "stomp":"Pisada", "melee":"Corpo a corpo",
+	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "drill":"Broca", "stomp":"Pisada", "melee":"Corpo a corpo",
 	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "kaze":"Rajada", "akane":"Selo de Fogo",
 	"tsuki":"Fio Lunar", "curtain":"Cortina",
 }
@@ -59,10 +70,14 @@ func notify_player(text: String) -> void:
 func record(events: Array) -> void:
 	for e in events:
 		match e.type:
-			"catch", "chest_open", "boost":
+			"catch", "chest_open", "pickup", "boost":
 				var desc := "CAPTUROU"
-				if e.type == "chest_open":
-					desc = {"normal":"+2 FLECHAS", "bolt":"RAIO", "bomb":"BOMBA"}[e.kind]
+				if e.type == "chest_open" or e.type == "pickup":
+					if e.get("physical", false) or (e.type == "pickup" and not e.get("chest", false)):
+						continue
+					desc = LOOT_NAMES.get(e.get("kind"), "")
+					if desc.is_empty():
+						continue
 				elif e.type == "boost":
 					desc = "IMPULSO"
 				_notices[e.actor] = {"text":desc, "until":_time + .60}
@@ -94,7 +109,10 @@ func _draw() -> void:
 	if replay >= 0:
 		_replay_strip()
 	else:
-		_clock_strip()
+		if state.mode == "campaign":
+			_campaign_clock()
+		else:
+			_clock_strip()
 		var seats: Array = SEATS[clampi(state.fighters.size(), 2, 4)]
 		for f: Dictionary in state.fighters:
 			_score(f, Rect2(Vector2(seats[f.id], 1), CARD))
@@ -110,12 +128,21 @@ func _draw() -> void:
 				for cell in Effects.aim_cells(f, Effects.aim_step(f)):
 					var origin := Vector2(cell - Vector2i.ONE * Effects.AIM_RADIUS)
 					_taken.append(Rect2(origin, Vector2.ONE * Effects.AIM_TILE).grow(1))
+	for c: Dictionary in state.chests:
+		if c.get("open", false):
+			_taken.append(Rect2(_screen(c.pos) - Vector2(5, 5), Vector2(11, 11)))
+	if state.mode == "campaign":
+		for mob: Dictionary in state.monsters:
+			var radius := ceilf(mob.get("radius", 20.0) / PX) + 2.0
+			_taken.append(Rect2(_screen(mob.pos), Vector2.ZERO).grow(radius))
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_tag(f)
 	if replay >= 0:
 		return
-	if state.phase == "countdown":
+	if state.mode == "campaign":
+		_campaign()
+	elif state.phase == "countdown":
 		var value := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
 		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
 		write(chapter, 240, 104, GOLD, 2, CENTER, INK)
@@ -177,6 +204,157 @@ func _countdown_controls() -> void:
 		y += 19
 
 
+## Campaign has no individual score. Keep the team reserve and enemy count
+## on the two sides of the timer, in the same space as the competitive clock.
+func _campaign_clock() -> void:
+	_taken.append(CLOCK)
+	var alpha := .32 if _busy(CLOCK) else 1.0
+	var accent := RED if state.hardcore else GOLD
+	var seconds := maxi(0, ceili(state.remaining))
+	var clock := "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
+	if state.phase != "playing":
+		clock = "HC" if state.hardcore else "--"
+	box(CLOCK, Color(DARK, .95 * alpha), Color(accent, .75 * alpha))
+	tiny("FASE %d   ONDA %d/%d" % [state.round, state.wave, state.waves], 240, 8, Color(accent, alpha), CENTER)
+	bitmap(HEART, Vector2(207, 11), Color(RED if state.lives > 0 else EDGE, alpha))
+	tiny(str(state.lives), 216, 17, Color(TEXT, alpha))
+	bitmap(MASK, Vector2(257, 11), Color(HINT, alpha))
+	tiny(str(state.monsters.size()), 273, 17, Color(TEXT, alpha), RIGHT)
+	var urgent: bool = state.phase == "playing" and seconds <= 10
+	write(clock, 240, 18, Color(RED if urgent else TEXT, alpha), 1, CENTER)
+
+
+const TACTICS := [
+	["Mira contínua? Saia da linha de tiro", "Use a broca para abrir a ponte", "Atraia a investida contra a parede"],
+	["Ataque os carneiros atordoados", "O raio atravessa paredes", "Uma esquiva desfaz os disparos"],
+	["Ataque o vidente após o disparo", "Abra o tronco com uma bomba", "Quebre a cobertura com a broca"],
+	["Pegue o escudo antes da travessia", "Golpes de perto desfazem disparos", "Alinhe os alvos e dispare o raio"],
+	["No gelo, freie antes da borda", "Desvie da carga e contra-ataque", "Ataque a rainha após o mergulho"],
+]
+
+
+func _tactic() -> String:
+	if state.wave == 1 and state.round == 1 and state.fighters.size() > 1:
+		return "Vença a onda para reviver os aliados"
+	return TACTICS[state.round - 1][state.wave - 1]
+
+
+# The whole dive lane can fit under a melee scrum. Keep the heading
+# above weapon effects and wrap each pixel, not the two ends of a line.
+func _dive_marker(boss: Dictionary) -> void:
+	var heading: Vector2 = boss.aim
+	var origin := _screen(boss.pos)
+	for distance in [32, 39]:
+		if not boss.locked and distance == 39:
+			continue
+		var tip: Vector2 = origin + heading * distance
+		for outline in [true, false]:
+			var ink := DARK if outline else (PALE if boss.locked else GOLD)
+			var size := 3 if outline else 1
+			for side in [-1, 1]:
+				for step in 8:
+					var point: Vector2 = tip + (heading.orthogonal() * side - heading) * (step * .72)
+					var pixel := point.round().posmodv(VIEW.size) - (Vector2.ONE if outline else Vector2.ZERO)
+					draw_rect(Rect2(pixel, Vector2.ONE * size), ink)
+
+
+func _campaign() -> void:
+	var accent := RED if state.hardcore else GOLD
+	if state.phase == "playing":
+		for mob in state.monsters:
+			if mob.kind == "queen" and mob.warn > 0 and mob.pattern_name == "dive":
+				_dive_marker(mob)
+		var caption: String = state.stage_name
+		if state.hardcore:
+			caption += "   ·   HARDCORE"
+		var waiting: bool = state.fighters.any(func(f): return not f.alive and f.respawn <= 0)
+		if waiting:
+			caption += "   ·   Vença a onda para reviver os aliados"
+		elif state.round == 5 and state.wave == state.waves and not state.monsters.is_empty() and state.monsters[0].kind == "queen":
+			var boss: Dictionary = state.monsters[0]
+			caption = "Rainha da Geada   ·   %d / 3" % boss.phase
+			if boss.state == "windup":
+				caption += "   ·   " + {"fan":"Leque", "ring":"Anel", "brood":"Enxame",
+						"dive":"Mergulho", "spiral":"Espiral"}[boss.pattern_name]
+			elif boss.state == "stun":
+				caption += "   ·   Atordoada"
+		elif not state.hardcore and state.remaining > 76.0 and state.remaining <= 80.0:
+			caption = _tactic()
+		if muted:
+			caption += "   ·   Som desligado"
+		var width := measure_tiny(caption) + 14
+		var r := Rect2(240 - ceili(width * .5), 260, width, 9)
+		var alpha := .32 if _busy(r) else 1.0
+		box(r, Color(DARK, .88 * alpha), Color(accent, .45 * alpha))
+		tiny(caption, 240, 267, Color(PALE, alpha), CENTER)
+		return
+	_campaign_panel(accent)
+
+
+func _campaign_panel(accent: Color) -> void:
+	var intro: bool = state.phase == "countdown"
+	if intro and state.wave > 1:
+		# Keep the centre clear: the last impact and the next portals share
+		# the same arena. Move the strip away from a crowded lower edge.
+		var count := clampi(ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT)), 1, 3)
+		var title := "ONDA %d   ·   %s" % [state.wave, _tactic()]
+		var width := measure(title) + 44
+		var strip := Rect2(240 - ceili(width * .5), 244, width, 21)
+		if _busy(strip):
+			var upper := Rect2(strip.position.x, 23, width, 21)
+			if not _busy(upper):
+				strip = upper
+		box(strip, Color(DARK, .93), accent)
+		write(title, strip.position.x + 8, strip.position.y + 14, PALE)
+		write(str(count), strip.end.x - 15, strip.position.y + 17, accent, 2, CENTER)
+		return
+	var final: bool = state.phase == "matchover"
+	var lost: bool = final and not state.cleared
+	var title: String = state.stage_name if intro else "Fase concluída"
+	var subtitle := "FASE %d / %d    ·    ONDA %d / %d" % [state.round, STAGES, state.wave, state.waves]
+	if final:
+		title = "Derrota" if lost else "Vitória"
+		accent = RED if lost else GOLD
+	if state.hardcore:
+		subtitle = "HARDCORE    ·    " + subtitle
+	var scale := 2 if measure(title, 2) < 428 else 1
+	var half := maxi(105, ceili(maxi(measure(title, scale), measure(subtitle)) * .5) + 16)
+	var y := 72 if intro else 99
+	var panel := Rect2(240 - half, y, 2 * half, 51 if intro else 72)
+	box(panel, Color("061b20f5"), accent, 2, Color(accent, .19))
+	write(subtitle, 240, y + 13, accent, 1, CENTER)
+	write(title, 240, y + 33, PALE, scale, CENTER, CLEAR, INK)
+	# A five-gem travel line. Hollow stones are still ahead; the larger
+	# gemstone marks the current stage, even on defeat.
+	var line := y + 42
+	fill(198, line, 85, 1, EDGE)
+	for i in STAGES:
+		var at := Vector2(198 + i * 21, line)
+		var here: bool = i + 1 == state.round
+		var stone := accent if here else HINT if i < state.round else EDGE
+		gem(at, 5, DARK)
+		gem(at, 4 if here else 3, stone, here or i >= state.round)
+		if here:
+			gem(at, 1, PALE)
+	if intro:
+		var count := clampi(ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT)), 1, 3)
+		var center := Vector2(240, 147)
+		for right: bool in [false, true]:
+			var origin := center + Vector2(20 if right else -36, -6)
+			bitmap(rim(WING), origin - Vector2.ONE, INK, right)
+			bitmap(WING, origin, accent, right)
+		disc(center, 21, INK)
+		ring(center, 20, accent)
+		disc(center, 18, DARK)
+		_big(str(count), 240, 161, PALE, 4)
+		write(_tactic(), 240, 183, TEXT, 1, CENTER, INK)
+	else:
+		var footer := "Próxima fase: %d" % (state.round + 1)
+		if final:
+			footer = state.stage_name if lost else "Campanha concluída"
+		write(footer, 240, y + 62, accent, 1, CENTER)
+
+
 func _clock_strip() -> void:
 	_taken.append(CLOCK)
 	var remaining := ceili(state.remaining) if state.phase == "playing" else (120 if state.mode == "headhunter" else 90)
@@ -195,6 +373,14 @@ func _busy(r: Rect2) -> bool:
 	for f in state.fighters:
 		if f.alive and r.grow(10.0 * view.x.x).has_point(_screen(f.pos)):
 			return true
+	if state.mode == "campaign":
+		for mob in state.monsters:
+			var clearance := 32 if mob.kind == "queen" else 17
+			if r.grow(clearance).has_point(_screen(mob.pos)):
+				return true
+		for shot in state.get("hazards", []):
+			if r.grow(5).has_point(_screen(shot.pos)):
+				return true
 	for a in state.arrows:
 		if not a.stuck and r.grow(5).has_point(_screen(a.pos)):
 			return true
@@ -211,19 +397,27 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
 	tiny(HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
-	tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
+	if state.mode != "campaign":
+		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
-		var note: String = ("Volta em %.1f s" % f.respawn) if f.respawn > 0 else "Eliminado"
+		var note := "Volta após a onda" if state.mode == "campaign" else "Eliminado"
+		if state.mode == "campaign" and state.phase == "matchover":
+			note = "Fim da campanha"
+		elif f.respawn > 0:
+			note = "Volta em %.1f s" % maxf(.1, f.respawn)
 		tiny(note, x + 3, y + 14, Color(TEXT, alpha))
 		return
+	if f.get("shield", false):
+		inked(SHIELD, Vector2(x + 57, y + 9), Color(Effects.WARD, alpha), Color(INK, alpha))
 	if f.ammo.is_empty():
 		tiny("SEM FLECHAS", x + 3, y + 14, Color(RED, alpha))
 	# Same reading as the arrows in the arena: owner colour with a dark rim.
 	var at := x + 4
 	var own: Color = c.lerp(PALE, .24)
 	for kind: String in f.ammo:
-		var color := Color(own if kind == "normal" else SHOT_COLORS[kind], alpha)
-		inked(BOMB if kind == "bomb" else ARROW, Vector2(at, y + 10 if kind == "bomb" else y + 9), color, Color(INK, alpha))
+		var color := Color(own if kind == "normal" else Effects.ARROW.get(kind, own), alpha)
+		var icon := BOMB if kind == "bomb" else BROCA if kind == "drill" else ARROW
+		inked(icon, Vector2(at, y + 14 - icon.size()), color, Color(INK, alpha))
 		at += 4
 	# Dash recharge runs along the bottom edge.
 	var dash := clampf(1 - f.dash_cd / Rules.DASH_CD, 0, 1)

@@ -35,6 +35,7 @@ const ATLASES := {
 	"falls": preload("res://art/tex/falls.png"),
 	"roots": preload("res://art/tex/roots.png"),
 }
+const THEMES := {"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall"}
 const T := 15
 ## Wrapped pixels around the world, so camera shake never shows an edge.
 const MARGIN := 3
@@ -54,6 +55,8 @@ const SHADE := Color(0, 0, 0, .42)
 var arena_id := ""
 var blocks: Array = []
 var _grid: GRID
+var _theme := ""
+var _masonry: ImageTexture
 var _bg := Sprite2D.new()
 var _water := ShaderMaterial.new()
 var _layer: ImageTexture
@@ -82,11 +85,13 @@ func arrange(id: String, broken := 0) -> void:
 	if arena_id == id:
 		if broken != _broken:
 			_broken = broken
+			blocks = GRID.platforms(id, broken)
 			queue_redraw()
 		return
 	arena_id = id
+	_theme = THEMES.get(id, id)
 	_grid = GRID.new(id)
-	blocks = GRID.platforms(id)
+	blocks = GRID.platforms(id, broken) if broken else _grid.blocks
 	_broken = broken
 	_lamps.clear()
 	if ICE.has(id):
@@ -99,10 +104,12 @@ func arrange(id: String, broken := 0) -> void:
 		return
 	_painted = null
 	_cracks = null
-	_bg.texture = BACKDROPS[id]
-	_bg.material = _water if id == "falls" else null
+	_bg.texture = ICE[_theme][0] if ICE.has(_theme) else BACKDROPS[_theme]
+	_bg.material = _water if _theme == "falls" else null
 	_water.set_shader_parameter("flow_time", 0.0)
-	var sheet: Image = ATLASES[id]
+	if not _grid.fragile.is_empty():
+		_masonry = ImageTexture.create_from_image(_blast_tile())
+	var sheet: Image = ATLASES["falls" if ICE.has(_theme) else _theme]
 	if sheet.get_format() != Image.FORMAT_RGBA8:
 		sheet = sheet.duplicate()
 		sheet.convert(Image.FORMAT_RGBA8)
@@ -115,7 +122,7 @@ func arrange(id: String, broken := 0) -> void:
 ## Lamp flames step at a few frames per second. A clock held at zero freezes
 ## them and the falls, as when motion effects are off.
 func set_flow_time(clock: float) -> void:
-	if arena_id == "falls":
+	if _theme == "falls":
 		_water.set_shader_parameter("flow_time", clock)
 	var frame := int(clock * FLAME_RATE)
 	if frame != _frame and not _lamps.is_empty():
@@ -131,6 +138,12 @@ func _draw() -> void:
 	if _layer == null:
 		return
 	draw_texture_rect(_layer, Rect2(Vector2.ONE * -MARGIN * unit, Vector2(_layer.get_size()) * unit), false)
+	# Keep the breakable tiles off the baked layer: replay can seek in either
+	# direction without changing a single decorative pixel on the other tiles.
+	for i in _grid.fragile.size():
+		if not (_broken & (1 << i)):
+			var cell := Vector2(_grid.fragile[i])
+			draw_texture_rect(_masonry, Rect2(cell * T * unit, Vector2.ONE * T * unit), false)
 	for i in _lamps.size():
 		var slot := 1 + LAMP + posmod(_frame + i * 3, FLAMES)
 		draw_texture_rect_region(_sheet, Rect2(Vector2(_lamps[i]) * unit, Vector2(T, 16) * unit),
@@ -145,17 +158,18 @@ func _draw_painted(unit: float) -> void:
 			draw_texture_rect(_painted, Rect2(Vector2(dx, dy) * unit, world * unit), false)
 	if _cracks == null:
 		return
-	for i in _grid.cracks.size():
+	for i in _grid.fragile.size():
 		if _broken & (1 << i):
 			continue
 		# The cell with its snow cap above and its icicles below.
-		var region := Rect2(Vector2(_grid.cracks[i]) * T - Vector2(0, T), Vector2(T, 3 * T))
+		var region := Rect2(Vector2(_grid.fragile[i]) * T - Vector2(0, T), Vector2(T, 3 * T))
 		region = region.intersection(Rect2(Vector2.ZERO, world))
 		draw_texture_rect_region(_cracks, Rect2(region.position * unit, region.size * unit), region)
 
 
 func _solid(x: int, y: int) -> bool:
-	return _grid.cells[posmod(y, GRID.ROWS) * GRID.COLS + posmod(x, GRID.COLS)] != 0
+	var tile := _grid.cells[posmod(y, GRID.ROWS) * GRID.COLS + posmod(x, GRID.COLS)]
+	return tile == GRID.STONE or tile == GRID.ICE
 
 
 # Stitch the atlas onto the 480x270 grid: shadows, autotiled blocks by their
@@ -183,32 +197,111 @@ func _bake(sheet: Image) -> Image:
 			var roll := rng.randf()
 			var variant := 0 if roll < .44 else 1 if roll < .78 else 2 if roll < .89 else 3
 			_stamp(image, sheet, Rect2i(mask * T, variant * T, T, T), Vector2i(x * T, y * T))
-	for r: Rect2 in blocks:
-		_decorate(image, sheet, rng, Rect2i(Vector2i(r.position) / GRID.TILE, Vector2i(r.size) / GRID.TILE))
+	for r: Rect2 in _grid.blocks:
+		var cells := Rect2i(Vector2i(r.position) / GRID.TILE, Vector2i(r.size) / GRID.TILE)
+		if _grid.kind(r.position) == GRID.ONEWAY:
+			_walkway(image, cells)
+		elif ICE.has(_theme):
+			_frost(image, cells)
+		else:
+			_decorate(image, sheet, rng, cells)
 	return image
 
 
 func _decorate(image: Image, sheet: Image, rng: RandomNumberGenerator, cells: Rect2i) -> void:
 	var y := cells.position.y
 	var lamp := -1
-	if arena_id in LAMPS and _lamps.size() < MAX_LAMPS and cells.size.x >= 3 and rng.randf() < .45:
+	if _theme in LAMPS and _lamps.size() < MAX_LAMPS and cells.size.x >= 3 and rng.randf() < .45:
 		lamp = cells.position.x + (1 if rng.randf() < .5 else cells.size.x - 2)
-		if _solid(lamp, y + 1) or _solid(lamp, y + 2):
+		if not _solid(lamp, y) or _solid(lamp, y + 1) or _solid(lamp, y + 2):
 			lamp = -1
 		else:
 			var at := Vector2i(lamp * T, (y + 1) * T)
 			_stamp(image, sheet, Rect2i(LAMP * T, PROP_Y, T, 16), at)
 			_lamps.append(at)
 	var plant := -1
-	if arena_id in PLANTS and cells.size.x >= 3 and rng.randf() < .7:
+	if _theme in PLANTS and cells.size.x >= 3 and rng.randf() < .7:
 		plant = cells.position.x + rng.randi_range(1, cells.size.x - 2)
 	for x in range(cells.position.x, cells.end.x):
+		if not _solid(x, y):
+			continue
 		if not _solid(x, y - 1):
 			_stamp(image, sheet, Rect2i(rng.randi_range(0, 15) * T, TUFT_Y, T, 6), Vector2i(x * T, y * T - 5))
 			if x == plant:
 				_stamp(image, sheet, Rect2i(PLANT * T, PROP_Y, T, 16), Vector2i(x * T, y * T - 15))
 		if x != lamp and not _solid(x, y + 1):
 			_stamp(image, sheet, Rect2i(rng.randi_range(0, 15) * T, HANG_Y, T, T), Vector2i(x * T, y * T + T))
+
+
+# Warm cut stone with a single backlit fault. The frame is still legible
+# without hue; the cold rim on the final stage picks up the light from the ice.
+func _blast_tile() -> Image:
+	var tile := Image.create_empty(T, T, false, Image.FORMAT_RGBA8)
+	var rim := Color("c9dfef") if ICE.has(_theme) else Color("ffcb75")
+	var palette := [Color("211826"), Color("552637"), Color("8f3c32"), Color("ca6236"),
+			Color("f59641"), rim, Color("fff5b0")]
+	var rows := [
+		"000000000000000", "055555555065550", "054444440644430",
+		"054333306633320", "043333066333320", "043333304333320",
+		"043333306433320", "042333066003320", "043330643360020",
+		"043306433334410", "043330643333320", "043330633333220",
+		"032206422222210", "011061111111110", "000000000000000",
+	]
+	for y in T:
+		for x in T:
+			tile.set_pixel(x, y, palette[int(rows[y][x])])
+	return tile
+
+
+# A continuous landing line, short end brackets and one arrow per span
+# (two for long spans). Keep the space below clear for shots and pickups.
+func _walkway(image: Image, cells: Rect2i) -> void:
+	var at := cells.position * T
+	var width := cells.size.x * T
+	var ink := Color("101d2c")
+	var edge := Color("b9ffdb")
+	var metal := Color("248c88")
+	match _theme:
+		"totem", "canopy": metal = Color("388966")
+		"falls", "ice_wall": metal = Color("137782")
+	image.fill_rect(Rect2i(at.x, at.y, width, 4), ink)
+	image.fill_rect(Rect2i(at.x + 1, at.y, width - 2, 1), edge)
+	image.fill_rect(Rect2i(at.x + 1, at.y + 1, width - 2, 2), metal)
+	for x in [at.x, at.x + width - 4]:
+		image.fill_rect(Rect2i(x, at.y + 1, 4, 5), ink)
+		image.fill_rect(Rect2i(x + 1, at.y + 1, 2, 4), metal)
+		image.fill_rect(Rect2i(x + 1, at.y + 1, 2, 2), edge)
+	var marks := 2 if cells.size.x >= 5 else 1
+	for i in marks:
+		var mid := at.x + width * (2 * i + 1) / (2 * marks)
+		for d in 4:
+			for side in [-1, 1]:
+				var x: int = mid + d * side
+				image.fill_rect(Rect2i(x, at.y + 2 + d, 1, 4), ink)
+				image.fill_rect(Rect2i(x, at.y + 3 + d, 1, 2), Color("70f5cc"))
+
+
+# Use the falls' blue stonework under snow, with distinct glassy ice lanes.
+func _frost(image: Image, cells: Rect2i) -> void:
+	var y := cells.position.y
+	for x in range(cells.position.x, cells.end.x):
+		var tile := _grid.cells[y * GRID.COLS + x]
+		var at := Vector2i(x, y) * T
+		if tile == GRID.ICE:
+			image.fill_rect(Rect2i(at.x, at.y, T, T - 1), Color("27537c"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 11), Color("368aba"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 7), Color("56c4e8"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 2), Color("b9efff"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 1), Color("e1ffff"))
+			# Paired reflections skip alternate tiles so the skating run reads as one sheet.
+			if (x - cells.position.x) % 2 == 1:
+				for i in 7:
+					image.fill_rect(Rect2i(at.x + 8 - i, at.y + i + 2, 3, 1), Color("95e7ff"))
+					image.set_pixel(at.x + 13 - i, at.y + i + 2, Color("95e7ff"))
+		elif tile == GRID.STONE:
+			image.fill_rect(Rect2i(at.x, at.y, T, 2), Color("99c4dd"))
+			image.fill_rect(Rect2i(at.x + x % 3, at.y - 1, 10, 2), Color("efffff"))
+			image.fill_rect(Rect2i(at.x + 4, at.y + T, 1, 2 + x % 4), Color("7ab0d3"))
 
 
 # Alpha-blend a region, repeating it across the vertical seam.
