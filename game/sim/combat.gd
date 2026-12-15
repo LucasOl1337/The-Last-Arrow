@@ -166,7 +166,8 @@ func _close_combat() -> void:
 			var before := Maps.delta(m.previous, other.pos if campaign else motion[other.id].previous)
 			if before.y >= contact - 5.0 and d.y < before.y and grid.clear_line(f.pos, other.pos):
 				_hit(other, f.id, "stomp")
-				f.vel.y = -550.0
+				# A short hop off the head, about the height it used to be.
+				f.vel.y = -R.HEROES[f.hero].jump * 0.65
 				m.jump_cut = false
 				m.air_dash = true
 
@@ -347,13 +348,18 @@ func _projectiles() -> void:
 			if a.stuck:
 				continue
 			var p := Maps.wrap_pos(a.pos + a.vel * dt)
-			var solid := grid.solid(p)
+			# The exact point where this substep first meets a solid face,
+			# corners included, or the end of the substep when it is clear.
+			var contact := grid.trace(a.pos, a.vel * dt)
+			var solid := grid.solid(p) or Maps.delta(contact, p).length_squared() > 0.0001
 			if solid and a.kind == "drill":
 				var center := (p / Maps.TILE).floor() + Vector2(0.5, 0.5)
 				_break_tiles(center * Maps.TILE, 1.0, a.owner)
-				solid = grid.solid(p)
+				contact = grid.trace(a.pos, a.vel * dt)
+				solid = grid.solid(p) or Maps.delta(contact, p).length_squared() > 0.0001
 			if solid and a.kind != "bolt":
-				_impact(a)
+				# An arrow that starts the substep inside a tile stays where it is.
+				_impact(a, a.pos if grid.solid(contact) else contact)
 			else:
 				a.pos = p
 				if not solid:
@@ -420,7 +426,11 @@ func _seek(a: Dictionary, reach: float) -> void:
 		a.vel = a.vel.rotated(clampf(heading.angle_to(best), -limit, limit))
 
 
-func _impact(a: Dictionary) -> void:
+## The arrow stops with its tip exactly where it met the surface (still on the
+## open side, so it stays recoverable) and keeps the angle it arrived with.
+func _impact(a: Dictionary, contact: Vector2) -> void:
+	a.pos = contact
+	a.last_open = contact
 	a.age = 0.0
 	a.stuck = true
 	a.vel = Vector2.ZERO

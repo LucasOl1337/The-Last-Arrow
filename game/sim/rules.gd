@@ -29,16 +29,53 @@ const CHEST_REACH := Vector2(17.0 + 22.0 * 43.3 / 52.0, 32.0 + 14.0 * 36.7 / 38.
 const HALF := Vector2(17, 32)
 const LOW := Vector2(17, 19)
 const DASH := 18
+## Movement, tuned toward the classic arena archers: firm, short and precise.
+## On ordinary floor the run reaches full speed in RUN_TICKS ticks, letting go
+## stops it in STOP_TICKS and a reversal drops the old direction at once.
+## Speed above the run (a dash jump) bleeds at OVERSPEED_DRAG. In the air
+## steering pulls at AIR_ACCEL and letting go eases off at AIR_DRAG.
+const RUN_TICKS := 6
+const STOP_TICKS := 2
+const OVERSPEED_DRAG := 4750.0
+const AIR_ACCEL := 3200.0
+const AIR_DRAG := 2000.0
+## Holding jump near the top of the arc halves gravity while the vertical speed
+## is under JUMP_HANG; letting go while rising caps the climb at JUMP_CUT.
+const JUMP_HANG := 250.0
+const JUMP_CUT := 420.0
+const MAX_FALL := 860.0
+## Holding down falls faster: stronger gravity and a higher limit.
+const FAST_FALL := 1100.0
+const FAST_GRAVITY := 1.6
+## Pressing into a wall brakes the fall to WALL_SLIDE at WALL_BRAKE.
+const WALL_SLIDE := 155.0
+const WALL_BRAKE := 12000.0
+const WALL_KICK := 510.0
+## Ticks a jump is still accepted after leaving a ledge, and kept before landing.
+const COYOTE := 8
+const BUFFER := 8
 const DASH_CD := 0.60
 const ULT_CD := 10.0
 const ECHO_DELAY := 60
 const ECHO_TRAVEL := 26
 const LUNGE := 15
-const SPEED := 1260.0
-const GRAVITY := 425.0
-## A fresh arrow flies straight this long before gravity starts to pull it,
-## so a level shot crosses the arena instead of dipping into the floor.
-const STRAIGHT := 0.2
+## Arrows, measured like the classic arena archers on its 320×240 screen of
+## 10-pixel tiles (one of its pixels is 5 arena units here). A shot leaves at
+## 20 tiles per second and gravity pulls it from the first tick, so the eye can
+## follow the whole flight: a level shot drops about half a tile over a gap of
+## ten tiles and the arc shows on a long shot. The archer's movement still
+## carries into the shot (fully for Mizu), but never more than INHERIT_CAP, so
+## a shot never turns more than about 14 degrees off its aim or gets absurdly
+## fast while running or jumping.
+const SPEED := 1000.0
+const INHERIT_CAP := 250.0
+const GRAVITY := 160.0
+## Kept at zero: gravity pulls from the first tick, without a kink in the arc.
+const STRAIGHT := 0.0
+## A stuck arrow keeps the exact point where its tip met the surface. The
+## whole arrow stays drawn, head included: its tip only reaches this far past
+## that point, so it touches the surface without hiding in it.
+const ARROW_EMBED := 2.0
 ## Height of the bow above the soles, standing and crouched. Shots leave and
 ## the aim marker sits at this height instead of the middle of the body.
 const BOW := 48.0
@@ -69,7 +106,7 @@ const CURTAIN_MODES := ["versus", "last"]
 const CURTAIN_CHEST_LEAD := 2.0
 const CHEST_HALF := 43.3 * 0.5
 ## Ice fortress. On slippery ice the feet grip with these accelerations
-## instead of the usual 4750: gathering speed and braking or turning. Cracked
+## instead of the quick grip of stone: gathering speed and braking or turning. Cracked
 ## ice gives way CRACK_FUSE ticks after an archer first stands on it.
 const ICE_PUSH := 1700.0
 const ICE_GRIP := 760.0
@@ -80,12 +117,12 @@ const ROSTER := ["mizu", "storm"]
 ## Reach in the slower attacks compensates for their longer recovery.
 const HEROES := {
 	"mizu": {
-		"run": 465.0, "jump": 850.0, "gravity": 1460.0, "dash": 1090.0, "inherit": 1.0,
+		"run": 465.0, "jump": 1330.0, "gravity": 3800.0, "dash": 1090.0, "inherit": 1.0,
 		"shot": 18, "melee": 19, "melee_cd": 0.30, "reach": 74.0,
 		"ult": 48, "impact": 12, "radius": 64.0, "range": 132.0,
 	},
 	"storm": {
-		"run": 342.0, "jump": 860.0, "gravity": 1760.0, "dash": 865.0, "inherit": 0.45,
+		"run": 342.0, "jump": 1335.0, "gravity": 4300.0, "dash": 865.0, "inherit": 0.45,
 		"shot": 24, "melee": 50, "melee_cd": 0.68, "reach": 98.0,
 		"ult": 54, "impact": 29, "radius": 155.0, "range": 0.0,
 	},
@@ -97,8 +134,13 @@ static func arrow_velocity(f: Dictionary) -> Vector2:
 	# jump or sideways dodge. Preserve a forward boost without cross drift.
 	if f.get("directional", false):
 		var forward := maxf(0.0, f.vel.dot(f.aim))
-		return f.aim * (SPEED + forward * HEROES[f.hero].inherit)
-	return f.aim * SPEED + f.vel * HEROES[f.hero].inherit
+		return f.aim * (SPEED + minf(forward * HEROES[f.hero].inherit, INHERIT_CAP))
+	return f.aim * SPEED + carried(f)
+
+
+## The part of the archer's movement a free-aimed shot carries.
+static func carried(f: Dictionary) -> Vector2:
+	return (f.vel * HEROES[f.hero].inherit).limit_length(INHERIT_CAP)
 
 
 ## How many dodge buttons the input holds together, 1 to 4.
@@ -120,7 +162,7 @@ static func bow_point(f: Dictionary) -> Vector2:
 static func arrow_gravity(kind: String, age: float) -> float:
 	if kind == "bolt":
 		return BOLT_GRAVITY
-	return GRAVITY if age > STRAIGHT else 0.0
+	return GRAVITY if age >= STRAIGHT else 0.0
 
 
 static func direction(input: Dictionary, key: String) -> Vector2:
