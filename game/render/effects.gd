@@ -25,6 +25,8 @@ const SHARD := Color("bfefff")
 const FLASH := .034
 const OUTLINE := Color("07181b")
 const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
+## Where the light on arrows comes from: the upper left of the screen.
+const LIGHT := Vector2(-0.6, -0.8)
 
 ## Arrow sprites: one version rasterized per direction, tip at the cell center.
 const DIRS := 64
@@ -882,29 +884,37 @@ func _sheet(key: String) -> ImageTexture:
 	return texture
 
 
-## Shaded 2-px shaft, swept feathered fletching, beveled broadhead (or bomb/drill head),
-## tip at (0, 0).
+## Clean 2-px shaft, a solid forked fletching in the shooter's color and a
+## compact solid head (or bomb/drill head), tip at (0, 0). Every part is a
+## solid mass filled pixel by pixel, so diagonals step evenly instead of
+## breaking into thin spikes.
 static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
 	var d := Vector2.from_angle(angle)
 	var n := d.orthogonal()
 	var at := func(along: float, side: float) -> Vector2i:
 		return Vector2i((d * along + n * side).round())
 	var cells := {}
-	# Shaded wooden shaft: dark underside + lit upper grain.
-	for q in _line_cells(at.call(-ARROW_LENGTH, 0.6), at.call(-2.0, 0.6)):
-		cells[q] = SHAFT_DARK
-	for q in _line_cells(at.call(-ARROW_LENGTH, -0.35), Vector2i.ZERO):
+	# Light falls from the upper left at every angle: `facing` is the side of
+	# the arrow (+1 or -1 along n) that faces it.
+	var facing := -1.0 if n.dot(LIGHT) < 0.0 else 1.0
+	var shade := -n * facing
+	# Shaft: one even line, thickened toward the shaded side by a single
+	# axis step so it keeps two pixels at every angle.
+	var under := Vector2i(0, int(signf(shade.y))) if absf(shade.y) >= absf(shade.x) \
+			else Vector2i(int(signf(shade.x)), 0)
+	for q in _line_cells(at.call(-ARROW_LENGTH, 0.0), at.call(-2.0, 0.0)):
 		cells[q] = SHAFT
-	# Swept twin-vane feathered fletching with shaded inner spine.
+		if not cells.has(q + under):
+			cells[q + under] = SHAFT_DARK
+	# Forked fletching: two solid swept vanes, lit above and shaded below,
+	# with the shaft's nock showing between them.
 	for side: float in [-1.0, 1.0]:
-		var tone := FLETCH if side < 0.0 else FLETCH_DARK
-		for k in range(3):
-			var back := -ARROW_LENGTH - 2.0 + k * 2.0
-			var front := -ARROW_LENGTH + 3.5 + k * 1.4
-			for q in _line_cells(at.call(back, side * (3.6 - k * 0.45)), at.call(front, side * 0.6)):
-				cells[q] = tone if k < 2 else FLETCH
-		for q in _line_cells(at.call(-ARROW_LENGTH - 1.5, side * 3.8), at.call(-ARROW_LENGTH + 4.5, side * 1.1)):
-			cells[q] = FLETCH
+		var tone := FLETCH if side == facing else FLETCH_DARK
+		var vane := PackedVector2Array([Vector2(-ARROW_LENGTH + 6.0, side * 0.6),
+				Vector2(-ARROW_LENGTH + 0.5, side * 0.6), Vector2(-ARROW_LENGTH - 2.5, side * 3.6),
+				Vector2(-ARROW_LENGTH + 2.0, side * 3.6)])
+		for q in _fill(vane, d, n):
+			cells[q] = tone
 	if drill:
 		# Tapered spiral bit with two bright diagonal flutes on the 960x540 grid.
 		for i in range(1, 11):
@@ -936,23 +946,36 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 		cells[at.call(-0.8, 0.0)] = HEAD
 		cells[Vector2i.ZERO] = TIP
 	else:
-		# Swept barbed broadhead with bright lit upper bevel and shaded lower bevel.
-		var left: Vector2i = at.call(-6.0, -3.5)
-		var right: Vector2i = at.call(-6.0, 3.5)
-		var notch: Vector2i = at.call(-4.2, 0.0)
-		for y in range(-8, 9):
-			for x in range(-8, 9):
-				var p := Vector2i(x, y)
-				if _in_triangle(p, Vector2i.ZERO, left, notch) or _in_triangle(p, Vector2i.ZERO, notch, right):
-					var across := Vector2(p).dot(n)
-					if across < -0.5:
-						cells[p] = TIP
-					elif across > 0.9:
-						cells[p] = HEAD_DARK
-					else:
-						cells[p] = HEAD
+		# Compact solid head: a short wedge from the tip to a squared base,
+		# lit along its upper edge and shaded along the lower one.
+		var head := PackedVector2Array([Vector2(0.5, 0.0), Vector2(-4.2, -2.6), Vector2(-6.4, -2.6),
+				Vector2(-6.4, 2.6), Vector2(-4.2, 2.6)])
+		for q in _fill(head, d, n):
+			var across := Vector2(q).dot(n) * facing
+			if across >= 1.2:
+				cells[q] = TIP
+			elif across <= -1.2:
+				cells[q] = HEAD_DARK
+			else:
+				cells[q] = HEAD
 		cells[Vector2i.ZERO] = TIP
-		cells[at.call(-1.0, 0.0)] = TIP
+
+	return cells
+
+
+## Pixels whose centers fall inside a convex outline given along the arrow
+## (x forward from the tip, y to the side), turned to the arrow's direction.
+static func _fill(outline: PackedVector2Array, d: Vector2, n: Vector2) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var reach := 0.0
+	for v in outline:
+		reach = maxf(reach, v.length())
+	var r := ceili(reach) + 1
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			var p := Vector2(x, y)
+			if Geometry2D.is_point_in_polygon(Vector2(p.dot(d), p.dot(n)), outline):
+				cells.append(Vector2i(x, y))
 	return cells
 
 
