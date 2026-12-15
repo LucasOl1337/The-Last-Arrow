@@ -73,20 +73,24 @@ func _protected(f: Dictionary) -> bool:
 	return true
 
 
+func _pve() -> bool:
+	return state.mode == "campaign" or state.mode == "dark_world"
+
+
 func _targets() -> Array:
-	return state.monsters if state.mode == "campaign" else state.fighters
+	return state.monsters if _pve() else state.fighters
 
 
 func _targetable(target: Dictionary, actor: int) -> bool:
-	if state.mode == "campaign":
-		return target.hp > 0 and target.spawn <= 0.0
+	if _pve():
+		return target.hp > 0 and target.spawn <= 0.0 and target.get("vulnerable", true)
 	return target.alive and target.id != actor
 
 
 ## Long-lived attacks keep their own list, not a global damage cooldown. Two
 ## heroes can hit the same monster simultaneously, even if its flash is active.
 func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}) -> void:
-	if state.mode != "campaign":
+	if not _pve():
 		if target.alive and not hits.has(target.id) and not _protected(target):
 			hits[target.id] = {"actor": actor, "cause": cause}
 		return
@@ -95,9 +99,46 @@ func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}
 		if target.id in struck:
 			return
 		struck.append(target.id)
+	# Mimic wakes up immediately on attack.
+	if target.get("disguised", false):
+		target.disguised = false
+	# Stomp immunity (FlamingSkull, Fire/Green Elemental): repels/burns the stomper!
+	if cause == "stomp" and target.get("stomp_immune", false):
+		if actor >= 0 and actor < state.fighters.size():
+			hazard(state.fighters[actor])
+		return
+	var armor_pierce := cause in ["bomb", "drill", "storm"]
+	# Orbital shield orbs on Cataclysm Core absorb hits until shattered!
+	var orbs: Array = target.get("shield_orbs", [])
+	if not orbs.is_empty() and not armor_pierce:
+		orbs.pop_back()
+		target.flash = 0.14
+		events.append({"type": "shield_break", "actor": actor, "pos": target.pos, "kind": "shield"})
+		return
+	# Directional frontal shield on Amaranth Captain (1.50 rad arc): flank or use drill/bomb!
+	var shield_arc: float = float(target.get("shield_arc", 0.0))
+	if shield_arc > 0.0 and not armor_pierce and actor >= 0 and actor < state.fighters.size():
+		var from_actor := Maps.delta(target.pos, state.fighters[actor].pos)
+		if from_actor.length_squared() > 1.0:
+			var ang := absf(Vector2(target.aim).angle_to(from_actor.normalized()))
+			if ang <= shield_arc * 0.5:
+				events.append({"type": "clash", "pos": target.pos, "actor": actor, "target": -1, "kind": "melee", "dir": Vector2(target.aim)})
+				return
+	# Personal shield (SkeletonS) absorbs 1 non-piercing blow.
+	if target.get("shield", false) and not armor_pierce:
+		target.shield = false
+		target.flash = 0.14
+		events.append({"type": "shield_break", "actor": actor, "pos": target.pos, "kind": "shield"})
+		return
+	# Armored Mole shell absorbs hits before core HP unless pierced.
+	if int(target.get("shell_hp", 0)) > 0 and not armor_pierce:
+		target.shell_hp = int(target.shell_hp) - 1
+		target.flash = 0.14
+		events.append({"type": "mob_hit", "actor": actor, "pos": target.pos, "kind": target.kind, "cause": cause})
+		return
 	target.hp -= 1
 	target.flash = 0.14
-	if target.hp == 0:
+	if target.hp == 0 and actor >= 0 and actor < state.fighters.size():
 		var f: Dictionary = state.fighters[actor]
 		f.kills += 1
 		f.score += 1
@@ -144,7 +185,7 @@ func _close_combat() -> void:
 			_release(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
-		var campaign: bool = state.mode == "campaign"
+		var campaign: bool = _pve()
 		if campaign and blade == 0.0:
 			m.erase("struck")
 		if blade == 0.0 and f.vel.y <= 65.0:
@@ -192,7 +233,7 @@ func _release(f: Dictionary, stats: Dictionary) -> void:
 	# Storm's discharge: a blast around the body that also severs the
 	# arrows already in flight inside its radius (not in the campaign).
 	_blast(f.pos, f.id, "storm", stats.radius)
-	if state.mode == "campaign":
+	if _pve():
 		return
 	for a: Dictionary in state.arrows:
 		if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
@@ -359,7 +400,7 @@ func _projectiles() -> void:
 				if not solid:
 					a.last_open = p
 		for i in flying.size():
-			if state.mode == "campaign":
+			if _pve():
 				break
 			var a: Dictionary = flying[i]
 			if a.stuck or a.kind != "normal":
@@ -432,7 +473,7 @@ func _impact(a: Dictionary) -> void:
 
 
 func _contact(a: Dictionary) -> void:
-	if state.mode == "campaign":
+	if _pve():
 		for mob: Dictionary in state.monsters:
 			if not _targetable(mob, a.owner):
 				continue
@@ -487,7 +528,7 @@ func _arrow_hit(a: Dictionary, target: Dictionary) -> void:
 
 
 func _physical_loot() -> bool:
-	return state.mode == "campaign" or state.level.begins_with("rift")
+	return _pve() or state.level.begins_with("rift")
 
 
 ## Picked-up arrows go to the back of the quiver. A special arrow from a

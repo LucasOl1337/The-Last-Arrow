@@ -845,9 +845,16 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				var cut := Vector2(1, -1) * (2.0 + 4.0 * k) * U
 				_line(p - cut, p + cut, _tone(c, fade))
 				return
-			var boss: bool = e.kind == "queen"
-			var enamel: Color = {"ram":Color("ff9348"), "wisp":Color("ff5860"),
-					"seer":Color("d483ff"), "queen":Paint.GOLD}[e.kind]
+			var boss: bool = e.kind in ["queen", "cataclysm_core", "king_reaper", "amaranth_captain", "root_hydra", "stone_colossus"]
+			var enamel: Color = {
+				"ram": Color("ff9348"), "wisp": Color("ff5860"), "seer": Color("d483ff"),
+				"slime": Color("64e878"), "bat": Color("c454ff"), "archer": Color("d9e4f5"),
+				"birdman": Color("f5a647"), "crystal": Color("4de4ff"), "skull": Color("ff622e"),
+				"worm": Color("90d94c"), "artificer": Color("61d4ff"), "exploder": Color("ff4438"),
+				"player_ghost": Color("82f0ff"), "queen": Paint.GOLD, "cataclysm_core": Paint.GOLD,
+				"king_reaper": Color("e84a90"), "amaranth_captain": Color("6ef0d2"),
+				"root_hydra": Color("79e858"), "stone_colossus": Color("d8c29d"),
+			}.get(e.kind, Color("ff8c55"))
 			size = 132.0 if boss else (64.0 if e.kind == "ram" else 50.0)
 			amount = 23 if boss else 9
 			rise = -32.0 if e.kind == "ram" else 37.0

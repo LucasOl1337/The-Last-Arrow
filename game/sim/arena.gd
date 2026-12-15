@@ -44,7 +44,7 @@ func setup(config: Dictionary) -> void:
 	var seed_value: int = config.get("seed", 1)
 	var roster: Array = config.get("characters", DEFAULT_ROSTER)
 	_campaign = null
-	if mode == "campaign":
+	if mode in ["campaign", "dark_world"]:
 		humans = maxi(1, humans)
 		count = humans
 	_rng.seed = seed_value
@@ -56,12 +56,12 @@ func setup(config: Dictionary) -> void:
 	_brains.clear()
 	_runtime.clear()
 	state = {
-		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last", "campaign"] else "versus",
+		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last", "campaign", "dark_world"] else "versus",
 		"phase": "countdown", "remaining": 0.0,
 		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
 		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
 	}
-	if mode == "campaign":
+	if mode in ["campaign", "dark_world"]:
 		_campaign = Campaign.new(state, _map, events, config)
 	_movement = Motion.new(_map, events)
 	_combat = Combat.new(state, events, _runtime, _map)
@@ -229,13 +229,14 @@ func step(inputs: Array) -> void:
 
 
 func _resolve_wave() -> void:
+	_campaign.step_reviver(_runtime)
 	for id in _campaign.threats():
 		_combat.hazard(state.fighters[id])
 	if state.monsters.is_empty():
 		if state.wave < state.waves:
 			_wave()
 		else:
-			state.cleared = state.round == Campaign.ENCOUNTERS.size()
+			state.cleared = _campaign.is_final_stage()
 			_finish(state.cleared)
 	elif _phase_ticks <= 0 or not _campaign.can_continue(_runtime):
 		_phase("matchover", 0)
