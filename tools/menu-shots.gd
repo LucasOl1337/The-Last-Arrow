@@ -76,7 +76,7 @@ func _run() -> void:
 	_pads(true)
 	await _shot("02-titulo-controle")
 	_pads(false)
-	menu.config.merge({"humans":1, "bots":3, "characters":["mizu", "storm", "akane", "tsuki"]}, true)
+	menu.config.merge({"humans":1, "bots":3, "characters":["mizu", "storm", "storm", "mizu"]}, true)
 	_page("setup")
 	menu.focus = "p1"
 	await _shot("03-montar-partida")
@@ -156,8 +156,8 @@ func _run() -> void:
 	menu.match_state = {"winner":1, "map":"moss", "mode":"versus", "fighters":[
 		{"hero":"mizu", "human":true, "score":2, "kills":4, "catches":1, "stomps":0},
 		{"hero":"storm", "human":false, "score":3, "kills":6, "catches":2, "stomps":1},
-		{"hero":"kaze", "human":false, "score":1, "kills":2, "catches":0, "stomps":2},
-		{"hero":"akane", "human":false, "score":0, "kills":1, "catches":3, "stomps":0}]}
+		{"hero":"mizu", "human":false, "score":1, "kills":2, "catches":0, "stomps":2},
+		{"hero":"storm", "human":false, "score":0, "kills":1, "catches":3, "stomps":0}]}
 	menu.can_replay = true
 	_page("result")
 	await _shot("21-resultado")

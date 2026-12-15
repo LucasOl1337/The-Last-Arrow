@@ -23,12 +23,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE_TABLE = ROOT / "game/render/cast_atlas.gd"
 SOURCE_ART = ROOT / "game/art/cast"
 OUT = ROOT / "game/art/cast_px"
-HEROES = ["mizu", "storm", "kaze", "akane", "tsuki"]
+HEROES = ["mizu", "storm"]
 
 # Arena pixels per arena unit (480 / 1600) and the on-screen heights cast.gd used.
 UNIT = 0.3
 SPRITE_HEIGHT = 72.0
-HEIGHTS = {"mizu": 79.0, "storm": 71.0, "kaze": 84.0, "akane": 83.0, "tsuki": 79.0}
+HEIGHTS = {"mizu": 79.0, "storm": 71.0}
 # Crouching Unity heroes were squashed to fit the low collider (rules.gd LOW.y = 19).
 LOW_HALF = 19.0
 SQUASHED_CROUCH = {"mizu", "storm"}
@@ -69,45 +69,6 @@ STYLE = {
 			("glow", 1.3, False, [("44bdf2", ["34a7ea", "6dd1f5"]), ("9af2fb", ["7df2fa"])]),
 			("silver", 1.2, False, [("e2f5fa", ["d4f1f8"])]),
 			("trail", 0.9, False, [("9aaac8", ["a29696", "a29c9c", "a8aeba", "a8a8b4"])]),
-		],
-	},
-	"kaze": {
-		"line": 0.21, "ink": "121a10",
-		"materials": [
-			("leather", 1.0, False, [("4b3526", ["574130", "69503b"]), ("7d5f42", ["7c654b"])]),
-			("tunic", 1.0, False, [("5b6e26", ["586936", "607236", "5a6630"]), ("8ea845", ["6e8440", "7d974b", "87a95a"]),
-				("c2dc78", ["a1cf7a", "c5f1a1"])]),
-			("hair", 1.2, False, [("2e6a3c", ["485a30", "4e723c", "5a7848"]), ("58a85a", ["78a260", "8ac078", "96be69", "a6e48a"])]),
-			("khaki", 1.1, False, [("8c8460", ["897e5d", "96966e"]), ("c8c08b", ["b5a278", "a1af7c", "c3bd8b", "c9d49a"])]),
-			("skin", 1.8, False, [("f3c9a2", ["f1cba7"]), ("fcf4d2", ["f0e6bd", "fcfadc"])]),
-		],
-	},
-	"akane": {
-		# A dark wine armor with 1 px gold trims under bright hair, so the head reads
-		# apart from the body, and a light wooden bow that survives in every aim.
-		"line": 0.21, "ink": "1c0d10",
-		"thin": {"radius": 3, "from": ["hakama", "gold"], "to": "bow", "split": 0.5},
-		"band": {"material": "hair", "to": "armor", "depth": 24},
-		"materials": [
-			("hakama", 0.9, False, [("2c2026", ["3c3030", "553e3a"]), ("52403c", ["7a5144"])]),
-			("armor", 1.0, False, [("681a2a", ["872829", "902430", "9c2430", "a82430", "a23030"]),
-				("a02a3a", ["a52e2f", "b43036", "b04f3e", "c03535", "ba2424", "b42424"])]),
-			("hair", 1.5, False, [("ec3c2a", ["cc3636", "d23636", "dc3f3d", "ea3036", "f63636"]),
-				("ff7a46", ["f6534b", "fc4e48", "f18162", "fc7260", "ce654d"])]),
-			("gold", 0.7, False, [("d9963c", ["9e684f", "be7e58", "d29563"]), ("f6cc5c", ["e5a86e", "f3c27d", "fddf90"])]),
-			("skin", 2.4, False, [("fcdcb8", ["fef1d1", "f9d1b6", "f0b194", "fcd2ba"])]),
-			("bow", 1.6, False, [("a8743c", []), ("eac27a", [])]),
-		],
-	},
-	"tsuki": {
-		"line": 0.21, "ink": "130c1e",
-		"materials": [
-			("coat", 0.9, False, [("251a3c", ["201932", "2d2142"]), ("4d3372", ["492f66", "61437c"])]),
-			("sash", 1.2, False, [("8c2c98", ["812a91", "9f4a99"]), ("d46ec4", ["cd6bbe"])]),
-			("violet", 1.0, False, [("7a6ab2", ["7d5db4", "7774a5"]), ("b8b2de", ["9f94b4", "b9b3db"])]),
-			("skin", 1.5, False, [("5c3e40", ["4e393c", "735249"]), ("ac674a", ["af5e47", "98714c"])]),
-			("gold", 1.3, False, [("e0964a", ["c4864c", "e0994d"]), ("fdd25a", ["faca56"])]),
-			("white", 1.2, False, [("f5efe2", ["dbd2d0", "faf1d4"])]),
 		],
 	},
 }
@@ -183,46 +144,6 @@ class Palette:
 		return out
 
 
-def opening(mask: np.ndarray, radius: int) -> np.ndarray:
-	"""Morphological opening with a square: what survives is at least 2*radius+1 wide."""
-	def sweep(m: np.ndarray, keep_all: bool) -> np.ndarray:
-		p = np.pad(m, radius, constant_values=not keep_all)
-		h, w = m.shape
-		out = np.ones_like(m) if keep_all else np.zeros_like(m)
-		for dy in range(2 * radius + 1):
-			for dx in range(2 * radius + 1):
-				part = p[dy:dy + h, dx:dx + w]
-				out = out & part if keep_all else out | part
-		return out
-	return sweep(sweep(mask, True), False)
-
-
-def retouch_thin(index: np.ndarray, opaque: np.ndarray, light: np.ndarray, pal: "Palette",
-		rule: dict) -> None:
-	"""Recolor thin strokes (a bow, a shaft) that share their colors with wide areas."""
-	thin = opaque & ~opening(opaque, rule["radius"])
-	sources = [pal.names.index(n) for n in rule["from"]]
-	target = np.nonzero(pal.material == pal.names.index(rule["to"]))[0]
-	pick = thin & (index >= 0)
-	pick[pick] = np.isin(pal.material[index[pick]], sources)
-	index[pick] = np.where(light[pick] < rule["split"], target[0], target[-1])
-
-
-def keep_on_top(idx: np.ndarray, alpha: np.ndarray, pal: "Palette", band: dict) -> np.ndarray:
-	"""Keep a material (hair) near the top of the pose only. Lower down the same colors
-	belong to the clothes, which then take the given shade."""
-	rows = np.nonzero((alpha > 0.5).any(1))[0]
-	if not len(rows):
-		return idx
-	idx = idx.copy()
-	own = np.nonzero(pal.material == pal.names.index(band["material"]))[0]
-	target = np.nonzero(pal.material == pal.names.index(band["to"]))[0][-1]
-	low = np.zeros(idx.shape, bool)
-	low[rows[0] + band["depth"]:] = True
-	idx[low & np.isin(idx, own)] = target
-	return idx
-
-
 def overlap(n_src: int, start: float, step: float, n_dst: int) -> np.ndarray:
 	"""Share of each source pixel inside each destination cell (cell k = [start+k*step, ...))."""
 	edges = start + step * np.arange(n_dst + 1)
@@ -248,13 +169,11 @@ def grow4(mask: np.ndarray) -> np.ndarray:
 
 
 def convert(weight: np.ndarray, index: np.ndarray, frame: list, sx: float, sy: float,
-		pal: Palette, ink: np.ndarray, band: dict | None = None) -> tuple:
+		pal: Palette, ink: np.ndarray) -> tuple:
 	"""Return (rgba, rim, anchor) of one pose drawn at 1 texel per arena pixel."""
 	x, y, w, h, ax, ay = frame
 	alpha = weight[y:y + h, x:x + w]
 	idx = index[y:y + h, x:x + w]
-	if band:
-		idx = keep_on_top(idx, alpha, pal, band)
 	# The 1-2 px below the authored soles are only the old outline. The soles end at the anchor.
 	grounded = h - ay <= 3
 	if grounded:
@@ -435,8 +354,6 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 	weight = src[..., 3] / 255.0 * np.where(line, LINE_WEIGHT, 1.0)
 	index = np.full(src.shape[:2], -1)
 	index[seen & ~line] = pal.index(src[seen & ~line][:, :3])
-	if "thin" in style:
-		retouch_thin(index, opaque, light, pal, style["thin"])
 	scale = UNIT * SPRITE_HEIGHT / HEIGHTS[hero]
 	sprites, keys, cache = [], [], {}
 	for name, seq in clips.items():
@@ -447,7 +364,7 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 			key = (tuple(frame), round(sy, 6))
 			if key not in cache:
 				cache[key] = len(sprites)
-				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink, style.get("band"))))
+				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink)))
 			keys.append((name, cache[key]))
 	spots, half = pack(sprites)
 	atlas = np.zeros((half * 2, SHEET_WIDTH, 4), np.uint8)
