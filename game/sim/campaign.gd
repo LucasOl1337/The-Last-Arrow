@@ -91,6 +91,10 @@ func wave() -> void:
 			# The first volley can hit the vanguard. In co-op the other
 			# portals then open in pairs while the front is engaged.
 			mob.spawn = 0.24 if not rear else 1.10 + 0.46 * floori(index / 2.0)
+			# One immediate target per archer, then a second beat to turn
+			# and spend the opening supply before the countdown returns.
+			if state.round == 1 and state.wave == 1 and index > allies:
+				mob.spawn = 1.8
 		if pairs:
 			beat += 0.32 if index % 2 == 0 else 0.60
 		else:
