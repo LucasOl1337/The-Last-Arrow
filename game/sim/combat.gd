@@ -2,6 +2,7 @@ extends RefCounted
 
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
+const Arsenal = preload("res://sim/arsenal.gd")
 const CHEST_SIZE := Vector2(R.CHEST_HALF, 22.0)
 const LOOT_DELAY := 24  # 0.20 s to see the item before it can be collected.
 
@@ -9,15 +10,18 @@ var state: Dictionary
 var events: Array
 var motion: Array
 var grid: Maps
+var rng: RandomNumberGenerator
 var next_arrow := 1
 var hits := {}
 
 
-func _init(world: Dictionary, log: Array, runtime: Array, map_data: Maps) -> void:
+func _init(world: Dictionary, log: Array, runtime: Array, map_data: Maps,
+		rand: RandomNumberGenerator = null) -> void:
 	state = world
 	events = log
 	motion = runtime
 	grid = map_data
+	rng = rand if rand != null else RandomNumberGenerator.new()
 
 
 func step() -> void:
@@ -26,13 +30,36 @@ func step() -> void:
 	hits.clear()
 	_pickups()
 	for f: Dictionary in state.fighters:
-		if f.alive and motion[f.id].fire:
+		if not f.alive or f.get("imprisoned", false):
+			continue
+		var m: Dictionary = motion[f.id]
+		if m.get("detonate", false) and _detonate_triggers(f.id):
+			m.trigger_cd = Arsenal.TRIGGER_COOLDOWN
+			m.fire = false
+			f.charging = false
+			continue
+		if m.fire:
 			_fire(f)
 	_close_combat()
 	_echoes()
 	_projectiles()
+	Arsenal.step_traps(state, self)
+	Arsenal.step_brambles(state, motion, self)
+	Arsenal.step_prisms(state, events, grid, motion, self)
+	Arsenal.step_shocks(state)
+	Arsenal.step_orbs(state, events, grid, self, R.curtain(state.mode, state.phase, state.remaining))
+	Arsenal.step_slowmo(state)
+	var killed_any := false
 	for id: int in hits:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
+		killed_any = true
+	if killed_any and state.mode in ["versus", "last"]:
+		var alive_count := 0
+		for f: Dictionary in state.fighters:
+			if f.alive:
+				alive_count += 1
+		if alive_count <= 1:
+			Arsenal.trigger_last_kill_slowmo(state)
 
 
 ## The curtain ignores dodges and spawn protection and credits no one. Arrows
@@ -49,6 +76,9 @@ func curtain(reach: float) -> void:
 	for i in range(state.chests.size() - 1, -1, -1):
 		if R.in_curtain(state.chests[i].pos.x, -R.CHEST_HALF, reach):
 			state.chests.remove_at(i)
+	for i in range(state.get("brambles", []).size() - 1, -1, -1):
+		if R.in_curtain(state.brambles[i].pos.x, 0.0, reach):
+			state.brambles.remove_at(i)
 
 
 ## Monster contacts are resolved by the campaign after the combat tick, not
@@ -107,7 +137,7 @@ func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}
 		if actor >= 0 and actor < state.fighters.size():
 			hazard(state.fighters[actor])
 		return
-	var armor_pierce := cause in ["bomb", "drill", "storm"]
+	var armor_pierce := cause in ["bomb", "super_bomb", "trigger", "drill", "storm", "kazan"]
 	# Orbital shield orbs on Cataclysm Core absorb hits until shattered!
 	var orbs: Array = target.get("shield_orbs", [])
 	if not orbs.is_empty() and not armor_pierce:
@@ -154,6 +184,19 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 	f.action = "death"
 	f.anim = 0.0
 	f.vel = Vector2.ZERO
+	f["imprisoned"] = false
+	f["wings"] = false
+	f["speed_boots"] = false
+	f["mirror"] = false
+	f["cloak_alpha"] = 1.0
+	f["hyper"] = false
+	# Release any prism holding this fighter and disarm their remote trigger mines.
+	for i in range(state.get("prisms", []).size() - 1, -1, -1):
+		if not state.prisms[i].get("monster", false) and state.prisms[i].prisoner == f.id:
+			state.prisms.remove_at(i)
+	for a: Dictionary in state.arrows:
+		if a.kind == "trigger" and a.get("armed", false) and a.owner == f.id:
+			a.armed = false
 	if state.mode == "headhunter":
 		f.respawn = R.RESPAWN * R.DT
 		motion[f.id].respawn = R.RESPAWN
@@ -174,7 +217,7 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 
 func _close_combat() -> void:
 	for f: Dictionary in state.fighters:
-		if not f.alive:
+		if not f.alive or f.get("imprisoned", false):
 			continue
 		var m: Dictionary = motion[f.id]
 		var stats: Dictionary = R.HEROES[f.hero]
@@ -194,8 +237,25 @@ func _close_combat() -> void:
 			m.erase("struck")
 		if blade == 0.0 and f.vel.y <= 65.0:
 			continue
+		# Melee or stomp on an active Prism shatters it and eliminates the prisoner!
+		for p: Dictionary in state.get("prisms", []).duplicate():
+			if not p.get("monster", false) and p.prisoner == f.id:
+				continue
+			if blade > 0.0 and _in_arc(f, p.pos, blade + p.size * 0.5, 0.25):
+				Arsenal.shatter_prism(state, events, p, f.id, self, true)
+				continue
+			if f.vel.y > 65.0:
+				var dp := Maps.delta(f.pos, p.pos)
+				var ph: float = p.size * 0.5
+				if absf(dp.x) <= f.half.x + ph and dp.y > ph * 0.4 and dp.y <= f.half.y + ph + 4.0:
+					Arsenal.shatter_prism(state, events, p, f.id, self, true)
+					f.vel.y = -550.0
+					m.jump_cut = false
+					m.air_dash = true
 		for other: Dictionary in _targets():
 			if not _targetable(other, f.id):
+				continue
+			if not campaign and other.get("imprisoned", false):
 				continue
 			var margin: float = other.radius if campaign else 12.0
 			if blade > 0.0 and _in_arc(f, other.pos, blade + margin, 0.35):
@@ -319,16 +379,43 @@ func _nyx_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 
 func _blast(center: Vector2, actor: int, kind: String, radius: float, attack: Dictionary = {}) -> void:
 	events.append({"type": "explosion", "pos": center, "actor": actor, "kind": kind, "radius": radius})
+	var self_hit := kind in ["bomb", "super_bomb", "trigger", "bomb_trap"]
+	var super_cross := kind == "super_bomb"
 	for target: Dictionary in _targets():
-		# Only arena bombs can damage the shooter.
-		var owner := -1 if kind == "bomb" else actor
+		var owner := -1 if self_hit else actor
 		if not _targetable(target, owner):
 			continue
-		if Maps.delta(center, target.pos).length_squared() <= radius * radius and grid.clear_line(center, target.pos):
+		var d := Maps.delta(center, target.pos)
+		var inside := d.length_squared() <= radius * radius
+		if not inside and super_cross:
+			var in_h := absf(d.x) <= Arsenal.SUPER_BOMB_CROSS_REACH and absf(d.y) <= Arsenal.SUPER_BOMB_CROSS_HALF
+			var in_v := absf(d.y) <= Arsenal.SUPER_BOMB_CROSS_REACH and absf(d.x) <= Arsenal.SUPER_BOMB_CROSS_HALF
+			inside = in_h or in_v
+		if inside and grid.clear_line(center, target.pos):
+			var had_shield: bool = not _pve() and target.get("shield", false)
 			_hit(target, actor, kind, attack)
+			if had_shield and not target.get("shield", false):
+				# Shield absorbed explosion: knock back strongly per REA PUSH_SPEED.
+				var push_dir := d.normalized() if d.length_squared() > 1.0 else Vector2.UP
+				target.vel = push_dir * (920.0 if super_cross else 680.0)
+				target.grounded = false
+	# Explosions burn brambles and shatter prisms inside the blast zone.
+	Arsenal.clear_brambles_in(state, center, radius)
+	for p: Dictionary in state.get("prisms", []).duplicate():
+		var dp := Maps.delta(center, p.pos)
+		var hit_prism: bool = dp.length_squared() <= (radius + float(p.size) * 0.5) * (radius + float(p.size) * 0.5)
+		if not hit_prism and super_cross:
+			hit_prism = (absf(dp.x) <= Arsenal.SUPER_BOMB_CROSS_REACH and absf(dp.y) <= Arsenal.SUPER_BOMB_CROSS_HALF + float(p.size) * 0.5) \
+					or (absf(dp.y) <= Arsenal.SUPER_BOMB_CROSS_REACH and absf(dp.x) <= Arsenal.SUPER_BOMB_CROSS_HALF + float(p.size) * 0.5)
+		if hit_prism:
+			Arsenal.shatter_prism(state, events, p, actor, self, true)
 	# Cover absorbs this blast even when the blast destroys it.
-	if kind in ["bomb", "kazan"]:
+	if self_hit or kind == "kazan":
 		_break_tiles(center, radius, actor)
+		if super_cross:
+			for step in [-260.0, -130.0, 130.0, 260.0]:
+				_break_tiles(Maps.wrap_pos(center + Vector2(step, 0.0)), Arsenal.SUPER_BOMB_CROSS_HALF, actor)
+				_break_tiles(Maps.wrap_pos(center + Vector2(0.0, step)), Arsenal.SUPER_BOMB_CROSS_HALF, actor)
 
 
 func _break_tiles(center: Vector2, radius: float, actor: int) -> void:
@@ -376,9 +463,16 @@ func _echoes() -> void:
 
 
 func _arrow(owner: int, kind: String, p: Vector2, vel: Vector2) -> Dictionary:
-	var arrow := {"id": next_arrow, "owner": owner, "kind": kind,
-			"pos": Maps.wrap_pos(p), "vel": vel, "angle": vel.angle(),
-			"stuck": false, "age": 0.0, "hits": 0, "last_open": Maps.wrap_pos(p)}
+	var arrow := {
+		"id": next_arrow, "owner": owner, "kind": kind,
+		"pos": Maps.wrap_pos(p), "vel": vel, "angle": vel.angle(),
+		"stuck": false, "age": 0.0, "hits": 0, "last_open": Maps.wrap_pos(p),
+		"armed": false, "fuse": 0, "drilling": false, "drilled": false,
+		"drill_after": 0.0, "drill_time": 0.0, "drill_dir": Vector2.RIGHT,
+		"bounces": Arsenal.LASER_BOUNCES if kind == "laser" else 0,
+		"bounced": false,
+		"turn_cd": Arsenal.BOLT_TURN_START if kind == "bolt" else 0,
+	}
 	next_arrow += 1
 	state.arrows.append(arrow)
 	return arrow
@@ -388,21 +482,43 @@ func _fire(f: Dictionary) -> void:
 	var kind: String = f.ammo.pop_front()
 	# The arrow starts inside the shooter's body so firing flush against
 	# a wall cannot place the tip on the opposite side of a tile.
-	# From the bow, unless a ceiling sits right above the body: then the body
-	# centre keeps the arrow on the shooter's side of the tile.
 	var origin := R.bow_point(f)
 	if not grid.clear_line(f.pos, origin):
 		origin = f.pos
-	var a := _arrow(f.id, kind, origin + f.aim * 12.0, R.arrow_velocity(f))
+	var a := _arrow(f.id, kind, origin + f.aim * 12.0, R.arrow_velocity(f, kind))
+	if kind == "trigger":
+		motion[f.id].trigger_cd = Arsenal.TRIGGER_COOLDOWN
 	events.append({"type": "shoot", "pos": a.pos, "actor": f.id, "kind": kind,
 			"dir": a.vel.normalized()})
+
+
+func _detonate_triggers(owner: int) -> bool:
+	var mines: Array[Dictionary] = []
+	for a: Dictionary in state.arrows:
+		if a.kind == "trigger" and a.get("armed", false) and a.owner == owner:
+			mines.append(a)
+	if mines.is_empty():
+		return false
+	for mine: Dictionary in mines:
+		state.arrows.erase(mine)
+		_blast(mine.pos, owner, "trigger", Arsenal.TRIGGER_RADIUS)
+	return true
 
 
 func _drop(a: Dictionary, horizontal: float) -> void:
 	# A severed arrow is safe and recoverable even while falling.
 	a.stuck = true
+	a.drilling = false
 	a.age = 0.0
 	a.vel = Vector2(horizontal, -112.0)
+
+
+func _arm_bomb(a: Dictionary) -> void:
+	a.stuck = true
+	a.armed = true
+	a.fuse = Arsenal.SUPER_BOMB_FUSE if a.kind == "super_bomb" else Arsenal.BOMB_FUSE
+	a.vel = Vector2.ZERO
+	a.age = 0.0
 
 
 func _fall(a: Dictionary) -> void:
@@ -436,6 +552,10 @@ func _fall(a: Dictionary) -> void:
 func _sever(a: Dictionary, f: Dictionary) -> void:
 	events.append({"type": "clash", "pos": a.pos, "actor": f.id, "target": a.owner,
 			"kind": "melee", "dir": f.aim})
+	if a.kind == "laser":
+		a.stuck = true
+		a.spent = true
+		return
 	_drop(a, f.aim.x * 115.0)
 
 
@@ -447,12 +567,34 @@ func _projectiles() -> void:
 		var a: Dictionary = state.arrows[i]
 		a.age += R.DT
 		if a.stuck:
+			if a.get("armed", false) and a.kind in ["bomb", "super_bomb"]:
+				a.fuse -= 1
+				if a.fuse <= 0:
+					state.arrows.remove_at(i)
+					var rad := Arsenal.SUPER_BOMB_RADIUS if a.kind == "super_bomb" else Arsenal.BOMB_RADIUS
+					_blast(a.pos, a.owner, a.kind, rad)
+					continue
 			_fall(a)
-			if a.age > 6.0 and state.mode == "headhunter":
+			if a.age > 6.0 and state.mode == "headhunter" and not a.get("armed", false):
 				state.arrows.remove_at(i)
 			continue
-		a.vel.y += R.arrow_gravity(a.kind, a.age) * R.DT
-		_seek(a, reach)
+		if a.get("drilling", false):
+			a.drill_time += R.DT
+			var spd := minf(Arsenal.DRILL_MAX_SPEED, a.vel.length() + Arsenal.DRILL_ACCEL * R.DT)
+			a.vel = a.drill_dir * spd
+			if a.drill_time >= Arsenal.DRILL_MAX_TIME:
+				a.drilling = false
+				a.pos = a.last_open
+				_drop(a, 0.0)
+				continue
+		else:
+			if a.get("drill_after", 0.0) > 0.0:
+				a.drill_after = maxf(0.0, a.drill_after - R.DT)
+			a.vel.y += Arsenal.arrow_gravity(a.kind, a.age, false, a.get("drill_after", 0.0)) * R.DT
+			if a.kind == "bolt":
+				_bolt_steer(a, reach)
+			else:
+				_seek(a, reach)
 		a.angle = a.vel.angle()
 		steps = maxi(steps, ceili(a.vel.length() * R.DT / 6.0))
 		flying.append(a)
@@ -462,14 +604,47 @@ func _projectiles() -> void:
 	var dt := R.DT / steps
 	for _sample in steps:
 		for a: Dictionary in flying:
-			if a.stuck:
+			if a.stuck or a.get("spent", false):
 				continue
-			var p := Maps.wrap_pos(a.pos + a.vel * dt)
+			var prev: Vector2 = a.pos
+			var p := Maps.wrap_pos(prev + a.vel * dt)
 			var solid := grid.solid(p)
 			if solid and a.kind == "drill":
 				var center := (p / Maps.TILE).floor() + Vector2(0.5, 0.5)
 				_break_tiles(center * Maps.TILE, 1.0, a.owner)
 				solid = grid.solid(p)
+				if solid:
+					if a.get("drilling", false):
+						a.pos = p
+						continue
+					elif not a.get("drilled", false):
+						a.drilling = true
+						a.drill_time = 0.0
+						a.drill_dir = a.vel.normalized()
+						a.vel = a.drill_dir * maxf(a.vel.length() * Arsenal.DRILL_START_MULT, 260.0)
+						a.pos = p
+						events.append({"type": "impact", "pos": prev, "actor": a.owner, "kind": "drill",
+								"dir": a.drill_dir})
+						continue
+			elif not solid and a.kind == "drill" and a.get("drilling", false):
+				a.drilling = false
+				a.drilled = true
+				a.drill_after = Arsenal.DRILL_AFTER_LIFE
+				a.vel = a.drill_dir * maxf(a.vel.length(), Arsenal.DRILL_MAX_SPEED)
+				a.pos = p
+				a.last_open = p
+				events.append({"type": "impact", "pos": p, "actor": a.owner, "kind": "drill",
+						"dir": a.drill_dir})
+				continue
+			if solid and a.kind == "laser":
+				if a.bounces > 0:
+					_laser_bounce(a, prev, p)
+				else:
+					a.stuck = true
+					a.spent = true
+					events.append({"type": "impact", "pos": prev, "actor": a.owner, "kind": "laser",
+							"dir": a.vel.normalized()})
+				continue
 			if solid and a.kind != "bolt":
 				_impact(a)
 			else:
@@ -493,24 +668,91 @@ func _projectiles() -> void:
 					_drop(b, -signf(b.vel.x) * 105.0)
 					break
 		for a: Dictionary in flying:
-			if not a.stuck:
+			if not a.stuck and not a.get("spent", false):
 				_contact(a)
 	for a: Dictionary in flying:
 		if a.get("spent", false):
 			state.arrows.erase(a)
-		elif not a.stuck and a.age >= (1.15 if a.kind == "bolt" else 3.0):
+		elif not a.stuck and a.age >= _max_flight_age(a.kind):
 			a.pos = a.last_open
-			if a.kind == "bomb":
-				_blast(a.pos, a.owner, a.kind, R.BOMB_RADIUS)
+			if a.kind in ["bomb", "super_bomb"]:
+				_arm_bomb(a)
+				a.fuse = 1
+			elif a.kind == "laser":
+				state.arrows.erase(a)
+			elif a.kind == "bramble":
+				Arsenal.spawn_brambles(state, events, grid, a.pos, a.owner)
 				state.arrows.erase(a)
 			else:
 				_drop(a, 0.0)
 
 
+func _max_flight_age(kind: String) -> float:
+	match kind:
+		"bolt": return 1.15
+		"laser": return Arsenal.LASER_MAX_AGE
+		_: return 3.0
+
+
+func _laser_bounce(a: Dictionary, prev: Vector2, next_pos: Vector2) -> void:
+	var hit_x := grid.solid(Maps.wrap_pos(Vector2(next_pos.x, prev.y)))
+	var hit_y := grid.solid(Maps.wrap_pos(Vector2(prev.x, next_pos.y)))
+	if hit_x:
+		a.vel.x = -a.vel.x
+	if hit_y:
+		a.vel.y = -a.vel.y
+	if not hit_x and not hit_y:
+		a.vel = -a.vel
+	a.angle = a.vel.angle()
+	a.bounces -= 1
+	a.bounced = true
+	a.pos = prev
+	events.append({"type": "impact", "pos": prev, "actor": a.owner, "kind": "laser",
+			"dir": a.vel.normalized()})
+
+
+## Bolt Arrow electric 90° zig-zag homing toward the nearest living target.
+func _bolt_steer(a: Dictionary, reach: float) -> void:
+	if a.owner < 0 or a.owner >= state.fighters.size() or not state.fighters[a.owner].alive:
+		return
+	var speed: float = a.vel.length()
+	if speed < 1.0:
+		return
+	var heading: Vector2 = a.vel / speed
+	var nearest := Arsenal.BOLT_SEEK_RANGE * Arsenal.BOLT_SEEK_RANGE
+	var best := Vector2.ZERO
+	for f: Dictionary in _targets():
+		if not _targetable(f, a.owner) or (a.has("struck") and f.id in a.struck) or (a.hits & (1 << f.id)) != 0:
+			continue
+		var d := Maps.delta(a.pos, f.pos)
+		if reach > 0.0 and absf(d.x - (f.pos.x - a.pos.x)) > 0.5:
+			continue
+		var dist_sq := d.length_squared()
+		if dist_sq < nearest and dist_sq > 1.0:
+			nearest = dist_sq
+			best = d
+	if a.turn_cd > 0:
+		a.turn_cd -= 1
+	if best == Vector2.ZERO:
+		return
+	var dir_to := best.normalized()
+	if a.turn_cd == 0:
+		var perp := heading.orthogonal()
+		var side := perp.dot(dir_to)
+		var ahead := heading.dot(dir_to)
+		# Snap 90° electric turn when target lies sharply off to the side.
+		if absf(side) > 0.65 and ahead < 0.55:
+			var turn_dir := perp * signf(side)
+			a.vel = turn_dir * speed
+			a.turn_cd = Arsenal.BOLT_TURN_CD
+			return
+	if absf(heading.angle_to(best)) <= R.SEEK_CONE:
+		var limit := Arsenal.BOLT_SEEK_TURN * R.DT
+		a.vel = a.vel.rotated(clampf(heading.angle_to(best), -limit, limit))
+
+
 ## Turns a flying arrow toward the nearest living rival within SEEK_RANGE and
 ## SEEK_CONE of its heading, in clear line, by at most SEEK_TURN per second.
-## Stuck and dropped arrows never get here. An arrow whose owner died flies on
-## straight, and while the curtain closes no arrow bends across its seam.
 func _seek(a: Dictionary, reach: float) -> void:
 	if a.owner < 0 or a.owner >= state.fighters.size() or not state.fighters[a.owner].alive:
 		return
@@ -518,8 +760,12 @@ func _seek(a: Dictionary, reach: float) -> void:
 	if speed < 1.0:
 		return
 	var heading: Vector2 = a.vel / speed
+	var seek_range := Arsenal.FEATHER_SEEK_RANGE if a.kind == "feather" else R.SEEK_RANGE
+	var seek_cone := Arsenal.FEATHER_SEEK_CONE if a.kind == "feather" else R.SEEK_CONE
+	var seek_turn := Arsenal.FEATHER_SEEK_TURN if a.kind == "feather" \
+			else (Arsenal.LASER_SEEK_TURN if a.kind == "laser" else R.SEEK_TURN)
 	var best := Vector2.ZERO
-	var nearest := R.SEEK_RANGE * R.SEEK_RANGE
+	var nearest := seek_range * seek_range
 	for f: Dictionary in _targets():
 		if not _targetable(f, a.owner) or (a.has("struck") and f.id in a.struck):
 			continue
@@ -527,14 +773,14 @@ func _seek(a: Dictionary, reach: float) -> void:
 		if reach > 0.0 and absf(d.x - (f.pos.x - a.pos.x)) > 0.5:
 			continue
 		var distance := d.length_squared()
-		if distance >= nearest or distance < 1.0 or absf(heading.angle_to(d)) > R.SEEK_CONE:
+		if distance >= nearest or distance < 1.0 or absf(heading.angle_to(d)) > seek_cone:
 			continue
 		if not grid.clear_line(a.pos, f.pos):
 			continue
 		best = d
 		nearest = distance
 	if best != Vector2.ZERO:
-		var limit := R.SEEK_TURN * R.DT
+		var limit := seek_turn * R.DT
 		a.vel = a.vel.rotated(clampf(heading.angle_to(best), -limit, limit))
 
 
@@ -544,12 +790,43 @@ func _impact(a: Dictionary) -> void:
 	a.vel = Vector2.ZERO
 	events.append({"type": "impact", "pos": a.pos, "actor": a.owner, "kind": a.kind,
 			"dir": Vector2.from_angle(a.angle)})
-	if a.kind == "bomb":
-		_blast(a.pos, a.owner, a.kind, R.BOMB_RADIUS)
+	if a.kind in ["bomb", "super_bomb"]:
+		_arm_bomb(a)
+	elif a.kind == "bramble":
+		Arsenal.spawn_brambles(state, events, grid, a.pos, a.owner)
 		a.spent = true
+	elif a.kind == "trigger":
+		a.armed = true
+	elif a.kind == "prism":
+		# Surface impact traps a nearby unprotected rival inside a 150×150 prism.
+		for target: Dictionary in _targets():
+			if not _targetable(target, a.owner):
+				continue
+			if Maps.delta(a.pos, target.pos).length() <= Arsenal.PRISM_HALF:
+				if _pve():
+					Arsenal.spawn_prism(state, events, target, a.owner, true)
+					a.spent = true
+					return
+				elif not target.get("shield", false) and target.invuln < 0.000001:
+					Arsenal.spawn_prism(state, events, target, a.owner, false)
+					a.spent = true
+					return
 
 
 func _contact(a: Dictionary) -> void:
+	# Any projectile hitting an active Prism shatters it and eliminates the prisoner!
+	var hit_prism: Dictionary = Arsenal.prism_at(state, a.pos, 2.0)
+	if not hit_prism.is_empty():
+		if a.kind == "toy":
+			_drop(a, -signf(a.vel.x) * 140.0)
+			return
+		Arsenal.shatter_prism(state, events, hit_prism, a.owner, self, true)
+		if a.kind == "laser":
+			a.stuck = true
+			a.spent = true
+		else:
+			_drop(a, 0.0)
+		return
 	if _pve():
 		for mob: Dictionary in state.monsters:
 			if not _targetable(mob, a.owner):
@@ -566,7 +843,10 @@ func _contact(a: Dictionary) -> void:
 			return
 		return
 	for f: Dictionary in state.fighters:
-		if not f.alive or (f.id == a.owner and a.age < 0.17) or (a.hits & (1 << f.id)) != 0:
+		if not f.alive or f.get("imprisoned", false) or (a.hits & (1 << f.id)) != 0:
+			continue
+		var can_self: bool = a.kind == "laser" and bool(a.get("bounced", false)) and float(a.age) >= 0.03
+		if f.id == a.owner and not can_self and a.age < 0.17:
 			continue
 		var d := Maps.delta(f.pos, a.pos)
 		var m: Dictionary = motion[f.id]
@@ -574,18 +854,45 @@ func _contact(a: Dictionary) -> void:
 		if blade > 0.0 and _in_arc(f, a.pos, blade, 0.35):
 			_sever(a, f)
 			return
-		if absf(d.x) > f.half.x + 3 or absf(d.y) > f.half.y + 2:
-			continue
-		if m.dash > m.get("dash_long", 0):
+		# Expanded dodge-catch hitbox (60×80 px per REA).
+		if m.dash > m.get("dash_long", 0) and m.get("catch_delay", 0) == 0 \
+				and absf(d.x) <= Arsenal.DODGE_CATCH_HALF.x and absf(d.y) <= Arsenal.DODGE_CATCH_HALF.y:
 			f.catches += 1
+			m.catch_delay = Arsenal.DODGE_CATCH_DELAY
 			events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": a.kind,
 					"target": a.owner})
+			if a.kind == "bolt":
+				Arsenal.spawn_shock(state, events, f.pos, f.id, self, Arsenal.SHOCK_RADIUS)
+			if a.kind in ["bomb", "super_bomb"]:
+				a.armed = false
+				a.fuse = 0
 			if _give(f, a.kind):
 				a.stuck = true
 				a.spent = true
 			else:
 				_drop(a, 0.0)
 			return
+		# Expanded shield hitbox (80×90 px per REA).
+		if f.get("shield", false) and f.invuln < 0.000001 \
+				and absf(d.x) <= Arsenal.SHIELD_HALF.x and absf(d.y) <= Arsenal.SHIELD_HALF.y \
+				and (a.kind == "bolt" or grid.clear_line(f.pos, a.pos)):
+			if a.kind == "toy":
+				events.append({"type": "clash", "pos": a.pos, "actor": f.id, "target": a.owner,
+						"kind": "toy", "dir": -a.vel.normalized()})
+				_drop(a, -signf(a.vel.x) * 140.0)
+				return
+			if a.kind in ["bomb", "super_bomb"]:
+				_arm_bomb(a)
+				return
+			_protected(f)
+			if a.kind == "laser":
+				a.stuck = true
+				a.spent = true
+			else:
+				_drop(a, -signf(a.vel.x) * 95.0)
+			return
+		if absf(d.x) > f.half.x + 3 or absf(d.y) > f.half.y + 2:
+			continue
 		if a.kind == "bolt":
 			_hit(f, a.owner, "bolt")
 			a.hits |= 1 << f.id
@@ -595,13 +902,50 @@ func _contact(a: Dictionary) -> void:
 
 
 func _arrow_hit(a: Dictionary, target: Dictionary) -> void:
-	if a.kind == "bomb":
-		_blast(a.pos, a.owner, a.kind, R.BOMB_RADIUS)
-		a.stuck = true
-		a.spent = true
-	else:
-		_hit(target, a.owner, "drill" if a.kind == "drill" else "arrow")
-		_drop(a, 0.0)
+	match a.kind:
+		"bomb", "super_bomb":
+			_arm_bomb(a)
+		"bramble":
+			_hit(target, a.owner, "bramble")
+			Arsenal.spawn_brambles(state, events, grid, a.pos, a.owner)
+			a.stuck = true
+			a.spent = true
+		"laser":
+			_hit(target, a.owner, "laser")
+			a.stuck = true
+			a.spent = true
+		"prism":
+			if _pve():
+				Arsenal.spawn_prism(state, events, target, a.owner, true)
+				a.stuck = true
+				a.spent = true
+			elif _protected(target):
+				_drop(a, 0.0)
+			else:
+				Arsenal.spawn_prism(state, events, target, a.owner, false)
+				a.stuck = true
+				a.spent = true
+		"toy":
+			# Non-lethal suction arrow: pushes target and bounces off!
+			if _pve():
+				target.flash = 0.14
+			else:
+				var push: Vector2 = a.vel.normalized() if a.vel.length_squared() > 1.0 else Vector2.RIGHT
+				target.vel = Vector2(push.x * Arsenal.TOY_KNOCKBACK, minf(target.vel.y, -160.0))
+				target.grounded = false
+			events.append({"type": "clash", "pos": a.pos, "actor": a.owner,
+					"target": target.id, "kind": "toy", "dir": a.vel.normalized()})
+			_drop(a, -signf(a.vel.x) * 140.0)
+		"trigger":
+			_hit(target, a.owner, "trigger")
+			a.stuck = true
+			a.armed = true
+			a.vel = Vector2.ZERO
+			a.age = 0.0
+		_:
+			var cause: String = str(a.kind) if a.kind in ["drill", "feather"] else "arrow"
+			_hit(target, a.owner, cause)
+			_drop(a, 0.0)
 
 
 func _physical_loot() -> bool:
@@ -611,10 +955,9 @@ func _physical_loot() -> bool:
 ## Picked-up arrows go to the back of the quiver. A special arrow from a
 ## chest (`next`) goes to the front, so the very next shot fires it.
 func _give(f: Dictionary, kind: String, next := false) -> bool:
-	if kind == "shield":
-		if f.get("shield", false):
-			return false
-		f.shield = true
+	if Arsenal.is_equipment(kind) or kind == "gem":
+		return Arsenal.give_equipment(f, kind)
+	if Arsenal.is_orb(kind) or kind == "bomb_trap":
 		return true
 	# Keep legacy quivers FIFO. In the rift, a special is ready immediately.
 	var priority := kind == "drill" or (kind != "normal" and (next or _physical_loot()))
@@ -634,28 +977,103 @@ func _give(f: Dictionary, kind: String, next := false) -> bool:
 
 
 func _move_loot(c: Dictionary) -> void:
-	if c.get("vy", 0.0) == 0.0:
+	var vx: float = c.get("vx", 0.0)
+	var vy: float = c.get("vy", 0.0)
+	if vx == 0.0 and vy == 0.0:
 		return
 	var p: Vector2 = c.pos
+	if vx != 0.0:
+		var next_x := Maps.wrap_pos(p + Vector2(vx * R.DT, 0.0))
+		if grid.blocked(next_x, CHEST_SIZE):
+			c["vx"] = -vx * 0.4
+		else:
+			p = next_x
+			c["vx"] = move_toward(vx, 0.0, 260.0 * R.DT)
 	var feet := p.y + CHEST_SIZE.y
-	c.vy = minf(c.vy + 1380.0 * R.DT, 820.0)
-	p.y += c.vy * R.DT
-	if c.vy < 0.0 and grid.blocked(p, CHEST_SIZE):
+	vy = minf(vy + 1380.0 * R.DT, 820.0)
+	p.y += vy * R.DT
+	if vy < 0.0 and grid.blocked(p, CHEST_SIZE):
 		p.y = ceilf((p.y - CHEST_SIZE.y) / Maps.TILE) * Maps.TILE + CHEST_SIZE.y
-		c.vy = 1.0
-	elif c.vy >= 0.0 and grid.landing(p, CHEST_SIZE, feet):
+		vy = 1.0
+	elif vy >= 0.0 and grid.landing(p, CHEST_SIZE, feet):
 		p.y = floorf((p.y + CHEST_SIZE.y) / Maps.TILE) * Maps.TILE - CHEST_SIZE.y
-		c.vy = 0.0
+		vy = 0.0
+		c["vx"] = 0.0
+	c.vy = vy
 	c.pos = Maps.wrap_pos(p)
+
+
+func _grant_chest_item(f: Dictionary, kind: String, pos: Vector2) -> bool:
+	if kind == "bomb_trap":
+		Arsenal.spawn_bomb_trap(state, events, pos, f.id)
+		return true
+	if Arsenal.is_orb(kind):
+		Arsenal.activate_orb(state, events, rng, kind, f.id, pos)
+		return true
+	if Arsenal.is_equipment(kind) or kind == "gem":
+		return Arsenal.give_equipment(f, kind)
+	# Every arrow pickup grants 2 arrows per REA ArrowTypePickup.
+	if not _give(f, kind, kind != "normal"):
+		return false
+	for _extra in range(1, Arsenal.ARROW_PICKUP_AMOUNT):
+		_give(f, kind, kind != "normal")
+	return true
+
+
+func _open_large_chest(c: Dictionary, actor: int) -> void:
+	var items: Array = c.get("items", [])
+	while items.size() < Arsenal.LARGE_CHEST_ITEMS:
+		items.append(Arsenal.roll_loot(rng, state.map, not _pve()))
+	events.append({"type": "chest_open", "pos": c.pos, "actor": actor, "kind": items[0], "physical": true})
+	var vxs := [-175.0, 0.0, 175.0]
+	for idx in Arsenal.LARGE_CHEST_ITEMS:
+		var drop := Arsenal.make_chest(c.pos, items[idx], "normal")
+		drop.open = true
+		drop.vx = vxs[idx]
+		drop.vy = -315.0
+		drop.delay = LOOT_DELAY
+		state.chests.append(drop)
 
 
 func _pickups() -> void:
 	for i in range(state.arrows.size() - 1, -1, -1):
 		var a: Dictionary = state.arrows[i]
-		if not a.stuck or a.age < 0.075:
+		if not a.stuck:
+			continue
+		if a.get("armed", false):
+			# Armed bombs can be disarmed by dodge-catching; armed trigger mines transfer ownership!
+			for f: Dictionary in state.fighters:
+				if not f.alive or f.get("imprisoned", false):
+					continue
+				var m: Dictionary = motion[f.id]
+				if m.dash <= m.get("dash_long", 0) or m.get("catch_delay", 0) > 0:
+					continue
+				var d := Maps.delta(f.pos, a.pos)
+				if absf(d.x) > Arsenal.DODGE_CATCH_HALF.x or absf(d.y) > Arsenal.DODGE_CATCH_HALF.y:
+					continue
+				if a.kind in ["bomb", "super_bomb"]:
+					a.armed = false
+					a.fuse = 0
+					f.catches += 1
+					m.catch_delay = Arsenal.DODGE_CATCH_DELAY
+					events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": a.kind,
+							"target": a.owner})
+					if _give(f, a.kind):
+						state.arrows.remove_at(i)
+					break
+				elif a.kind == "trigger" and a.owner != f.id:
+					var old_owner: int = a.owner
+					a.owner = f.id
+					f.catches += 1
+					m.catch_delay = Arsenal.DODGE_CATCH_DELAY
+					events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": "trigger",
+							"target": old_owner})
+					break
+			continue
+		if a.age < 0.075:
 			continue
 		for f: Dictionary in state.fighters:
-			if not f.alive:
+			if not f.alive or f.get("imprisoned", false):
 				continue
 			var d := Maps.delta(f.pos, a.pos)
 			if absf(d.x) <= 43.0 and absf(d.y) <= 53.0 and grid.clear_line(f.pos, a.pos) and _give(f, a.kind):
@@ -665,26 +1083,67 @@ func _pickups() -> void:
 	for i in range(state.chests.size() - 1, -1, -1):
 		var c: Dictionary = state.chests[i]
 		_move_loot(c)
+		var ctype: String = c.get("chest_type", "normal")
+		# Bottomless chest re-arms periodically after dispensing an item.
+		if ctype == "bottomless" and c.get("rearm", 0) > 0:
+			c.rearm -= 1
+			if c.rearm == 0:
+				c.open = false
+				c.kind = Arsenal.roll_loot(rng, state.map, not _pve())
+				events.append({"type": "chest_spawn", "actor": -1, "pos": c.pos, "kind": c.kind})
+			continue
+		# AutoOpen chest opens itself automatically after its timer elapses.
+		if ctype == "auto_open" and not c.get("open", false):
+			var timer: int = c.get("auto_timer", Arsenal.AUTO_OPEN_TICKS) - 1
+			c["auto_timer"] = timer
+			if timer <= 0:
+				if c.kind == "bomb_trap":
+					state.chests.remove_at(i)
+					Arsenal.spawn_bomb_trap(state, events, c.pos, -1)
+					continue
+				c.open = true
+				c.vy = -285.0
+				c.delay = LOOT_DELAY
+				events.append({"type": "chest_open", "pos": c.pos, "actor": -1, "kind": c.kind, "physical": true})
+				continue
 		if c.get("delay", 0) > 0:
 			c.delay -= 1
 			if c.delay > 0:
 				continue
 		for f: Dictionary in state.fighters:
-			if not f.alive:
+			if not f.alive or f.get("imprisoned", false):
 				continue
 			var d := Maps.delta(f.pos, c.pos)
 			if absf(d.x) > R.CHEST_REACH.x or absf(d.y) > R.CHEST_REACH.y or not grid.clear_line(f.pos, c.pos):
 				continue
+			# Large chest spits 3 items in a fan arc!
+			if ctype == "large" and not c.get("open", false):
+				state.chests.remove_at(i)
+				_open_large_chest(c, f.id)
+				break
+			# Bomb trap ignites immediately on opening!
+			if c.kind == "bomb_trap":
+				if ctype == "bottomless":
+					c.open = true
+					c.rearm = Arsenal.BOTTOMLESS_COOLDOWN
+					Arsenal.spawn_bomb_trap(state, events, c.pos, f.id)
+				else:
+					state.chests.remove_at(i)
+					Arsenal.spawn_bomb_trap(state, events, c.pos, f.id)
+				break
 			if _physical_loot() and not c.get("open", false):
 				c.open = true
 				c.vy = -285.0
 				c.delay = LOOT_DELAY
 				events.append({"type": "chest_open", "pos": c.pos, "actor": f.id, "kind": c.kind, "physical": true})
 				break
-			if not _give(f, c.kind, c.kind != "normal"):
+			if not _grant_chest_item(f, c.kind, c.pos):
 				continue
-			if c.kind == "normal":
-				_give(f, c.kind)
+			if ctype == "bottomless":
+				c.open = true
+				c.rearm = Arsenal.BOTTOMLESS_COOLDOWN
+				events.append({"type": "chest_open", "pos": c.pos, "actor": f.id, "kind": c.kind})
+				break
 			state.chests.remove_at(i)
 			if c.get("open", false):
 				events.append({"type": "pickup", "pos": c.pos, "actor": f.id, "kind": c.kind, "chest": true})

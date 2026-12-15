@@ -2,6 +2,7 @@ extends RefCounted
 
 const Maps = preload("res://sim/maps.gd")
 const R = preload("res://sim/rules.gd")
+const Arsenal = preload("res://sim/arsenal.gd")
 
 var grid: Maps
 var events: Array
@@ -18,6 +19,8 @@ static func fresh() -> Dictionary:
 		"dash": 0, "dash_age": 0, "dash_long": 0, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
 		"kazan_burst": false, "kazan_wall": false, "nyx_dest": Vector2.ZERO,
+		"ledge": 0, "ledge_cd": 0, "ledge_away": 0, "ledge_hold": 0, "wing_cd": 0, "catch_delay": 0,
+		"detonate": false, "trigger_cd": 0, "prism_move": 0.0,
 	}
 
 
@@ -42,7 +45,19 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var action: String = f.action
 	f.directional = input.get("directional", false)
 	_tick_timers(f, m, stats)
+	m.detonate = false
+	m.prism_move = move.x
+	if f.get("imprisoned", false):
+		f.charging = false
+		m.fire = false
+		m.ledge = 0
+		f.vel = Vector2.ZERO
+		f.action = "idle"
+		f.anim += R.DT
+		return
 	var locked: bool = m.melee > 0 or m.ult >= 0
+	if not locked and input.get("shoot", false) and m.trigger_cd == 0:
+		m.detonate = true
 	# Keep the bow in its release pose even if the sticks return to centre
 	# during recovery. A new attack still reads its own direction immediately.
 	if not locked and (m.shot == 0 or input.get("melee", false) or input.get("ult", false)):
@@ -66,6 +81,13 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	m.previous = f.pos
 	if f.grounded:
 		m.air_dash = true
+	if m.ledge != 0:
+		if _step_ledge(f, m, stats, move, jump, dash, input):
+			_bow(f, m, stats, input)
+			_update_cloak(f, m, jump)
+			f.action = _action(f, m)
+			f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
+			return
 	var launch := false
 	if not locked and m.dash == 0:
 		if dash and f.dash_cd <= 0.0 and m.air_dash:
@@ -86,6 +108,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		if rebound or f.grounded or m.coyote > 0:
 			launch = true
 			m.boost = true
+			f["hyper"] = true
 			m.steer_lock = 14 if rebound else 8
 			f.vel.x = stats.dash * 0.76 * (-m.dash_x if rebound else m.dash_x)
 			_jump(f, m, stats, true)
@@ -124,7 +147,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		# the right stick engaged the left one remains free to strafe.
 		var plant: bool = input.get("plant", false) and input.get("shoot_held", false) \
 				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.boost
-		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, input.get("jump_held", false), launch)
+		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, jump, input.get("jump_held", false), launch)
 	if not (m.ult == stats.impact and f.hero == "nyx"):
 		_integrate(f, m)
 		if m.ult >= stats.impact and m.ult < stats.impact + R.KAZAN_SURGE and f.hero == "kazan" and not m.kazan_wall:
@@ -132,9 +155,15 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 				m.kazan_wall = true
 				f.vel *= 0.32
 				m.air_dash = true
+	_try_ledge_grab(f, m, move)
+	if f.grounded and not m.boost:
+		f["hyper"] = false
+	elif f.get("hyper", false) and f.vel.length() < Arsenal.HYPER_THRESHOLD * 0.75:
+		f["hyper"] = false
 	if m.ult >= 0 and f.hero == "storm":
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
+	_update_cloak(f, m, jump)
 	f.action = _action(f, m)
 	f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
 
@@ -153,6 +182,10 @@ func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 	m.melee = maxi(0, m.melee - 1)
 	m.shot = maxi(0, m.shot - 1)
 	m.dash = maxi(0, m.dash - 1)
+	m.ledge_cd = maxi(0, m.get("ledge_cd", 0) - 1)
+	m.wing_cd = maxi(0, m.get("wing_cd", 0) - 1)
+	m.catch_delay = maxi(0, m.get("catch_delay", 0) - 1)
+	m.trigger_cd = maxi(0, m.get("trigger_cd", 0) - 1)
 	if m.ult >= 0:
 		m.ult += 1
 		if m.ult >= stats.ult:
@@ -216,9 +249,11 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 
 
 func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
-		held: bool, launch: bool) -> void:
+		jump: bool, held: bool, launch: bool) -> void:
 	if m.steer_lock == 0:
 		var speed: float = stats.run
+		if f.get("speed_boots", false):
+			speed *= Arsenal.SPEED_BOOTS_MULT
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
 		var goal := signf(move.x) * speed
@@ -227,19 +262,33 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			# Slippery ice: speed builds slowly and lingers when braking or turning.
 			var gathering := goal != 0.0 and signf(goal) == signf(f.vel.x) and absf(goal) > absf(f.vel.x)
 			acceleration = R.ICE_PUSH if gathering or is_zero_approx(f.vel.x) else R.ICE_GRIP
+		elif absf(f.vel.x) > speed and (goal == 0.0 or signf(goal) == signf(f.vel.x)) \
+				and (signf(goal) == signf(f.vel.x) or (not f.grounded and (m.boost or f.get("hyper", false)))):
+			# Preserve hyper-jump / excess horizontal momentum unless actively reversing.
+			acceleration = Arsenal.RUN_DECCEL
 		f.vel.x = move_toward(f.vel.x, goal, acceleration * R.DT)
+	var jumped := false
 	if m.buffer > 0 and (m.coyote > 0 or m.wall != 0) and m.ult < 0 and f.half == R.HALF:
 		if not f.grounded and m.wall != 0:
 			f.vel.x = -m.wall * 510.0
 			m.steer_lock = 16
 			m.air_dash = true
 		_jump(f, m, stats, false)
+		jumped = true
+	if not jumped and not f.grounded and f.get("wings", false) and m.ult < 0 and m.melee == 0 and not launch:
+		if (jump or (held and m.wing_cd == 0)) and m.coyote == 0 and m.wall == 0:
+			f.vel.y = minf(f.vel.y, Arsenal.WINGS_JUMP)
+			m.wing_cd = Arsenal.WINGS_FLAP_CD
+			m.jump_cut = false
+			m.buffer = 0
+			events.append({"type": "flap", "actor": f.id, "pos": f.pos, "dir": Vector2.UP})
 	if m.jump_cut and not held and not launch:
 		f.vel.y = maxf(f.vel.y, -315.0)
 		m.jump_cut = false
 	var fast := move.y > 0.42
 	var acceleration_y: float = stats.gravity * (2.1 if fast else 1.0)
-	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, 1280.0 if fast else 925.0)
+	var max_fall := 1280.0 if fast else (Arsenal.WINGS_MAX_FALL if f.get("wings", false) else 925.0)
+	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, max_fall)
 	if m.wall != 0 and signf(move.x) == m.wall and not fast:
 		f.vel.y = minf(f.vel.y, 155.0)
 
@@ -273,8 +322,22 @@ func _integrate(f: Dictionary, m: Dictionary) -> void:
 		p.y = floorf((p.y + h.y) / Maps.TILE) * Maps.TILE - h.y
 		v.y = 0.0
 	elif v.y < 0.0 and grid.blocked(p, h):
-		p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
-		v.y = 0.0
+		# Corner correction (Squish-Wiggle): nudge around narrow ceiling corners.
+		var nudged := false
+		for step: float in Arsenal.CORNER_STEPS:
+			var left_clear := not grid.blocked(p + Vector2(-step, 0.0), h) and not grid.blocked(Vector2(p.x - step, f.pos.y), h)
+			var right_clear := not grid.blocked(p + Vector2(step, 0.0), h) and not grid.blocked(Vector2(p.x + step, f.pos.y), h)
+			if left_clear and not right_clear:
+				p.x -= step
+				nudged = true
+				break
+			elif right_clear and not left_clear:
+				p.x += step
+				nudged = true
+				break
+		if not nudged:
+			p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
+			v.y = Arsenal.WINGS_ROOF_BOUNCE if f.get("wings", false) else 0.0
 	m.wall = 0
 	if grid.blocked(p + Vector2(1, 0), h):
 		m.wall = 1
@@ -283,6 +346,104 @@ func _integrate(f: Dictionary, m: Dictionary) -> void:
 	f.grounded = v.y == 0.0 and grid.landing(p + Vector2(0, 0.1), h, p.y + h.y)
 	f.pos = Maps.wrap_pos(p)
 	f.vel = v
+
+
+func _step_ledge(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
+		jump: bool, dash: bool, input: Dictionary) -> bool:
+	var side: int = m.ledge
+	var x_probe: float = f.pos.x + side * (f.half.x + 8.0)
+	var ledge_y := floorf((f.pos.y - f.half.y + 10.0) / Maps.TILE) * Maps.TILE
+	if not grid.solid(Vector2(x_probe, ledge_y + 4.0)):
+		m.ledge = 0
+		return false
+	if dash and f.dash_cd <= 0.0 and m.air_dash:
+		m.ledge = 0
+		m.ledge_cd = Arsenal.LEDGE_CD
+		_begin_dash(f, m, stats, move, input)
+		return false
+	m.ledge_hold = m.get("ledge_hold", 0) + 1
+	var climb_hold: bool = bool(input.get("jump_held", false)) and m.ledge_hold >= 10
+	if jump or climb_hold or move.y < -0.42:
+		m.ledge = 0
+		m.ledge_cd = Arsenal.LEDGE_CD
+		m.ledge_hold = 0
+		m.buffer = 0
+		m.coyote = 0
+		if absf(move.x) > 0.1 and int(signf(move.x)) == -side:
+			f.vel = Vector2(-side * 510.0, -stats.jump)
+			m.steer_lock = 14
+		else:
+			f.vel = Vector2(0.0, Arsenal.LEDGE_HOP)
+		m.jump_cut = true
+		events.append({"type": "jump", "actor": f.id,
+				"pos": Maps.wrap_pos(f.pos + Vector2(0, f.half.y)), "dir": f.vel.normalized()})
+		return false
+	if move.y > 0.42:
+		m.ledge = 0
+		m.ledge_cd = Arsenal.LEDGE_CD
+		m.ledge_hold = 0
+		return false
+	if move.x * side <= 0.1:
+		m.ledge_away += 1
+		if m.ledge_away >= Arsenal.LEDGE_RELEASE_GRACE:
+			m.ledge = 0
+			m.ledge_cd = Arsenal.LEDGE_CD
+			m.ledge_hold = 0
+			return false
+	else:
+		m.ledge_away = 0
+	f.vel = Vector2.ZERO
+	f.grounded = false
+	m.air_dash = true
+	f.facing = side
+	return true
+
+
+func _try_ledge_grab(f: Dictionary, m: Dictionary, move: Vector2) -> void:
+	if m.ledge != 0 or m.ledge_cd > 0 or f.grounded or m.dash > 0 or m.melee > 0 or m.ult >= 0:
+		return
+	if f.half != R.HALF or move.y > 0.42 or absf(move.x) <= 0.1:
+		return
+	# Trigger near jump apex or gentle descent; do not hijack fast wall-slides (155+).
+	if f.vel.y < -180.0 or f.vel.y >= 154.0:
+		return
+	var side := int(signf(move.x))
+	var x_probe: float = f.pos.x + side * (f.half.x + 8.0)
+	var head_y: float = f.pos.y - f.half.y
+	var row := floori((head_y + 12.0) / Maps.TILE)
+	var ledge_y := row * Maps.TILE
+	if head_y < ledge_y - 12.0 or head_y > ledge_y + 18.0:
+		return
+	if not grid.solid(Vector2(x_probe, ledge_y + 4.0)) or grid.solid(Vector2(x_probe, ledge_y - 6.0)):
+		return
+	var tile_x := floorf(x_probe / Maps.TILE) * Maps.TILE
+	var hang_x: float = (tile_x - float(f.half.x)) if side > 0 else (tile_x + Maps.TILE + float(f.half.x))
+	var hang_pos := Maps.wrap_pos(Vector2(hang_x, ledge_y + f.half.y - 6.0))
+	if grid.blocked(hang_pos, f.half):
+		return
+	f.pos = hang_pos
+	f.vel = Vector2.ZERO
+	f.grounded = false
+	f.facing = side
+	m.ledge = side
+	m.ledge_away = 0
+	m.ledge_hold = 0
+	m.air_dash = true
+	m.jump_cut = false
+	events.append({"type": "ledge", "actor": f.id, "pos": f.pos, "dir": Vector2(side, 0)})
+
+
+func _update_cloak(f: Dictionary, m: Dictionary, jump: bool) -> void:
+	if not f.get("mirror", false):
+		f["cloak_alpha"] = 1.0
+		return
+	var revealing: bool = bool(f.charging) or m.shot > 0 or m.dash > 0 or m.melee > 0 or m.ult >= 0 or jump or bool(m.fire)
+	var alpha: float = f.get("cloak_alpha", Arsenal.MIRROR_BASE_ALPHA)
+	if revealing:
+		alpha = maxf(alpha, Arsenal.MIRROR_REVEAL_ALPHA)
+	else:
+		alpha = maxf(Arsenal.MIRROR_BASE_ALPHA, alpha - Arsenal.MIRROR_FADE_RATE * R.DT)
+	f["cloak_alpha"] = alpha
 
 
 func _bow(f: Dictionary, m: Dictionary, stats: Dictionary, input: Dictionary) -> void:
@@ -306,6 +467,8 @@ func _action(f: Dictionary, m: Dictionary) -> String:
 		return "melee"
 	if m.dash > 0 and not m.boost:
 		return "dash"
+	if m.get("ledge", 0) != 0:
+		return "ledge"
 	if m.shot > 0:
 		return "shoot"
 	if f.charging:

@@ -2,6 +2,7 @@ extends Node
 
 const Arena := preload("res://sim/arena.gd")
 const Rules := preload("res://sim/rules.gd")
+const Arsenal := preload("res://sim/arsenal.gd")
 const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
@@ -44,6 +45,7 @@ var _focused := true
 var _end_time := 0.0
 var _elapsed := 0.0
 var _hitstop := 0
+var _slowmo_accum := 0.0
 var _last_count := 0
 var _remote_origin: Dictionary = {}
 var _remote_elapsed := 0.0
@@ -305,6 +307,7 @@ func _home() -> void:
 	curtain.reset()
 	hud.reset()
 	replay.reset()
+	audio.set_time_rate(1.0)
 	audio.set_quiet(true)
 	field.hide()
 	hud.hide()
@@ -322,7 +325,9 @@ func _start(options: Dictionary) -> void:
 	_remote_interval = 1.0 / 30.0
 	_elapsed = 0.0
 	_hitstop = 0
+	_slowmo_accum = 0.0
 	_last_count = 0
+	audio.set_time_rate(1.0)
 	_end_time = 0.0
 	replay.reset()
 	cast.reset()
@@ -429,6 +434,15 @@ func _physics_process(_dt: float) -> void:
 		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], mouse)[0]
 		duel.send_input(input)
 		return
+	var rate := Arsenal.effective_time_rate(state)
+	audio.set_time_rate(1.0 if _smoke else rate)
+	if not _smoke and role == LOCAL and rate < 0.999:
+		_slowmo_accum += rate
+		if _slowmo_accum < 1.0:
+			return
+		_slowmo_accum -= 1.0
+	else:
+		_slowmo_accum = 0.0
 	for i in (72 if _smoke else 1):
 		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, mouse)
 		if role == HOST:

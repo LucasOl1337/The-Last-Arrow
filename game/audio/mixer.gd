@@ -178,6 +178,11 @@ const NOTES := {
 	"drill": [1120, 145, .24, .36], "shield": [660, 1320, .42, .02],
 	"shield_break": [1810, 284, .28, .5], "mob_hit": [462, 156, .085, .34],
 	"mob_down": [294, 65, .25, .21],
+	"laser": [1680, 740, .14, .08], "feather": [1420, 1980, .11, .05],
+	"bramble": [340, 190, .20, .35], "prism": [980, 1560, .26, .04],
+	"prism_break": [1940, 420, .22, .32], "shock": [1320, 220, .24, .42],
+	"orb": [440, 880, .36, .06], "flap": [420, 610, .09, .24],
+	"ledge": [280, 380, .07, .20], "toy": [520, 960, .10, .12],
 }
 # Miniature scores rendered once, not one AudioStreamPlayer per partial.
 # [onset, length, start Hz, end Hz, level, voice]. Rising calls foreshadow
@@ -232,6 +237,7 @@ var _sfx := 0.0
 var _volume := 0.0
 var _quiet := true
 var _silent := false
+var _time_rate := 1.0
 var _limiter: AudioEffectLimiter
 
 
@@ -301,6 +307,12 @@ func apply(prefs: Dictionary) -> void:
 
 func set_quiet(quiet: bool) -> void:
 	_quiet = quiet
+
+
+func set_time_rate(rate: float) -> void:
+	_time_rate = clampf(rate, 0.45, 1.0)
+	if not _silent and _music != null:
+		_music.pitch_scale = lerpf(1.0, _time_rate, 0.55)
 
 
 func _process(dt: float) -> void:
@@ -441,6 +453,8 @@ func play(id: String, pitch := 1.0, gain := 0.0) -> void:
 	_serial += 1
 	var jitter: float = JITTER.get(canonical, 0.0)
 	var final_pitch := pitch * (1.0 + _rng.randf_range(-jitter, jitter)) if jitter > 0.0 else pitch
+	if _time_rate < 0.99 and not CALLS.has(id) and id not in ["navigate", "accept", "count", "start", "round", "victory"]:
+		final_pitch *= lerpf(1.0, _time_rate, 0.5)
 	player.stream = _pick_stream(id)
 	player.pitch_scale = maxf(0.25, final_pitch)
 	player.volume_db = GAIN.get(id, GAIN.get(canonical, -15.0)) + gain + linear_to_db(_sfx)
@@ -578,7 +592,7 @@ func record(events: Array, state: Dictionary) -> void:
 				var family := hero if hero in ["mizu", "storm", "kazan", "nyx"] else "mizu"
 				var hero_pitch: float = {"mizu": 1.04, "storm": 0.94, "kazan": 0.98, "nyx": 1.09}[family]
 				play(family + "_" + e.type, hero_pitch)
-				if e.get("kind") in ["bolt", "drill"]:
+				if e.get("kind") in ["bolt", "drill", "laser", "feather", "prism", "toy"]:
 					play(e.kind)
 			"ult":
 				var ult_cue := hero + "_ult" if hero in ["mizu", "storm", "kazan", "nyx"] else "mizu_ult"
@@ -587,12 +601,15 @@ func record(events: Array, state: Dictionary) -> void:
 				if e.kind == "kazan":
 					play(e.type, 1.12, -2.5)
 				elif e.kind not in ["storm", "nyx"]:
-					play(e.type, 1.05, -2.0)
+					play(e.type, 0.85 if e.kind == "super_bomb" else 1.05, -1.0 if e.kind == "super_bomb" else -2.0)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)
 			"clash":
-				var cue := "parry" if e.get("kind") == "melee" else "clash"
-				play(cue, 1.0, -2.0 if _campaign else 1.0)
+				if e.get("kind") == "toy":
+					play("toy")
+				else:
+					var cue := "parry" if e.get("kind") == "melee" else "clash"
+					play(cue, 1.0, -2.0 if _campaign else 1.0)
 			"impact": play("impact_" + mat)
 			"jump": play("jump")
 			_: play(e.type)

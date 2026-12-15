@@ -6,6 +6,7 @@ const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const Motion = preload("res://sim/motion.gd")
 const Combat = preload("res://sim/combat.gd")
+const Arsenal = preload("res://sim/arsenal.gd")
 const Campaign = preload("res://sim/campaign.gd")
 const Bot = preload("res://sim/bot.gd")
 const HEROES = R.HEROES
@@ -61,10 +62,11 @@ func setup(config: Dictionary) -> void:
 		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
 		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
 	}
+	Arsenal.reset_world(state)
 	if mode in ["campaign", "dark_world"]:
 		_campaign = Campaign.new(state, _map, events, config)
 	_movement = Motion.new(_map, events)
-	_combat = Combat.new(state, events, _runtime, _map)
+	_combat = Combat.new(state, events, _runtime, _map, _rng)
 	for id in count:
 		var hero: String = roster[id] if id < roster.size() and HEROES.has(roster[id]) else DEFAULT_ROSTER[id]
 		state.fighters.append({"id": id, "hero": hero, "human": id < humans, "kills": 0,
@@ -90,6 +92,7 @@ func _round() -> void:
 	state.chests.clear()
 	state.echoes.clear()
 	state.arrows.clear()
+	Arsenal.reset_world(state)
 	_chest_ticks = R.FIRST_CHEST
 	_last_stand = -1
 	_chests_left = state.fighters.size() + R.CHEST_BONUS if state.mode == "versus" else -1
@@ -173,7 +176,9 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var center := feet - Vector2(0, R.HALF.y)
 	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
 	f.merge({"pos": center, "vel": Vector2.ZERO, "facing": facing, "aim": Vector2(facing, 0),
-			"alive": true, "shield": false, "half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
+			"alive": true, "shield": false, "wings": false, "speed_boots": false, "mirror": false,
+			"cloak_alpha": 1.0, "hyper": false, "imprisoned": false,
+			"half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
 			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
 			"respawn": 0.0, "charging": false, "directional": false, "ult_point": center,
 			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)
@@ -190,6 +195,7 @@ func step(inputs: Array) -> void:
 	_phase_ticks -= 1
 	state.remaining = _phase_ticks * DT
 	if state.phase != "playing":
+		Arsenal.step_slowmo(state)
 		for f: Dictionary in state.fighters:
 			f.anim += DT
 		if _phase_ticks == 0:
@@ -296,11 +302,9 @@ func _chest() -> void:
 			if Maps.delta(p, c.pos).length_squared() < 10000.0:
 				open = false
 		if open:
-			var loot := ["normal", "bolt", "bomb"]
-			if state.level in Campaign.NAMES:
-				loot = ["bolt", "bomb", "drill", "shield"]
-			var kind: String = loot[_rng.randi_range(0, loot.size() - 1)]
-			state.chests.append({"pos": p, "kind": kind})
+			var kind: String = Arsenal.roll_loot(_rng, state.map, true)
+			var ctype: String = Arsenal.roll_chest_type(_rng)
+			state.chests.append(Arsenal.make_chest(p, kind, ctype))
 			_chests_left -= 1 if _chests_left > 0 else 0
 			events.append({"type": "chest_spawn", "actor": -1, "pos": p, "kind": kind})
 			return
@@ -345,11 +349,13 @@ func _score() -> void:
 ## arrow or a delayed echo. Only then the round holds for the last stand.
 func _threatened(survivor: int) -> bool:
 	for a: Dictionary in state.arrows:
-		if not a.stuck and a.owner != survivor:
+		if (not a.stuck or a.get("armed", false)) and a.owner != survivor:
 			return true
 	for e: Dictionary in state.echoes:
 		if e.owner != survivor:
 			return true
+	if not state.get("traps", []).is_empty():
+		return true
 	return false
 
 

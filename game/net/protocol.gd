@@ -4,6 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
+const Arsenal = preload("res://sim/arsenal.gd")
 const VERSION := 0x544c4107
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
@@ -18,12 +19,16 @@ const TARGETS := [3, 5, 7]
 const BUTTONS := ["jump", "jump_held", "shoot", "shoot_held", "dash", "melee", "ult", "crouch", "cancel",
 		"directional", "plant", "dash_2", "dash_3", "dash_4"]
 const PHASES := ["countdown", "playing", "roundover", "matchover"]
-const ACTIONS := ["idle", "run", "jump", "fall", "dash", "aim", "shoot", "melee", "ult", "death", "crouch"]
-const ARROWS := ["normal", "bolt", "bomb"]
+const ACTIONS := ["idle", "run", "jump", "fall", "dash", "aim", "shoot", "melee", "ult", "death", "crouch", "ledge"]
+const ARROWS := Arsenal.ARROW_TYPES
+const PICKUPS := Arsenal.ALL_PICKUPS
+const CHEST_TYPES := Arsenal.CHEST_TYPES
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
-		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack"]
-const KINDS := ARROWS + HEROES + ["melee"]
-const CAUSES := ["arrow", "bolt", "bomb", "stomp", "echo", "melee"] + HEROES + ["curtain"]
+		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack",
+		"shield_break", "shock", "orb", "prism", "prism_break", "bramble", "flap", "ledge"]
+const KINDS := PICKUPS + HEROES + ["melee", "shock"]
+const CAUSES := ["arrow", "bolt", "bomb", "super_bomb", "laser", "bramble", "drill", "feather",
+		"trigger", "prism", "shock", "bomb_trap", "lava", "stomp", "echo", "melee"] + HEROES + ["curtain"]
 const OPTIONAL := ["target", "kind", "cause", "dir", "point", "radius", "delay"]
 
 var _io := StreamPeerBuffer.new()
@@ -107,13 +112,16 @@ func _snapshot(s: Dictionary) -> Dictionary:
 		"broken": _number(s.get("broken", 0), 0x7fffffff),
 		"fighters": [_fighter({} if _reading else fighters[0], 0), _fighter({} if _reading else fighters[1], 1)],
 		"arrows": _list(s.get("arrows", []), 128, _arrow),
-		"chests": _list(s.get("chests", []), 3, _chest),
+		"chests": _list(s.get("chests", []), 12, _chest),
 		"echoes": _list(s.get("echoes", []), 2, _echo),
+		"slowmo_rate": _float(s.get("slowmo_rate", 1.0), 0.1, 2.0),
+		"orbs": _orbs(s.get("orbs", Arsenal.fresh_orbs())),
 	}
 
 
 func _fighter(f: Dictionary, slot: int) -> Dictionary:
-	var result := _flags(f, ["alive", "grounded", "charging", "directional"])
+	var result := _flags(f, ["alive", "grounded", "charging", "directional",
+			"shield", "wings", "speed_boots", "mirror", "hyper", "imprisoned"])
 	result["id"] = slot
 	result["human"] = true
 	result["pos"] = _position(f)
@@ -123,6 +131,7 @@ func _fighter(f: Dictionary, slot: int) -> Dictionary:
 	result["half"] = _choice(f.get("half"), [Rules.HALF, Rules.LOW])
 	result["action"] = _choice(f.get("action"), ACTIONS)
 	result["ult_point"] = _position(f, "ult_point")
+	result["cloak_alpha"] = _float(f.get("cloak_alpha", 1.0), 0.0, 1.0)
 	for field in ["anim", "invuln", "dash_cd", "melee_cd", "ult_cd", "respawn"]:
 		result[field] = _float(f.get(field, 0.0), 0.0, 180.0)
 	for field in ["score", "kills", "catches", "stomps"]:
@@ -135,18 +144,37 @@ func _fighter(f: Dictionary, slot: int) -> Dictionary:
 
 
 func _arrow(a: Dictionary) -> Dictionary:
+	var flags := _flags(a, ["stuck", "armed", "drilling"])
 	return {
 		"id": _number(a.get("id", 0), 0x7fffffff, 1),
 		"owner": _number(a.get("owner", 0), 1), "kind": _choice(a.get("kind"), ARROWS),
 		"pos": _position(a), "vel": _vector(a.get("vel", Vector2.ZERO), 8192.0),
-		"stuck": bool(_number(int(a.get("stuck", false)), 1)),
+		"stuck": flags.stuck, "armed": flags.armed, "drilling": flags.drilling,
+		"fuse": _number(clampi(a.get("fuse", 0), 0, 200), 200),
 		"angle": _float(a.get("angle", 0.0), -4096.0, 4096.0),
 		"age": _float(a.get("age", 0.0), 0.0, 180.0),
 	}
 
 
 func _chest(c: Dictionary) -> Dictionary:
-	return {"pos": _position(c), "kind": _choice(c.get("kind"), ARROWS)}
+	return {
+		"pos": _position(c),
+		"kind": _choice(c.get("kind"), PICKUPS),
+		"chest_type": _choice(c.get("chest_type", "normal"), CHEST_TYPES),
+		"open": bool(_number(int(c.get("open", false)), 1)),
+	}
+
+
+func _orbs(o: Dictionary) -> Dictionary:
+	return {
+		"time": _float(o.get("time", 0.0), 0.0, 30.0),
+		"time_rate": _float(o.get("time_rate", 1.0), 0.1, 2.0),
+		"dark": _float(o.get("dark", 0.0), 0.0, 30.0),
+		"lava_y": _float(o.get("lava_y", Maps.HEIGHT), 0.0, Maps.HEIGHT),
+		"space": _float(o.get("space", 0.0), 0.0, 30.0),
+		"space_offset": _position(o, "space_offset"),
+		"chaos": bool(_number(int(o.get("chaos", false)), 1)),
+	}
 
 
 func _echo(e: Dictionary) -> Dictionary:
@@ -176,17 +204,20 @@ func _event(e: Dictionary) -> Dictionary:
 			"cause": event["cause"] = _choice(e.get("cause"), CAUSES)
 			"dir": event["dir"] = _vector(e.get("dir", Vector2.ZERO), 1.0)
 			"point": event["point"] = _position(e, "point")
-			"radius": event["radius"] = _float(e.get("radius", 0.0), 0.0, 500.0)
+			"radius": event["radius"] = _float(e.get("radius", 0.0), 0.0, 800.0)
 			"delay": event["delay"] = _float(e.get("delay", 0.0), 0.0, 2.0)
 	# The HUD, renderer and mixer use these payloads directly.
-	if event.type in ["chest_open", "chest_spawn", "shoot", "impact", "pickup", "catch"] \
+	if event.type in ["chest_open", "chest_spawn", "pickup"] \
+			and event.get("kind") not in PICKUPS:
+		_valid = false
+	if event.type in ["shoot", "impact", "catch"] \
 			and event.get("kind") not in ARROWS:
 		_valid = false
-	if event.type == "explosion" and event.get("kind") not in ["bomb", "storm", "kazan", "nyx"]:
+	if event.type == "explosion" and event.get("kind") not in ["bomb", "super_bomb", "trigger", "bomb_trap", "storm", "kazan", "nyx", "shock"]:
 		_valid = false
-	# Only the closing curtain kills without an attacker.
-	if event.actor == -1 and event.type not in ["chest_spawn", "round", "victory", "crack"] \
-			and not (event.type == "kill" and event.get("cause") == "curtain"):
+	# Environmental kills (curtain, lava, bomb_trap) have no player attacker.
+	if event.actor == -1 and event.type not in ["chest_spawn", "chest_open", "round", "victory", "crack", "orb", "explosion"] \
+			and not (event.type == "kill" and event.get("cause") in ["curtain", "lava", "bomb_trap"]):
 		_valid = false
 	if event.type == "kill" and not event.has_all(["target", "cause"]):
 		_valid = false

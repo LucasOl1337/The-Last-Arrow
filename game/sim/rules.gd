@@ -27,7 +27,7 @@ const MAX_AMMO := 6
 ## scaled with the 13×11 pixel sprite (52→43.3 wide, 38→36.7 tall).
 const CHEST_REACH := Vector2(17.0 + 22.0 * 43.3 / 52.0, 32.0 + 14.0 * 36.7 / 38.0)
 const HALF := Vector2(17, 32)
-const LOW := Vector2(17, 19)
+const LOW := Vector2(17, 15)
 const DASH := 18
 const DASH_CD := 0.60
 const ULT_CD := 10.0
@@ -51,7 +51,10 @@ const BOW_LOW := 30.0
 const DASH_EXTRA := 8
 const DASH_CHORD := 8
 const BOLT_GRAVITY := 20.0
-const BOMB_RADIUS := 92.0
+const BOMB_RADIUS := 175.0
+const SUPER_BOMB_RADIUS := 275.0
+const LASER_SPEED := 1500.0
+const FEATHER_SPEED := 1800.0
 ## Arrows in flight bend lightly toward the nearest living rival ahead, the
 ## assist that makes up for aiming in eight lanes. Range in arena units, cone
 ## in radians on each side of the heading, turn in radians per second.
@@ -105,13 +108,14 @@ const HEROES := {
 }
 
 
-static func arrow_velocity(f: Dictionary) -> Vector2:
+static func arrow_velocity(f: Dictionary, kind := "normal") -> Vector2:
+	var base := LASER_SPEED if kind == "laser" else (FEATHER_SPEED if kind == "feather" else SPEED)
 	# A snapped input must stay in its chosen lane, including during a
 	# jump or sideways dodge. Preserve a forward boost without cross drift.
 	if f.get("directional", false):
 		var forward := maxf(0.0, f.vel.dot(f.aim))
-		return f.aim * (SPEED + forward * HEROES[f.hero].inherit)
-	return f.aim * SPEED + f.vel * HEROES[f.hero].inherit
+		return f.aim * (base + forward * HEROES[f.hero].inherit)
+	return f.aim * base + f.vel * HEROES[f.hero].inherit
 
 
 ## How many dodge buttons the input holds together, 1 to 4.
@@ -131,6 +135,8 @@ static func bow_point(f: Dictionary) -> Vector2:
 
 ## Gravity on an arrow of this kind and age.
 static func arrow_gravity(kind: String, age: float) -> float:
+	if kind == "laser" or kind == "feather":
+		return 0.0
 	if kind == "bolt":
 		return BOLT_GRAVITY
 	return GRAVITY if age > STRAIGHT else 0.0
