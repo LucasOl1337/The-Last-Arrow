@@ -132,7 +132,52 @@ func _campaign(audio: Mixer) -> void:
 	_check(_last_cue(audio, "defeat"), "Reinício e derrota por tempo, mesmo sem evento")
 	view.mode = "versus"
 	audio.record([{"type":"kill"}], view)
-	_check(audio._pool[cursor].stream == audio._cues.kill, "Versus preserva seu efeito")
+	_check(audio.is_cue(audio._pool[cursor].stream, "kill"), "Versus preserva seu efeito")
+
+
+func _voice_policy(audio: Mixer) -> void:
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	# All 30 SFX banks load cleanly and expose distinct streams.
+	_check(Mixer.SFX_BANKS.size() == 30, "Todos os 30 bancos de SFX carregados")
+	for id in Mixer.SFX_BANKS:
+		_check(not audio.streams_for(id).is_empty(), "Banco carregado: " + id)
+	# Simultaneous jump + shoot fire on two distinct voices without queuing.
+	var versus := {"mode":"versus", "phase":"playing", "map":"ice_hall",
+			"fighters":[{"hero":"mizu", "id":0, "grounded":true, "alive":true},
+			{"hero":"storm", "id":1, "grounded":true, "alive":true}]}
+	audio.record([{"type":"jump", "actor":0}, {"type":"shoot", "actor":1, "kind":"normal"}], versus)
+	_check(audio._pool[0].playing and audio._pool[1].playing, "Salto e disparo simultâneos em vozes distintas")
+	_check(audio.is_cue(audio._pool[0].stream, "jump") and audio.is_cue(audio._pool[1].stream, "shoot"),
+			"Salto e disparo preservam seus timbres")
+	# Arrow-vs-arrow clash uses clash; melee parry uses parry; impact respects surface.
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	audio.record([{"type":"clash", "actor":0, "kind":"normal"},
+			{"type":"clash", "actor":1, "kind":"melee"},
+			{"type":"impact", "actor":0, "kind":"normal"}], versus)
+	_check(audio.is_cue(audio._pool[0].stream, "clash"), "Choque entre flechas usa clash")
+	_check(audio.is_cue(audio._pool[1].stream, "parry"), "Aparo com lâmina usa parry")
+	_check(audio.is_cue(audio._pool[2].stream, "impact_ice"), "Impacto no gelo usa impact_ice")
+	# Free voices are picked before stealing an active voice; protected cues survive saturation.
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	audio.play("kill")
+	var kill_stream := audio._pool[0].stream
+	audio.play("catch")
+	var catch_stream := audio._pool[1].stream
+	for i in 28:
+		audio.play("jump")
+	_check(audio._pool[0].playing and audio._pool[0].stream == kill_stream,
+			"Eliminação protegida sob saturação de vozes")
+	_check(audio._pool[1].playing and audio._pool[1].stream == catch_stream,
+			"Captura protegida sob saturação de vozes")
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
 
 
 func _run() -> void:
@@ -185,6 +230,7 @@ func _run() -> void:
 	audio.apply(prefs)
 	await _swarm_burst(audio)
 	await _campaign(audio)
+	_voice_policy(audio)
 	var cursor := audio._next
 	var front := audio._front
 	prefs.muted = true

@@ -1,38 +1,173 @@
 extends Node
 
-# Samples authored for the Unity characters. The shorter cues are synthesized
-# once at boot, independently from the seeded random stream of the match.
+# Real sound effects (game/audio/clips/sfx, built by tools/sfx.py) and
+# authored clips, plus compact procedural cues for campaign calls and cadences.
 const MUSIC := preload("res://audio/clips/music.mp3")
 const CLIPS := {
-	"mizu_shoot":preload("res://audio/clips/mizu_shoot.wav"),
-	"mizu_dash":preload("res://audio/clips/mizu_dash.ogg"),
-	"mizu_melee":preload("res://audio/clips/mizu_melee.wav"),
-	"storm_shoot":preload("res://audio/clips/storm_shoot.ogg"),
-	"storm_dash":preload("res://audio/clips/storm_dash.ogg"),
-	"storm_melee":preload("res://audio/clips/storm_melee.ogg"),
-	"storm_ult":preload("res://audio/clips/storm_ult.wav"),
+	"storm_ult": preload("res://audio/clips/storm_ult.wav"),
 }
-# Start at a consistent peak. The original Mizu release peaks near −31 dBFS.
-const GAIN := {"mizu_shoot": 19.0, "storm_shoot": -10.0, "mizu_melee": -11.0,
-	"storm_melee": -14.0, "mizu_dash": -13.0, "storm_dash": -13.0, "storm_ult": -14.0, "curtain": -7.0}
+const SFX_BANKS := {
+	"shoot": [
+		preload("res://audio/clips/sfx/shoot_1.ogg"),
+		preload("res://audio/clips/sfx/shoot_2.ogg"),
+		preload("res://audio/clips/sfx/shoot_3.ogg"),
+	],
+	"impact_stone": [
+		preload("res://audio/clips/sfx/impact_stone_1.ogg"),
+		preload("res://audio/clips/sfx/impact_stone_2.ogg"),
+	],
+	"impact_wood": [
+		preload("res://audio/clips/sfx/impact_wood_1.ogg"),
+		preload("res://audio/clips/sfx/impact_wood_2.ogg"),
+	],
+	"impact_ice": [
+		preload("res://audio/clips/sfx/impact_ice_1.ogg"),
+		preload("res://audio/clips/sfx/impact_ice_2.ogg"),
+	],
+	"jump": [
+		preload("res://audio/clips/sfx/jump_1.ogg"),
+		preload("res://audio/clips/sfx/jump_2.ogg"),
+		preload("res://audio/clips/sfx/jump_3.ogg"),
+	],
+	"boost": [
+		preload("res://audio/clips/sfx/boost_1.ogg"),
+		preload("res://audio/clips/sfx/boost_2.ogg"),
+	],
+	"land_stone": [
+		preload("res://audio/clips/sfx/land_stone_1.ogg"),
+		preload("res://audio/clips/sfx/land_stone_2.ogg"),
+	],
+	"land_wood": [
+		preload("res://audio/clips/sfx/land_wood_1.ogg"),
+		preload("res://audio/clips/sfx/land_wood_2.ogg"),
+	],
+	"land_ice": [
+		preload("res://audio/clips/sfx/land_ice_1.ogg"),
+		preload("res://audio/clips/sfx/land_ice_2.ogg"),
+	],
+	"dash": [
+		preload("res://audio/clips/sfx/dash_1.ogg"),
+		preload("res://audio/clips/sfx/dash_2.ogg"),
+	],
+	"melee": [
+		preload("res://audio/clips/sfx/melee_1.ogg"),
+		preload("res://audio/clips/sfx/melee_2.ogg"),
+	],
+	"catch": [
+		preload("res://audio/clips/sfx/catch_1.ogg"),
+		preload("res://audio/clips/sfx/catch_2.ogg"),
+	],
+	"clash": [
+		preload("res://audio/clips/sfx/clash_1.ogg"),
+		preload("res://audio/clips/sfx/clash_2.ogg"),
+		preload("res://audio/clips/sfx/clash_3.ogg"),
+	],
+	"parry": [
+		preload("res://audio/clips/sfx/parry_1.ogg"),
+		preload("res://audio/clips/sfx/parry_2.ogg"),
+	],
+	"pickup": [
+		preload("res://audio/clips/sfx/pickup_1.ogg"),
+		preload("res://audio/clips/sfx/pickup_2.ogg"),
+	],
+	"chest_spawn": [
+		preload("res://audio/clips/sfx/chest_spawn_1.ogg"),
+		preload("res://audio/clips/sfx/chest_spawn_2.ogg"),
+	],
+	"chest_open": [
+		preload("res://audio/clips/sfx/chest_open_1.ogg"),
+		preload("res://audio/clips/sfx/chest_open_2.ogg"),
+	],
+	"explosion": [
+		preload("res://audio/clips/sfx/explosion_1.ogg"),
+		preload("res://audio/clips/sfx/explosion_2.ogg"),
+	],
+	"bolt": [
+		preload("res://audio/clips/sfx/bolt_1.ogg"),
+		preload("res://audio/clips/sfx/bolt_2.ogg"),
+		preload("res://audio/clips/sfx/bolt_3.ogg"),
+	],
+	"echo": [
+		preload("res://audio/clips/sfx/echo_1.ogg"),
+		preload("res://audio/clips/sfx/echo_2.ogg"),
+	],
+	"mizu_ult": [
+		preload("res://audio/clips/sfx/mizu_ult_1.ogg"),
+		preload("res://audio/clips/sfx/mizu_ult_2.ogg"),
+	],
+	"kill": [
+		preload("res://audio/clips/sfx/kill_1.ogg"),
+		preload("res://audio/clips/sfx/kill_2.ogg"),
+	],
+	"crack": [
+		preload("res://audio/clips/sfx/crack_1.ogg"),
+		preload("res://audio/clips/sfx/crack_2.ogg"),
+	],
+	"count": [
+		preload("res://audio/clips/sfx/count_1.ogg"),
+	],
+	"start": [
+		preload("res://audio/clips/sfx/start_1.ogg"),
+		preload("res://audio/clips/sfx/start_2.ogg"),
+	],
+	"round": [
+		preload("res://audio/clips/sfx/round_1.ogg"),
+		preload("res://audio/clips/sfx/round_2.ogg"),
+	],
+	"victory": [
+		preload("res://audio/clips/sfx/victory_1.ogg"),
+		preload("res://audio/clips/sfx/victory_2.ogg"),
+	],
+	"navigate": [
+		preload("res://audio/clips/sfx/navigate_1.ogg"),
+		preload("res://audio/clips/sfx/navigate_2.ogg"),
+	],
+	"accept": [
+		preload("res://audio/clips/sfx/accept_1.ogg"),
+	],
+	"curtain": [
+		preload("res://audio/clips/sfx/curtain_1.ogg"),
+	],
+}
+# Legacy aliases kept for direct callers and hero-specific tuning.
+const ALIASES := {
+	"mizu_shoot": "shoot", "storm_shoot": "shoot",
+	"mizu_dash": "dash", "storm_dash": "dash",
+	"mizu_melee": "melee", "storm_melee": "melee",
+	"mizu": "mizu_ult", "impact": "impact_stone",
+}
+# All sfx/*.ogg peak at -1 dBFS; per-cue trim balances combat clarity against music.
+const GAIN := {
+	"shoot": -13.5, "mizu_shoot": -13.5, "storm_shoot": -13.0,
+	"dash": -14.5, "mizu_dash": -14.5, "storm_dash": -14.5,
+	"melee": -13.0, "mizu_melee": -13.0, "storm_melee": -13.5,
+	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0,
+	"jump": -17.0, "boost": -14.0,
+	"land_stone": -21.0, "land_wood": -20.5, "land_ice": -20.0,
+	"impact": -17.0, "impact_stone": -17.0, "impact_wood": -16.5, "impact_ice": -16.0,
+	"pickup": -16.5, "catch": -11.0, "clash": -11.5, "parry": -11.5,
+	"kill": -10.5, "explosion": -11.5, "bolt": -12.5, "echo": -13.0,
+	"crack": -13.5, "chest_spawn": -14.5, "chest_open": -12.5,
+	"count": -13.0, "start": -11.5, "round": -11.5, "victory": -11.0,
+	"navigate": -18.0, "accept": -15.0, "curtain": -11.0,
+}
+# Subtle pitch jitter only on high-frequency combat actions (never on UI or stings).
+const JITTER := {
+	"shoot": 0.04, "jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
+	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
+	"dash": 0.04, "melee": 0.04, "pickup": 0.04, "clash": 0.04, "parry": 0.04,
+}
+# Decisive cues protected from voice stealing when all combat voices are busy.
+const PROTECTED := {
+	"kill": true, "catch": true, "clash": true, "parry": true,
+	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
+	"round": true, "victory": true, "start": true, "ally_fall": true,
+}
+# Compact procedural cues kept for campaign-only mechanics without dedicated samples.
 const NOTES := {
-	"navigate": [620, 850, .055, .03], "accept":[540, 1080, .15, .02],
-	"jump":[206, 444, .09, .13], "boost":[245, 712, .18, .24],
-	"catch":[875, 1760, .23, .13], "clash":[1760, 540, .21, .38],
-	"impact":[533, 102, .15, .61], "pickup":[634, 1080, .115, .06],
-	"kill":[176, 39, .36, .32], "chest_spawn":[840, 848, .55, .02],
-	"chest_open":[460, 1390, .37, .08], "explosion":[123, 30, .58, .65],
-	"echo":[1087, 470, .23, .24], "bolt":[2220, 850, .22, .23],
-	"drill":[1120, 145, .24, .36], "shield":[660, 1320, .42, .02],
-	"shield_break":[1810, 284, .28, .5], "mob_hit":[462, 156, .085, .34],
-	"mob_down":[294, 65, .25, .21],
-	"victory":[392, 784, .83, .05], "round":[440, 660, .51, .03],
-	"count":[333, 352, .16, .06], "start":[530, 1060, .30, .12],
-	"mizu":[220, 1240, .29, .15],
-	# Cracked ice giving way: a bright snap falling into rubble.
-	"crack":[1320, 180, .34, .72],
-	# A low, noisy groan as the closing curtain appears.
-	"curtain":[88, 36, 1.25, .55],
+	"drill": [1120, 145, .24, .36], "shield": [660, 1320, .42, .02],
+	"shield_break": [1810, 284, .28, .5], "mob_hit": [462, 156, .085, .34],
+	"mob_down": [294, 65, .25, .21],
 }
 # Miniature scores rendered once, not one AudioStreamPlayer per partial.
 # [onset, length, start Hz, end Hz, level, voice]. Rising calls foreshadow
@@ -62,19 +197,26 @@ const CALLS := {
 const URGENCY := {"wisp": 1, "seer": 2, "ram": 3, "queen": 4}
 # Minimum separation in 120 Hz simulation ticks. Several identical sounds
 # in the same mixer block would sum in phase, even on distinct game ticks.
-const SPACING := {"clash":8, "crack":10, "impact":5, "pickup":6, "explosion":8,
+const SPACING := {"clash":8, "parry":8, "crack":10, "impact":5, "pickup":6, "explosion":8,
 		"jump":4, "dash":4, "shoot":3, "melee":4, "echo":6, "ult":6, "catch":4,
-		"shield_break":8, "mob_hit":5, "fall":6, "kill":10, "call":14}
+		"shield_break":8, "mob_hit":5, "fall":6, "kill":10, "call":14, "land":6}
 const VOICES := 20
 var _last_tick := -1
 var _last_phase := ""
 var _attacking := {}
 var _allowed := {}
+var _was_grounded := {}
 var _front := 0
 var _campaign := false
 var _music := AudioStreamPlayer.new()
 var _pool: Array[AudioStreamPlayer] = []
+var _voice_id: Array[String] = []
+var _voice_age: Array[int] = []
+var _serial := 1
 var _cues := CLIPS.duplicate()
+var _banks := {}
+var _last_pick := {}
+var _rng := RandomNumberGenerator.new()
 var _next := 0
 var _sfx := 0.0
 var _volume := 0.0
@@ -84,6 +226,7 @@ var _limiter: AudioEffectLimiter
 
 
 func _ready() -> void:
+	_rng.randomize()
 	add_child(_music)
 	_silent = "--smoke" in OS.get_cmdline_user_args()
 	if _silent:
@@ -93,6 +236,13 @@ func _ready() -> void:
 	_limiter.ceiling_db = -1.5
 	_limiter.threshold_db = -1.5
 	AudioServer.add_bus_effect(0, _limiter)
+	for id in SFX_BANKS:
+		_banks[id] = SFX_BANKS[id]
+		_cues[id] = SFX_BANKS[id][0]
+	for alias in ALIASES:
+		var target: String = ALIASES[alias]
+		_banks[alias] = SFX_BANKS[target]
+		_cues[alias] = SFX_BANKS[target][0]
 	for id in NOTES:
 		_cues[id] = _note(NOTES[id])
 	for id in CALLS:
@@ -101,6 +251,8 @@ func _ready() -> void:
 		var player := AudioStreamPlayer.new()
 		add_child(player)
 		_pool.append(player)
+		_voice_id.append("")
+		_voice_age.append(0)
 	_music.stream = MUSIC
 	_music.volume_db = -80.0
 	_music.play()
@@ -122,9 +274,11 @@ func shutdown() -> void:
 	set_process(false)
 	_music.stop()
 	_music.stream = null
-	for voice in _pool:
-		voice.stop()
-		voice.stream = null
+	for i in _pool.size():
+		_pool[i].stop()
+		_pool[i].stream = null
+		_voice_id[i] = ""
+		_voice_age[i] = 0
 
 
 func apply(prefs: Dictionary) -> void:
@@ -142,6 +296,58 @@ func set_quiet(quiet: bool) -> void:
 func _process(dt: float) -> void:
 	var target := linear_to_db(maxf(.0001, _volume * (.11 if _quiet else .24)))
 	_music.volume_db = move_toward(_music.volume_db, target, dt * 74.0)
+
+
+func streams_for(id: String) -> Array:
+	if _banks.has(id):
+		return _banks[id]
+	if _cues.has(id):
+		return [_cues[id]]
+	return []
+
+
+func is_cue(stream: AudioStream, id: String) -> bool:
+	return stream != null and stream in streams_for(id)
+
+
+func _pick_stream(id: String) -> AudioStream:
+	if not _banks.has(id):
+		return _cues[id]
+	var list: Array = _banks[id]
+	if list.size() <= 1:
+		return list[0]
+	var prev: int = _last_pick.get(id, -1)
+	var index := _rng.randi_range(0, list.size() - 1)
+	if index == prev:
+		index = (index + 1) % list.size()
+	_last_pick[id] = index
+	return list[index]
+
+
+func _select_voice(id: String, slots: int) -> int:
+	# Prefer a free voice starting at _next so active sounds are never cut prematurely.
+	for offset in slots:
+		var idx := (_next + offset) % slots
+		if not _pool[idx].playing:
+			return idx
+	# All voices busy: steal the oldest non-protected voice first.
+	var victim := -1
+	var oldest := 1 << 60
+	for idx in slots:
+		if not PROTECTED.has(_voice_id[idx]) and _voice_age[idx] < oldest:
+			oldest = _voice_age[idx]
+			victim = idx
+	if victim >= 0:
+		return victim
+	# Every active voice is decisive: only another decisive cue may steal the oldest.
+	if not PROTECTED.has(id):
+		return -1
+	oldest = 1 << 60
+	for idx in slots:
+		if _voice_age[idx] < oldest:
+			oldest = _voice_age[idx]
+			victim = idx
+	return victim
 
 
 func _note(spec: Array) -> AudioStreamWAV:
@@ -206,20 +412,38 @@ func _score(parts: Array) -> AudioStreamWAV:
 func play(id: String, pitch := 1.0, gain := 0.0) -> void:
 	if _silent or _sfx <= .001 or not _cues.has(id):
 		return
+	var canonical: String = ALIASES.get(id, id)
 	# Keep four slots clear of the rotating combat pool, so debris and
 	# power-ups cannot cut off an alert or a cadence before its last note.
-	var player: AudioStreamPlayer
+	var slot := -1
 	if CALLS.has(id):
-		player = _pool[VOICES - 4 + _front]
+		slot = VOICES - 4 + _front
 		_front = (_front + 1) % 4
 	else:
 		var slots := VOICES - 4 if _campaign else VOICES
-		player = _pool[_next % slots]
-		_next = (_next + 1) % slots
-	player.stream = _cues[id]
-	player.pitch_scale = pitch
-	player.volume_db = GAIN.get(id, -15.0) + gain + linear_to_db(_sfx)
+		slot = _select_voice(canonical, slots)
+		if slot < 0:
+			return
+		_next = (slot + 1) % slots
+	var player := _pool[slot]
+	_voice_id[slot] = canonical
+	_voice_age[slot] = _serial
+	_serial += 1
+	var jitter: float = JITTER.get(canonical, 0.0)
+	var final_pitch := pitch * (1.0 + _rng.randf_range(-jitter, jitter)) if jitter > 0.0 else pitch
+	player.stream = _pick_stream(id)
+	player.pitch_scale = maxf(0.25, final_pitch)
+	player.volume_db = GAIN.get(id, GAIN.get(canonical, -15.0)) + gain + linear_to_db(_sfx)
 	player.play()
+
+
+func _material(state: Dictionary) -> String:
+	var arena: String = str(state.get("level", state.get("map", "")))
+	if arena.begins_with("ice") or arena == "rift5":
+		return "ice"
+	if arena == "canopy" or arena == "rift3":
+		return "wood"
+	return "stone"
 
 
 func _allow(kind: String, variant := "") -> bool:
@@ -258,6 +482,7 @@ func _track_campaign(state: Dictionary) -> void:
 		_last_phase = ""
 		_allowed.clear()
 		_attacking.clear()
+		_was_grounded.clear()
 	_last_tick = state.tick
 	var phase: String = state.phase
 	if phase != _last_phase:
@@ -277,6 +502,21 @@ func _track_campaign(state: Dictionary) -> void:
 		_threats(state)
 
 
+func _track_landings(state: Dictionary) -> void:
+	if state.get("phase", "") != "playing" or _sfx <= .001:
+		_was_grounded.clear()
+		return
+	var mat := _material(state)
+	for f in state.get("fighters", []):
+		if not f.has("id") or not f.has("grounded") or not f.get("alive", true):
+			continue
+		var grounded: bool = f.grounded
+		var prev: Variant = _was_grounded.get(f.id)
+		_was_grounded[f.id] = grounded
+		if prev != null and not prev and grounded and _allow("land", str(f.id)):
+			play("land_" + mat)
+
+
 func record(events: Array, state: Dictionary) -> void:
 	if _silent:
 		return
@@ -288,8 +528,11 @@ func record(events: Array, state: Dictionary) -> void:
 		_last_phase = ""
 		_attacking.clear()
 		_allowed.clear()
+		_was_grounded.clear()
+	_track_landings(state)
 	if events.is_empty() or _sfx <= .001:
 		return
+	var mat := _material(state)
 	# One response per multi-hit, preferring the most dangerous casualty.
 	var fallen := ""
 	var hit := false
@@ -313,26 +556,31 @@ func record(events: Array, state: Dictionary) -> void:
 					fallen = e.get("kind", "mob")
 			"chest_open", "pickup":
 				if e.get("physical", false):
-					play("chest_open", .86, -3)
+					play("chest_open", .88, -3.0)
 				elif e.get("kind") == "shield":
 					play("shield")
-					play("shield", 1.5, -6)
+					play("shield", 1.5, -6.0)
 				elif e.get("kind") == "drill":
-					play(e.type, .77, -2)
+					play(e.type, .77, -2.0)
 				else:
-					play(e.type, 1.0, -4.5 if e.type == "pickup" else 0.0)
+					play(e.type, 1.0, -3.0 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
 				var family := "storm" if hero == "storm" else "mizu"
-				play(family + "_" + e.type)
+				var hero_pitch := 0.94 if family == "storm" else 1.04
+				play(family + "_" + e.type, hero_pitch)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
-			"ult": play("storm_ult" if hero == "storm" else hero)
+			"ult": play("storm_ult" if hero == "storm" else "mizu_ult")
 			"explosion":
 				if e.kind != "storm":
-					play(e.type, 1.07, -2)
-			"kill": play("ally_fall" if _campaign else "kill", 1.0, 2.0)
-			"catch", "clash": play(e.type, 1.0, -2.0 if _campaign else 2.0)
-			"jump", "impact": play(e.type, 1.0, -4.5)
+					play(e.type, 1.05, -2.0)
+			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
+			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)
+			"clash":
+				var cue := "parry" if e.get("kind") == "melee" else "clash"
+				play(cue, 1.0, -2.0 if _campaign else 1.0)
+			"impact": play("impact_" + mat)
+			"jump": play("jump")
 			_: play(e.type)
 	if fallen:
 		if fallen == "queen" or _allow("fall"):
