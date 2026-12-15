@@ -234,6 +234,11 @@ func _draw() -> void:
 			_ward(f.pos)
 		if f.get("charging", false) or f.action == "aim":
 			_aim_marker(f)
+		if motion and _state.phase == "playing":
+			if f.grounded and _grid != null and _grid.on_ice(f.pos, f.half) and absf(f.vel.x) > 85.0:
+				_ice_skid(f)
+			elif not f.grounded and f.action == "fall" and f.vel.y > 1.0 and f.vel.y <= 156.0:
+				_wall_scuff(f)
 		if f.invuln > 0.0 and f.action != "dash" and _state.phase == "playing":
 			# Spawn shield: rotating dashes that blink out in the last quarter second.
 			if f.invuln > .25 or floori(_clock * 16.0) % 2 == 0:
@@ -497,6 +502,37 @@ func _ward(p: Vector2) -> void:
 			_spark(_center(edge), WARD, 4 if light else 2, Color.WHITE)
 
 
+## Short snow/crystal wake kicked behind the soles while sliding on ice.
+func _ice_skid(f: Dictionary) -> void:
+	var dir := -signf(f.vel.x)
+	var soles: Vector2 = f.pos + Vector2(0, f.half.y)
+	for shift in _wrap(soles, 44.0):
+		var base := _cell(soles + shift)
+		for i in 4:
+			var phase := fposmod(_clock * 14.0 + i * 0.27 + f.id * 0.19, 1.0)
+			var dx := roundi(dir * (4.0 + phase * 18.0))
+			var dy := -roundi(1.0 + sin(phase * PI) * 5.0)
+			_px(base + Vector2i(dx, dy), Paint.PALE if phase < 0.35 else SHARD, 2 if phase < 0.5 else 1, 1)
+
+
+## Subtle grit rising along the wall face during a controlled wall slide.
+func _wall_scuff(f: Dictionary) -> void:
+	if _grid == null:
+		return
+	var side: int = 1 if f.facing >= 0 else -1
+	if not _grid.blocked(f.pos + Vector2(side * 2.0, 0.0), f.half):
+		return
+	var tone := SHARD if _state.get("map", "") == "ice" or str(_state.get("level", "")).begins_with("ice") else Color("d9c5a0")
+	var edge: Vector2 = f.pos + Vector2(side * f.half.x, 0.0)
+	for shift in _wrap(edge, 32.0):
+		var o := _cell(edge + shift)
+		for i in 3:
+			var phase := fposmod(_clock * 11.0 + i * 0.33 + f.id * 0.21, 1.0)
+			var dy := roundi(8.0 - phase * 22.0)
+			var dx := -side * (1 + int(phase > 0.45))
+			_px(o + Vector2i(dx, dy), Paint.PALE if phase < 0.25 else tone, 2 if phase < 0.4 else 1, 1)
+
+
 static func aim_step(f: Dictionary) -> int:
 	var aim: Vector2 = f.get("aim", Vector2.RIGHT)
 	if aim.length_squared() < .01:
@@ -591,6 +627,12 @@ func _arrow(a: Dictionary) -> void:
 				_px(tip + Vector2i(helix.round()), ARROW.drill, 2, 2)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
+		if motion and a.stuck and a.vel == Vector2.ZERO and a.get("age", 9.0) < 0.16:
+			# Brief tail vibration right after sticking; the physical tip never moves.
+			var axis := Vector2.from_angle(a.angle)
+			var sway := 1.0 if floori(_clock * 45.0) % 2 == 0 else -1.0
+			var tail := tip + Vector2i((-axis * float(ARROW_LENGTH - 1) + axis.orthogonal() * sway).round())
+			_px(tail, Paint.PALE)
 
 
 ## Whether a point lies inside the platforms of the current layout.

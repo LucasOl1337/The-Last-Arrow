@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_replay()
 	_ice_fortress()
 	_recording_fixes()
+	_comparativo_checks()
 	print("Simulation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -809,3 +810,71 @@ func _recording_fixes() -> void:
 	_run(a, 90)
 	_expect(dropped.vel == Vector2.ZERO and (is_zero_approx(dropped.angle) or is_equal_approx(dropped.angle, PI)),
 			"dropped arrow lies flat once it settles")
+
+
+## Objective acceptance checks from the 14/12 comparative review (PROBLEMAS.md).
+func _comparativo_checks() -> void:
+	# #11: Entering at 300 u/s and releasing direction for 12 ticks: stone < 1, ice > 150.
+	var stone := _arena()
+	var sf: Dictionary = stone.state.fighters[0]
+	sf.pos = Vector2(200, 768)
+	sf.vel = Vector2(300.0, 0.0)
+	sf.grounded = true
+	_run(stone, 12)
+	_expect(absf(sf.vel.x) < 1.0, "stone stops within 12 ticks from 300 u/s (got %.2f)" % sf.vel.x)
+	var ice := Arena.new()
+	ice.setup({"humans": 2, "bots": 0, "map": "ice_hall", "seed": 7})
+	_run(ice, R.COUNTDOWN)
+	var ifig: Dictionary = ice.state.fighters[0]
+	# ice_hall row 8 cols 11..20 (x=550..1050, y=400) is slippery ice; feet at y=400 => center y=368.
+	ifig.pos = Vector2(650, 368)
+	ifig.vel = Vector2(300.0, 0.0)
+	ifig.grounded = true
+	ice.state.fighters[1].pos = Vector2(1300, 768)
+	_run(ice, 12)
+	_expect(absf(ifig.vel.x) > 150.0, "ice preserves glide above 150 u/s after 12 ticks (got %.2f)" % ifig.vel.x)
+	ice.step([{"jump": true, "jump_held": true, "move": Vector2.LEFT}])
+	_expect(not ifig.grounded and ifig.vel.y < -500.0, "jumping still responds while skidding on ice")
+
+	# #3: Pressing into a wall caps fall speed at 155; releasing resumes free fall; jump kicks away.
+	var w := Arena.new()
+	w.setup({"humans": 2, "bots": 0, "map": "ice_hall", "seed": 7})
+	_run(w, R.COUNTDOWN)
+	var wf: Dictionary = w.state.fighters[0]
+	# Right wall at x=1500 (cols 30..31 solid across rows 7..10, y=350..550).
+	wf.pos = Vector2(1500 - R.HALF.x, 450)
+	wf.vel = Vector2(0, 300)
+	wf.grounded = false
+	for _i in 10:
+		w.step([{"move": Vector2.RIGHT}])
+	_expect(wf.vel.y <= 155.1 and wf.vel.y > 0.0, "pressing into wall caps fall speed (got %.1f)" % wf.vel.y)
+	for _i in 12:
+		w.step([{}])
+	_expect(wf.vel.y > 200.0, "releasing wall resumes free fall (got %.1f)" % wf.vel.y)
+	wf.pos = Vector2(1500 - R.HALF.x, 450)
+	wf.vel = Vector2(0, 120)
+	wf.grounded = false
+	w.step([{"move": Vector2.RIGHT}])
+	w.step([{"jump": true, "jump_held": true, "move": Vector2.RIGHT}])
+	_expect(wf.vel.x < -300.0 and wf.vel.y < -500.0, "wall jump pushes away from wall")
+
+	# #4: Feet stay fixed when crouching and shots leave at bow height.
+	var c := _arena()
+	var cf: Dictionary = c.state.fighters[0]
+	var feet_stand: float = cf.pos.y + cf.half.y
+	var bow_stand: Vector2 = R.bow_point(cf)
+	c.step([{"crouch": true}])
+	var feet_crouch: float = cf.pos.y + cf.half.y
+	_expect(is_equal_approx(feet_stand, feet_crouch) and cf.half == R.LOW, "feet height unchanged on crouch")
+	var bow_crouch: Vector2 = R.bow_point(cf)
+	_expect(bow_crouch.y > bow_stand.y + 10.0, "crouched bow lowers proportionally")
+	c.step([{"crouch": true, "shoot": true, "aim": Vector2.RIGHT}])
+	_expect(not c.state.arrows.is_empty() and absf(c.state.arrows[0].pos.y - bow_crouch.y) < 3.0,
+			"arrow spawns at crouched bow height")
+
+	# #12: With 0 arrows in versus, waiting passively never auto-generates ammo.
+	var q := _arena()
+	q.state.fighters[0].ammo.clear()
+	q.state.fighters[1].pos = Vector2(1300, 768)
+	_run(q, 2 * R.HZ)
+	_expect(q.state.fighters[0].ammo.is_empty(), "versus never auto-refills empty quiver")

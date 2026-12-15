@@ -473,10 +473,13 @@ func _tag(f: Dictionary) -> void:
 		return
 	var notice: Dictionary = _notices.get(f.id, {})
 	var event: bool = not notice.is_empty() and notice.until > _time
-	if not names and not event:
+	var empty: bool = state.phase == "playing" and f.ammo.is_empty()
+	if not names and not event and not empty:
 		return
-	var text: String = notice.text if event else ("P%d" if f.human else "B%d") % (f.id + 1)
-	var c: Color = GOLD if event else SLOT[f.id]
+	var text: String = notice.text if event else (("P%d" if f.human else "B%d") % (f.id + 1) if names else "")
+	if not event and empty:
+		text = (text + " · 0") if text else "0"
+	var c: Color = GOLD if event else (RED if empty and not names else SLOT[f.id])
 	var w := measure_tiny(text) + 1
 	var x := clampf(roundf(pos.x - w * .5), 2, 478 - w)
 	var zoom := view.x.x
@@ -493,7 +496,12 @@ func _tag(f: Dictionary) -> void:
 		return
 	_taken.append(rect)
 	var baseline := rect.position.y + 6
-	tiny(text, x, baseline, c, LEFT, INK)
+	if not event and empty and names:
+		var lead := ("P%d" if f.human else "B%d") % (f.id + 1)
+		tiny(lead, x, baseline, SLOT[f.id], LEFT, INK)
+		tiny(" · 0", x + measure_tiny(lead), baseline, RED, LEFT, INK)
+	else:
+		tiny(text, x, baseline, c, LEFT, INK)
 	if rect.position.y < head:
 		inked(POINTER, Vector2(roundf(pos.x) - 1, baseline + 1), c)
 
