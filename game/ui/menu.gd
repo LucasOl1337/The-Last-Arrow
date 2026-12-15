@@ -8,8 +8,6 @@ const Campaign := preload("res://sim/campaign.gd")
 const DarkWorld := preload("res://sim/dark_world.gd")
 const Rules := preload("res://sim/rules.gd")
 const Variants := preload("res://sim/variants.gd")
-const Awards := preload("res://sim/awards.gd")
-const Trials := preload("res://sim/trials.gd")
 const Protocol := preload("res://net/protocol.gd")
 const PROGRESS := "user://fendas.cfg"
 const EXPEDITIONS := ["fendas", "gauntlet", "dark_world"]
@@ -26,7 +24,7 @@ const PAGE_FOCUS := {
 	"title": "play", "setup": "go", "settings": "layout", "guide": "back",
 	"pause": "continue", "result": "again", "lan": "host", "waiting": "back",
 	"confirm": "back", "credits": "back", "test_pad": "back",
-	"variants": "v_0", "archives": "arch_back",
+	"variants": "v_0",
 }
 signal command(action: String)
 var page := "title"
@@ -74,11 +72,6 @@ var variant_cat := 0
 var variant_scroll := 0
 var variant_preset_idx := 0
 var variant_player_cursor := 0
-var archive_tab := 0
-var archive_scroll := 0
-var _archive_cache := {}
-var _trials_cache := {}
-var _dw_progress_cache := {}
 var campaign_expedition := "fendas"
 var campaign_gauntlet_idx := 0
 var campaign_dw_idx := 0
@@ -248,11 +241,6 @@ func open(next: String, hint := "") -> void:
 		variant_scroll = 0
 		if not config.has("variants"):
 			config["variants"] = Variants.empty()
-	if next == "archives":
-		_archive_cache = Awards.load_archive()
-		_trials_cache = Trials.summary()
-		_dw_progress_cache = DarkWorld.load_progress()
-		archive_scroll = 0
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -315,7 +303,6 @@ func _draw() -> void:
 	match page:
 		"setup": _setup()
 		"variants": _variants_page()
-		"archives": _archives_page()
 		"settings": _settings()
 		"test_pad":
 			_heading("Testar controles", "Aperte um botão ou incline um analógico para escolher o controle.")
@@ -330,7 +317,7 @@ func _draw() -> void:
 		"lan", "waiting": _network()
 		"confirm": _confirm()
 		"credits": _credits()
-	if not _keypad and page in ["variants", "archives"]:
+	if not _keypad and page == "variants":
 		_bottom_hint()
 	elif using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits"]:
 		_bottom_hint()
@@ -356,10 +343,10 @@ func _title() -> void:
 	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
 	box(frame, Color("071b1cec"), Color("5283798c"), 2)
 	divider(240, 108, 44)
-	var title_ids := ["play", "campaign", "lan", "guide", "archives", "settings", "quit"]
-	var title_labels := ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Arquivos", "Opções", "Sair"]
+	var title_ids := ["play", "campaign", "lan", "guide", "settings", "quit"]
+	var title_labels := ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Opções", "Sair"]
 	for i in title_ids.size():
-		_button(title_ids[i], title_labels[i], Rect2(176, 114 + i * 18, 128, 16), i == 0, true)
+		_button(title_ids[i], title_labels[i], Rect2(176, 113 + i * 21, 128, 18), i == 0, true)
 	divider(240, 246, 44)
 	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
 			Color("c0d4c9"), 1, LEFT, INK)
@@ -946,7 +933,6 @@ func _back() -> void:
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
 		"variants": open("setup")
-		"archives": open("title")
 		"waiting": command.emit("cancel_network")
 		"setup": open("lan" if host_setup else "title")
 		"result": command.emit("home")
@@ -958,13 +944,10 @@ func _activate(id: String) -> void:
 	if page == "variants":
 		_activate_variant_item(id)
 		return
-	if page == "archives":
-		_activate_archive_item(id)
-		return
 	match id:
 		"play": open("setup")
 		"campaign": _campaign_setup()
-		"guide", "settings", "credits", "lan", "test_pad", "variants", "archives": open(id)
+		"guide", "settings", "credits", "lan", "test_pad", "variants": open(id)
 		"host": open("setup")
 		"back", "arch_back": _back()
 		"quit": open("confirm")
@@ -1002,8 +985,6 @@ func _key(action: String) -> void:
 		_back()
 		return
 	if page == "variants" and _variant_key(action):
-		return
-	if page == "archives" and _archive_key(action):
 		return
 	if action == "quick" and page == "setup":
 		_activate("go")
@@ -1115,10 +1096,10 @@ func handle_event(e: InputEvent) -> void:
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _key("confirm")
 			KEY_F5: _key("quick")
 			KEY_Q:
-				if page in ["variants", "archives"]:
+				if page == "variants":
 					_key("tab_prev")
 			KEY_E:
-				if page in ["variants", "archives"]:
+				if page == "variants":
 					_key("tab_next")
 			KEY_T:
 				if page == "setup" and config.mode == "team_deathmatch" and focus.begins_with("p"):
@@ -1309,7 +1290,7 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_LEFT_SHOULDER:
 				if page == "setup":
 					_set_focus("mode")
-				elif page in ["variants", "archives"]:
+				elif page == "variants":
 					_key("tab_prev")
 			JOY_BUTTON_RIGHT_SHOULDER:
 				if page == "setup":
@@ -1317,11 +1298,11 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 					if slot >= 0:
 						status = ""
 						_set_focus("p%d" % slot)
-				elif page in ["variants", "archives"]:
+				elif page == "variants":
 					_key("tab_next")
 
 
-# --- Equipes, Modificadores (89 Variantes), Arquivos ------
+# --- Equipes, Modificadores (89 Variantes) ------
 
 func _toggle_team(slot: int) -> void:
 	if slot < 0 or slot >= 4:
@@ -1519,155 +1500,6 @@ func _variant_key(action: String) -> bool:
 				variant_cat = posmod(variant_cat + (1 if action == "right" else -1), Variants.CATEGORIES.size())
 				variant_scroll = 0
 				focus = "v_0"
-				command.emit("navigate")
-				queue_redraw()
-				return true
-	return false
-
-
-func _archives_page() -> void:
-	var data: Dictionary = _archive_cache if not _archive_cache.is_empty() else Awards.load_archive()
-	var tsum: Dictionary = _trials_cache if not _trials_cache.is_empty() else Trials.summary()
-	var unlocked_cnt: int = data.get("awards_unlocked", {}).size()
-	_heading("Arquivos", "Estatísticas gerais, 72 prêmios, 48 Provas e histórico.")
-	var tab_names := ["Resumo", "Prêmios (%d/72)" % unlocked_cnt, "Provas (%d/48)" % int(tsum.completed), "Histórico"]
-	for i in tab_names.size():
-		var r := Rect2(23 + i * 109, 56, 105, 14)
-		var tid := "atab_%d" % i
-		items.append({"id": tid, "rect": to_units(r), "cycle": false})
-		var hot := focus == tid
-		var active := archive_tab == i
-		box(r, Color("f1bf63") if hot else (Color("1a4440") if active else Color("091e22")),
-				PALE if hot else (GOLD if active else EDGE))
-		tiny(tab_names[i].to_upper(), r.get_center().x, r.position.y + 10,
-				DARK if hot else (GOLD if active else TEXT), CENTER)
-	box(Rect2(23, 74, 434, 160), Color("071b20ee"), EDGE)
-	var totals: Dictionary = data.get("totals", {})
-	var kstats: Dictionary = data.get("kill_stats", {})
-	match archive_tab:
-		0:
-			var mins := int(float(data.get("time_played_sec", 0.0)) / 60.0)
-			var left_lines := [
-				"Partidas concluídas: %d" % int(data.get("matches_played", 0)),
-				"Rodadas jogadas: %d" % int(data.get("rounds_played", 0)),
-				"Tempo em combate: %d min" % mins,
-				"Vitórias: Mizu %d · Storm %d · Kazan %d · Nyx %d" % [
-					int(data.get("wins_by_hero", {}).get("mizu", 0)),
-					int(data.get("wins_by_hero", {}).get("storm", 0)),
-					int(data.get("wins_by_hero", {}).get("kazan", 0)),
-					int(data.get("wins_by_hero", {}).get("nyx", 0)),
-				],
-				"Abates totais: %d   ·   Disparos: %d" % [int(totals.get("Kills", 0)), int(totals.get("Shots", 0))],
-				"Capturas aéreas: %d   ·   Pisões: %d" % [int(totals.get("ArrowsCaught", 0)), int(totals.get("Stomps", 0))],
-				"Escudos quebrados: %d   ·   Revives: %d" % [int(totals.get("ShieldsBroken", 0)), int(totals.get("Revives", 0))],
-				"Prêmios desbloqueados: %d / 72" % unlocked_cnt,
-				"Provas concluídas: %d / 48" % int(tsum.completed),
-			]
-			for i in left_lines.size():
-				write(left_lines[i], 34, 90 + i * 15, PALE if i < 3 else TEXT)
-			var right_lines := [
-				"CAUSAS DE ABATE",
-				"Flechas: %d" % int(kstats.get("Arrow", 0)),
-				"Raio/Choque: %d" % int(kstats.get("Shock", 0)),
-				"Explosões: %d" % int(kstats.get("Explosion", 0)),
-				"Pisões: %d" % int(kstats.get("JumpedOn", 0)),
-				"Cortina/Miasma: %d" % int(kstats.get("Miasma", 0)),
-				"Auto-abates: %d" % int(kstats.get("SelfKills", 0)),
-				"Fogo Amigo: %d" % int(kstats.get("TeamKills", 0)),
-			]
-			for i in right_lines.size():
-				write(right_lines[i], 286, 90 + i * 16, GOLD if i == 0 else TEXT)
-		1:
-			var unlocked: Dictionary = data.get("awards_unlocked", {})
-			var per_page := 9
-			var max_s := maxi(0, Awards.CATALOG.size() - per_page)
-			archive_scroll = clampi(archive_scroll, 0, max_s)
-			for i in per_page:
-				var idx := archive_scroll + i
-				if idx >= Awards.CATALOG.size():
-					break
-				var aw: Dictionary = Awards.CATALOG[idx]
-				var cnt: int = int(unlocked.get(aw.id, 0))
-				var y := 88 + i * 16
-				gem(Vector2(34, y - 4), 2, GOLD if cnt > 0 else EDGE, cnt == 0)
-				write("%02d. %s" % [idx + 1, aw.name], 42, y, GOLD if cnt > 0 else MUTED)
-				tiny(aw.desc if cnt > 0 else "???", 210, y - 1, TEXT if cnt > 0 else EDGE)
-				tiny("×%d" % cnt if cnt > 0 else "-", 448, y - 1, HINT if cnt > 0 else EDGE, RIGHT)
-			tiny("Setas Cima/Baixo rolam (%d-%d de 72)" % [archive_scroll + 1, mini(archive_scroll + per_page, 72)], 240, 231, MUTED, CENTER)
-		2:
-			var rows := [
-				"Provas concluídas: %d / 48" % int(tsum.completed),
-				"Medalhas de Bronze: %d / 48" % int(tsum.bronze),
-				"Medalhas de Ouro: %d / 48" % int(tsum.gold),
-				"Medalhas de Diamante: %d / 48" % int(tsum.diamond),
-				"Medalhas de Mestre: %d / 48" % int(tsum.master),
-			]
-			var cols: Array[Color] = [PALE, MEDAL_COLORS.bronze, MEDAL_COLORS.gold, MEDAL_COLORS.diamond, MEDAL_COLORS.master]
-			for i in rows.size():
-				write(rows[i], 36, 98 + i * 22, cols[i])
-			var dwp: Dictionary = _dw_progress_cache if not _dw_progress_cache.is_empty() else DarkWorld.load_progress()
-			var dw_cleared := 0
-			for v: Variant in dwp.get("dark_world", {}).values():
-				if v is Dictionary and bool(v.get("cleared", false)):
-					dw_cleared += 1
-			var g_cleared := 0
-			for v: Variant in dwp.get("gauntlets", {}).values():
-				if v is Dictionary and bool(v.get("cleared", false)):
-					g_cleared += 1
-			var coop_lines := [
-				"CAMPANHA & FENDAS",
-				"Fendas (Normal): %d / 12" % _unlocked(false),
-				"Fendas (Hardcore): %d / 12" % _unlocked(true),
-				"Gauntlets vencidos: %d" % g_cleared,
-				"Mundo das Fendas: %d" % dw_cleared,
-			]
-			for i in coop_lines.size():
-				write(coop_lines[i], 256, 98 + i * 22, GOLD if i == 0 else TEXT)
-		3:
-			var hist: Array = data.get("recent_matches", [])
-			if hist.is_empty():
-				write("Nenhuma partida registrada ainda.", 240, 152, MUTED, 1, CENTER)
-			else:
-				for i in mini(8, hist.size()):
-					var m: Dictionary = hist[i]
-					var y := 90 + i * 17
-					var line := "%s · %s · %d rodadas · %.0fs" % [
-						MODES.get(str(m.get("mode", "versus")), str(m.get("mode", ""))),
-						MAPS.get(str(m.get("map", "moss")), str(m.get("map", ""))),
-						int(m.get("rounds", 1)), float(m.get("duration_sec", 0.0)),
-					]
-					write(line, 34, y, PALE)
-					tiny(str(m.get("top_award", "")), 448, y - 1, GOLD, RIGHT)
-	_button("arch_back", "Voltar", Rect2(23, 240, 74, 18), true)
-
-
-func _activate_archive_item(id: String) -> void:
-	if id == "arch_back" or id == "back":
-		_back()
-		return
-	if id.begins_with("atab_"):
-		archive_tab = clampi(int(id.substr(5)), 0, 3)
-		archive_scroll = 0
-		queue_redraw()
-
-
-func _archive_key(action: String) -> bool:
-	match action:
-		"tab_prev", "left":
-			archive_tab = posmod(archive_tab - 1, 4)
-			archive_scroll = 0
-			command.emit("navigate")
-			queue_redraw()
-			return true
-		"tab_next", "right":
-			archive_tab = posmod(archive_tab + 1, 4)
-			archive_scroll = 0
-			command.emit("navigate")
-			queue_redraw()
-			return true
-		"up", "down":
-			if archive_tab == 1:
-				archive_scroll = clampi(archive_scroll + (3 if action == "down" else -3), 0, Awards.CATALOG.size() - 9)
 				command.emit("navigate")
 				queue_redraw()
 				return true

@@ -64,14 +64,6 @@ func _ui_menus_end_to_end() -> void:
 	_check(app.menu.variant_cat == 1, "Trocar categoria no menu de Modificadores")
 	app.menu._activate("vpre_4")
 	_check(Variants.count_active(app.menu.config.variants) == 0, "Preset Limpar Tudo zera variantes")
-	# Open Archives -> cycle all 4 tabs
-	app._home()
-	app.menu.open("archives")
-	for tab in 4:
-		app.menu.archive_tab = tab
-		app.menu.queue_redraw()
-		await process_frame
-	_check(app.menu.page == "archives" and app.menu.archive_tab == 3, "Tela Arquivos renderiza todas as 4 abas")
 	app.free()
 	await create_timer(.35).timeout
 

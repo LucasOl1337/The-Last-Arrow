@@ -4,8 +4,9 @@ extends SceneTree
 ## Covers: 5 Versus modes, 11 Arenas (960x540 backdrops + 320x156 cards), 2 Heroes,
 ## 89 Modifiers (categories, presets, global & per-player), 12 Fendas + 2 Gauntlets
 ## + Dark World (5 campaigns incl. Boss Rush) + 3 Difficulties (Normal/Hardcore/Lendário),
-## Title navigation without trials, Archives (4 tabs),
+## Title navigation and save preservation,
 ## and LAN Host setup (2 heroes + 11 arenas).
+const History := preload("res://sim/awards.gd")
 const Main := preload("res://main.gd")
 const Palette := preload("res://ui/palette.gd")
 const Rules := preload("res://sim/rules.gd")
@@ -98,7 +99,7 @@ func _run() -> void:
 	await _test_versus_setup_and_variants()
 	await _test_campaign_12_gauntlets_dark_world()
 	await _test_title_navigation()
-	await _test_archives_tabs()
+	await _test_saved_data()
 	await _test_lan_2_heroes_11_arenas()
 
 	app.free()
@@ -311,7 +312,7 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 
 func _test_title_navigation() -> void:
 	var menu := app.menu
-	var expected := ["play", "campaign", "lan", "guide", "archives", "settings", "quit"]
+	var expected := ["play", "campaign", "lan", "guide", "settings", "quit"]
 	menu.open("title")
 	await _frame()
 	_check(menu.items.map(func(i): return i.id) == expected, "Ordem das opções do título")
@@ -323,7 +324,7 @@ func _test_title_navigation() -> void:
 				else:
 					await _tap(KEY_DOWN if step > 0 else KEY_UP)
 				_check(menu.focus == expected[posmod(step * (i + 1), expected.size())], "Foco circular sem lacunas")
-	for obsolete in ["trials", "next_trial", "open_trials", "start_trial"]:
+	for obsolete in ["trials", "next_trial", "open_trials", "start_trial", "archives"]:
 		menu.open(obsolete)
 		menu._activate(obsolete)
 		await _frame()
@@ -334,21 +335,28 @@ func _test_title_navigation() -> void:
 	await _tap(KEY_ESCAPE)
 
 
-func _test_archives_tabs() -> void:
+func _test_saved_data() -> void:
 	var menu := app.menu
-	menu._activate("archives")
+	var history := History.empty_archive()
+	history.matches_played = 17
+	history.wins_by_hero.nyx = 3
+	_check(History.save_archive(history), "Histórico de teste")
+	menu.unlock(8, false)
+	var preferences := menu.Preferences.read()
+	preferences.music = 7
+	menu.Preferences.store(preferences)
+	var hashes := {}
+	for path in [menu.PROGRESS, menu.Preferences.FILE, History.STATS_FILE]:
+		hashes[path] = FileAccess.get_sha256(path)
+	menu.open("settings")
 	await _frame()
-	_check(menu.page == "archives" and menu.archive_tab == 0, "Arquivos abre na aba Resumo")
-	await _tap(KEY_RIGHT)
-	_check(menu.archive_tab == 1, "Aba 2: 72 Prêmios")
-	await _tap(KEY_DOWN)
-	_check(menu.archive_scroll == 3, "Rolagem na lista de 72 Prêmios")
-	await _pad(JOY_BUTTON_RIGHT_SHOULDER)
-	_check(menu.archive_tab == 2, "Aba 3: Provas & Fendas")
-	await _tap(KEY_E)
-	_check(menu.archive_tab == 3, "Aba 4: Histórico")
-	await _tap(KEY_ESCAPE)
-	_check(menu.page == "title", "Esc retorna dos Arquivos ao título")
+	menu.open("title")
+	menu.open("archives")
+	await _frame()
+	_check(menu.page == "title" and menu._unlocked(false) >= 8, "Fases preservadas sem Arquivos")
+	_check(menu.Preferences.read().music == 7, "Preferências preservadas")
+	for path in hashes:
+		_check(hashes[path] != "" and hashes[path] == FileAccess.get_sha256(path), "Dados intactos: " + path)
 
 
 func _test_lan_2_heroes_11_arenas() -> void:
