@@ -174,6 +174,10 @@ var _sway := ArrowSway.new()
 var _seen := {}
 var _touching := {}
 var _shown := {}
+## Last velocity seen of each arrow in flight and how fast its heading was
+## turning then (radians per second), to swing it when it sticks.
+var _flight := {}
+var _turn := {}
 
 
 func _init() -> void:
@@ -197,6 +201,8 @@ func reset(map_id: String) -> void:
 	_seen.clear()
 	_touching.clear()
 	_shown.clear()
+	_flight.clear()
+	_turn.clear()
 	queue_redraw()
 
 
@@ -716,6 +722,12 @@ func _settle(dt: float) -> void:
 	for a: Dictionary in _state.get("arrows", []):
 		if not a.stuck:
 			_shown.erase(a.id)
+			if a.vel != Vector2.ZERO:
+				if _flight.has(a.id) and dt > 0.0:
+					var turned := angle_difference(_flight[a.id].angle(), a.vel.angle())
+					if absf(turned) > 0.0:
+						_turn[a.id] = turned / dt
+				_flight[a.id] = a.vel
 			continue
 		if a.vel != Vector2.ZERO or not embedded(a, platforms):
 			# Loose arrows tumble down; once resting they ease to lie flat.
@@ -729,20 +741,72 @@ func _settle(dt: float) -> void:
 			if a.get("age", 9.0) < 0.25:
 				fresh.append(a)
 	for a: Dictionary in fresh:
-		_sway.kick(a.id, ArrowSway.IMPACT * (1.0 if a.id % 2 == 0 else -1.0))
+		var hit: Vector2 = _flight.get(a.id, Vector2.from_angle(a.angle) * Rules.SPEED)
+		var turn: float = _turn.get(a.id, hit.x)
+		_sway.kick(a.id, impact_swing(hit, surface_normal(a, platforms), turn))
+		var strength := clampf(hit.length() / Rules.SPEED, 0.0, 1.5)
 		for id: int in stuck:
 			var other: Dictionary = stuck[id]
-			if id != a.id and Maps.delta(a.pos, other.pos).length() <= ArrowSway.NEARBY_REACH:
-				_sway.kick(id, ArrowSway.NEARBY * (1.0 if id % 2 == 0 else -1.0))
+			var gap := Maps.delta(a.pos, other.pos)
+			if id != a.id and gap.length() <= ArrowSway.NEARBY_REACH:
+				# The shock travels through the stone: weaker further away,
+				# pushing the neighbour's tail away from the new impact.
+				var near := 1.0 - gap.length() / ArrowSway.NEARBY_REACH
+				var side := signf(_tail_turn(other.angle).dot(gap))
+				_sway.kick(id, ArrowSway.NEARBY * strength * (0.4 + 0.6 * near) * (side if side != 0.0 else 1.0))
 	_touch(stuck)
 	for id: int in _seen.keys():
 		if not stuck.has(id):
 			_seen.erase(id)
+	# Forget the flight of arrows that stuck (their swing is set) or are gone.
+	for id: int in _flight.keys():
+		if stuck.has(id) or not _state.get("arrows", []).any(func(a: Dictionary) -> bool: return a.id == id):
+			_flight.erase(id)
+			_turn.erase(id)
 	for id: int in _shown.keys():
 		if not _state.get("arrows", []).any(func(a: Dictionary) -> bool: return a.id == id):
 			_shown.erase(id)
 	_sway.keep(stuck)
 	_sway.advance(dt)
+
+
+## How hard and to which side an arrow swings when it sticks, from how it hit.
+## The tip is caught and the shock of the hit sets the shaft quivering: a
+## faster arrow swings wider and, as every swing dies down at the same rate,
+## for longer; a glancing hit swings more than a square one. The swing starts
+## the way the arrow was already turning in flight (`turn`, radians per second,
+## positive when the heading was turning clockwise on screen): gravity bends
+## every shot down, so the tail carries on that turn instead of picking a side
+## by chance. Returns the peak swing in radians, its sign the direction.
+static func impact_swing(vel: Vector2, normal: Vector2, turn: float) -> float:
+	var speed := vel.length()
+	if speed <= 0.0:
+		return 0.0
+	var strength := clampf(speed / Rules.SPEED, 0.35, 1.3)
+	var along := vel - normal * vel.dot(normal)
+	var glance := clampf(along.length() / speed, 0.0, 1.0)
+	var side := signf(turn)
+	return ArrowSway.IMPACT * strength * (0.45 + 0.55 * glance) * (side if side != 0.0 else 1.0)
+
+
+## Which way the tail of an arrow at this angle moves when its swing grows.
+static func _tail_turn(angle: float) -> Vector2:
+	return Vector2(sin(angle), -cos(angle))
+
+
+## The face of the stone a stuck arrow went into: a wall, a floor or a ceiling.
+static func surface_normal(a: Dictionary, platforms: Array) -> Vector2:
+	var heading := Vector2.from_angle(a.angle)
+	var inside: Vector2 = a.pos + heading * maxf(Rules.ARROW_EMBED, 1.0)
+	var sx := signf(heading.x)
+	var sy := signf(heading.y)
+	var out_x := sx != 0.0 and not solid_at(inside - Vector2(sx * 8.0, 0.0), platforms)
+	var out_y := sy != 0.0 and not solid_at(inside - Vector2(0.0, sy * 8.0), platforms)
+	if out_x and not out_y:
+		return Vector2(-sx, 0.0)
+	if out_y and not out_x:
+		return Vector2(0.0, -sy)
+	return Vector2(-sx, 0.0) if absf(heading.x) > absf(heading.y) else Vector2(0.0, -sy)
 
 
 ## An archer brushing against or stepping on the shaft of a stuck arrow sets

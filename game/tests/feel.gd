@@ -271,10 +271,14 @@ func _sticking() -> void:
 		a.step([{"shoot": true, "aim": aim}])
 		var arrow: Dictionary = a.state.arrows[0]
 		var flight: float = arrow.vel.angle()
+		var hit: Vector2 = arrow.vel
+		var turn := 0.0
 		for i in 240:
 			if arrow.stuck:
 				break
+			turn = angle_difference(flight, arrow.vel.angle())
 			flight = arrow.vel.angle()
+			hit = arrow.vel
 			a.step([{}])
 		var label := "shot %s from %s" % [aim, shot[0]]
 		_expect(arrow.stuck and arrow.vel == Vector2.ZERO, label + " sticks")
@@ -286,6 +290,13 @@ func _sticking() -> void:
 		_expect(absf(angle_difference(arrow.angle, flight)) < 0.03, label + ": keeps its angle")
 		_expect(a._map.solid(arrow.pos + heading * R.ARROW_EMBED), label + ": drawn head inside the surface")
 		_expect(Effects.embedded(arrow, platforms), label + ": drawn as driven in")
+		# The swing comes from the hit: it carries on the turn of the flight.
+		var normal := Effects.surface_normal(arrow, platforms)
+		_expect(normal.dot(heading) < 0.0, label + ": surface faces the arrow (%s)" % normal)
+		var swing := Effects.impact_swing(hit, normal, turn)
+		_expect(absf(swing) > 0.0, label + ": swings when it sticks")
+		if turn != 0.0:
+			_expect(signf(swing) == signf(turn), label + ": swings on the way it was turning")
 		# Still recoverable by walking up to it.
 		var keeper: Dictionary = a.state.fighters[0]
 		keeper.ammo = []
@@ -309,6 +320,28 @@ func _sticking() -> void:
 
 
 func _sway() -> void:
+	# The swing follows the hit, never chance: the same hit, the same swing;
+	# faster swings wider and longer; glancing swings more than square.
+	var wall := Vector2.LEFT
+	var square := Effects.impact_swing(Vector2(1000, 0), wall, 0.2)
+	_expect(square == Effects.impact_swing(Vector2(1000, 0), wall, 0.2), "the same hit swings the same")
+	var glancing := Effects.impact_swing(Vector2.from_angle(0.4) * 1000.0, wall, 0.2)
+	_expect(absf(glancing) > absf(square), "a glancing hit swings more (%.3f > %.3f)" % [absf(glancing), absf(square)])
+	var hard := Effects.impact_swing(Vector2.from_angle(0.4) * 1200.0, wall, 0.2)
+	var soft := Effects.impact_swing(Vector2.from_angle(0.4) * 500.0, wall, 0.2)
+	_expect(absf(hard) > absf(soft), "a faster hit swings wider")
+	_expect(Effects.impact_swing(Vector2.from_angle(-0.4) * 1000.0, wall, -0.2) == -glancing,
+			"a mirrored hit swings to the mirrored side")
+	var lasted := []
+	for peak: float in [soft, hard]:
+		var body := Sway.new()
+		body.kick(1, peak)
+		var time := 0.0
+		while body.swinging(1) and time < 4.0:
+			body.advance(1.0 / 60.0)
+			time += 1.0 / 60.0
+		lasted.append(time)
+	_expect(lasted[1] > lasted[0] + 0.2, "a faster hit swings longer (%.2f s > %.2f s)" % [lasted[1], lasted[0]])
 	var sway := Sway.new()
 	sway.kick(1, Sway.IMPACT)
 	var peak := 0.0
