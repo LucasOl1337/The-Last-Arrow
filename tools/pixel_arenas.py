@@ -25,6 +25,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "game/art/bg"
+ARENA_SRC = ROOT / "tools/arena_src"
 BG_OUT = ROOT / "game/art/bg_px"
 TEX_OUT = ROOT / "game/art/tex"
 MARGIN = 6
@@ -57,6 +58,16 @@ BACKDROPS = {
 			air="1a2250", haze=.30, floor=.30, hue="4a5ab8", hue_mix=.26),
 	"roots": dict(src="canopy.jpg", flip=False, colors=22, sat=.64, contrast=1.0, gain=.64,
 			air="123026", haze=.10, floor=.30),
+	"forge": dict(src="forge.png", src_dir=ARENA_SRC, flip=False, colors=28, sat=.78, contrast=.74, gain=.70,
+			air="26120c", haze=.18, floor=.36),
+	"court": dict(src="court.png", src_dir=ARENA_SRC, flip=False, colors=28, sat=.72, contrast=.72, gain=.68,
+			air="120e24", haze=.22, floor=.35),
+	"moon": dict(src="moon.png", src_dir=ARENA_SRC, flip=False, colors=28, sat=.78, contrast=.74, gain=.66,
+			air="101a38", haze=.20, floor=.34),
+	"vessel": dict(src="vessel.png", src_dir=ARENA_SRC, flip=False, colors=30, sat=.74, contrast=.70, gain=.64,
+			air="1d2a3d", haze=.22, floor=.34),
+	"abyss": dict(src="abyss.png", src_dir=ARENA_SRC, flip=False, colors=28, sat=.80, contrast=.76, gain=.72,
+			air="180d29", haze=.18, floor=.34),
 }
 
 
@@ -202,7 +213,7 @@ def cleanup(idx: np.ndarray, smooth: np.ndarray) -> np.ndarray:
 
 
 def backdrop(name: str, o: dict) -> Image.Image:
-	img = Image.open(SRC / o["src"])
+	img = Image.open(o.get("src_dir", SRC) / o["src"])
 	if o["flip"]:
 		img = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
 	c = grade(downscale(img), o)
@@ -259,6 +270,34 @@ MATERIALS = {
 			bloom=["f6d47e", "b8e07a", "fff4c0"],
 			root=["1c110a", "362113", "54351c", "754d29", "9e6e3e"],
 			top="moss", hang="roots", plant=True),
+	"forge": dict(kind="stone",
+			ramp=["120b09", "211512", "301f1b", "402b25", "503730", "61443c", "75544a", "926b5c", "c48c6e"],
+			grow=["3b180c", "692912", "a84419", "e07224", "ffb84d"],
+			bloom=["ff7a29", "ffd978", "fff4c2"],
+			top="tufts", hang="drips", plant=False),
+	"court": dict(kind="stone",
+			ramp=["0a0814", "151226", "211c38", "2e284b", "3b345c", "4a426e", "5b5384", "746c9e", "a299cc"],
+			grow=["19142b", "2a2245", "403566", "5b4d8a", "8878ba"],
+			bloom=["d4485c", "f098a8", "ffe0e6"],
+			top="tufts", hang="drips", plant=False),
+	"moon": dict(kind="stone",
+			ramp=["0a1020", "162038", "233152", "32446c", "425885", "556e9e", "6c87b8", "8eaad6", "cde4ff"],
+			grow=["182848", "274270", "3d649c", "5c8dc4", "9cd4ff"],
+			bloom=["8ce8ff", "e4f8ff", "ffffff"],
+			crystal=["1e2c5c", "385096", "6084cc", "98c4ff", "e8f6ff"],
+			top="wet", hang="crystals", plant=False),
+	"vessel": dict(kind="wood",
+			ramp=["170d08", "29170f", "3e2317", "543120", "693f29", "7f4e34", "966041", "b57a54", "dba378"],
+			grow=["142b33", "20454f", "326670", "4b8b94", "7dc4c9"],
+			bloom=["f2c879", "ffe9ad", "8be8e5"],
+			rope=["3d2a18", "63472c", "947148", "c9a773"],
+			top="tufts", hang="vines", plant=False),
+	"abyss": dict(kind="stone",
+			ramp=["0e0717", "1b0f2b", "2a1842", "3a2259", "4b2e70", "5d3c88", "734da3", "946bc4", "cca6ff"],
+			grow=["241038", "3c1b5c", "5d2a8c", "8642bd", "c27aff"],
+			bloom=["ff5ca8", "d896ff", "ffe0f5"],
+			crystal=["2a1045", "521d80", "8536bf", "c075ff", "f2dcff"],
+			top="wet", hang="crystals", plant=False),
 }
 
 

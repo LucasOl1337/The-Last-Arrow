@@ -28,7 +28,14 @@ HEROES = ["mizu", "storm"]
 # Face crop inside the 384x384 portraits: left, top, size.
 FACES = {"mizu": (148, 52, 164), "storm": (62, 14, 164)}
 PORTRAITS = {"card": 52, "row": 32}
-MAPS = ["moss", "totem", "canopy", "falls", "roots"]
+MAPS = ["moss", "totem", "canopy", "falls", "roots", "forge", "court", "moon", "vessel", "abyss"]
+DEFAULT_LAYOUT = {
+	"forge": "forge_anvil",
+	"court": "court_nave",
+	"moon": "moon_orrery",
+	"vessel": "vessel_deck",
+	"abyss": "abyss",
+}
 GRID = (960, 540)
 # Arena thumbnail: a third of the arena, rows 16..172 (the playable height).
 THUMB = 3
@@ -106,9 +113,14 @@ def layouts() -> dict[str, list[str]]:
 	block = text[text.index("const LAYOUTS"):]
 	found = {}
 	for name, body in re.findall(r'"(\w+)": \[(.*?)\]', block, re.S):
-		rows = re.findall(r'"([.#]+)"', body)
+		rows = re.findall(r'"([.#=xb-]+)"', body)
 		if rows:
 			found[name] = rows
+	abyss_m = re.search(r'const ABYSS_FALLBACK\s*:=\s*\[(.*?)\]', text, re.S)
+	if abyss_m:
+		rows = re.findall(r'"([.#=xb-]+)"', abyss_m.group(1))
+		if rows:
+			found["abyss"] = rows
 	return found
 
 
@@ -158,7 +170,8 @@ def arena(map_id: str, rows: list[str]) -> tuple[Image.Image, Image.Image]:
 def maps() -> None:
 	grids = layouts()
 	for map_id in MAPS:
-		back, layer = arena(map_id, grids[map_id])
+		layout_id = DEFAULT_LAYOUT.get(map_id, map_id)
+		back, layer = arena(map_id, grids[layout_id])
 		world = back.copy()
 		world.alpha_composite(layer)
 		save(world.convert("RGB"), f"px/map_{map_id}.png")

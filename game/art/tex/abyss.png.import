@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bf4bruhc4yd4l"
+path="res://.godot/imported/abyss.png-7586c381ecfea4371e5355ba230b27ff.image"
+
+[deps]
+
+source_file="res://art/tex/abyss.png"
+dest_files=["res://.godot/imported/abyss.png-7586c381ecfea4371e5355ba230b27ff.image"]
+
+[params]
+

@@ -1,0 +1,14 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bn5qe6o5edxhw"
+path="res://.godot/imported/court.png-411ac1f2a5fe4071633b65d231c5ba26.image"
+
+[deps]
+
+source_file="res://art/tex/court.png"
+dest_files=["res://.godot/imported/court.png-411ac1f2a5fe4071633b65d231c5ba26.image"]
+
+[params]
+

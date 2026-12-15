@@ -15,6 +15,11 @@ const BACKDROPS := {
 	"canopy": preload("res://art/bg_px/canopy.png"),
 	"falls": preload("res://art/bg_px/falls.png"),
 	"roots": preload("res://art/bg_px/roots.png"),
+	"forge": preload("res://art/bg_px/forge.png"),
+	"court": preload("res://art/bg_px/court.png"),
+	"moon": preload("res://art/bg_px/moon.png"),
+	"vessel": preload("res://art/bg_px/vessel.png"),
+	"abyss": preload("res://art/bg_px/abyss.png"),
 }
 const ICE := {
 	"ice_hall": [preload("res://art/ice/ice_hall_bg.png"), preload("res://art/ice/ice_hall_blocks.png"), null],
@@ -34,6 +39,11 @@ const ATLASES := {
 	"canopy": preload("res://art/tex/canopy.png"),
 	"falls": preload("res://art/tex/falls.png"),
 	"roots": preload("res://art/tex/roots.png"),
+	"forge": preload("res://art/tex/forge.png"),
+	"court": preload("res://art/tex/court.png"),
+	"moon": preload("res://art/tex/moon.png"),
+	"vessel": preload("res://art/tex/vessel.png"),
+	"abyss": preload("res://art/tex/abyss.png"),
 }
 const THEMES := {
 	"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall",
@@ -134,7 +144,9 @@ func arrange(id: String, broken := 0, custom_cells: Array = []) -> void:
 		return
 	_painted = null
 	_cracks = null
-	if _theme in PROCEDURAL_THEMES:
+	if BACKDROPS.has(_theme):
+		_bg.texture = BACKDROPS[_theme]
+	elif _theme in PROCEDURAL_THEMES:
 		_bg.texture = procedural_backdrop(_theme)
 	else:
 		_bg.texture = ICE[_theme][0] if ICE.has(_theme) else BACKDROPS.get(_theme, BACKDROPS.moss)
@@ -143,10 +155,12 @@ func arrange(id: String, broken := 0, custom_cells: Array = []) -> void:
 	if not _grid.fragile.is_empty():
 		_masonry = ImageTexture.create_from_image(_blast_tile())
 	var sheet: Image
-	if _theme in PROCEDURAL_THEMES:
+	if ATLASES.has(_theme):
+		sheet = ATLASES[_theme]
+	elif _theme in PROCEDURAL_THEMES:
 		sheet = _procedural_atlas(_theme)
 	else:
-		sheet = ATLASES["falls" if ICE.has(_theme) else (_theme if ATLASES.has(_theme) else "moss")]
+		sheet = ATLASES["falls" if ICE.has(_theme) else "moss"]
 	if sheet.get_format() != Image.FORMAT_RGBA8:
 		sheet = sheet.duplicate()
 		sheet.convert(Image.FORMAT_RGBA8)
