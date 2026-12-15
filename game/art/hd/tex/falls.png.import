@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://s7pexyckaomc"
+path="res://.godot/imported/falls.png-fdf2a8ecf1e70f90a5ead13f20953dbf.image"
+
+[deps]
+
+source_file="res://art/hd/tex/falls.png"
+dest_files=["res://.godot/imported/falls.png-fdf2a8ecf1e70f90a5ead13f20953dbf.image"]
+
+[params]

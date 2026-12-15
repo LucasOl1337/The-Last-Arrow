@@ -640,7 +640,8 @@ static func scenery_for(id: String) -> Texture2D:
 func _scenery(r: Rect2, tint := Color.WHITE) -> void:
 	var tex := scenery_for(config.map)
 	var size := Vector2(416, 234) if tex == Landscape.BACKDROPS.totem else Vector2(672, 378)
-	var origin := Vector2((tex.get_width() - size.x) * .5, 40)
+	size *= Landscape.D
+	var origin := Vector2((tex.get_width() - size.x) * .5, 40 * Landscape.D)
 	draw_texture_rect_region(tex, r, Rect2(origin, size), tint)
 
 

@@ -62,10 +62,11 @@ func _layout(id: String, scene: Landscape) -> void:
 			id + ": background, dynamic and permanent layers")
 	var sheet: Image = Landscape.ATLASES["falls" if id == "rift5" else scene._theme]
 	var image := scene._bake(sheet)
+	_expect(image.get_size() == Vector2i(1920, 1080), id + ": native HD layer")
 	for i in grid.cells.size():
 		if grid.cells[i] == Maps.ONEWAY:
 			var pixel := Vector2i(i % Maps.COLS, i / Maps.COLS) * Landscape.T
-			_expect(image.get_pixelv(pixel + Vector2i(7, 0)).is_equal_approx(Color("b9ffdb")),
+			_expect(image.get_pixelv((pixel + Vector2i(7, 0)) * Landscape.D).is_equal_approx(Color("b9ffdb")),
 					id + ": rail aligned with landing surface")
 	scene.arrange(id, 0)
 	_expect(scene.blocks == before, id + ": rewind restores every block")

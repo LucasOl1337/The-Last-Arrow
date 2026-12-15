@@ -162,8 +162,8 @@ const MAP_CARDS := {
 	"abyss": preload("res://art/ui/px/card_abyss.png"),
 }
 const FACES := {
-	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],
-	"storm": [preload("res://art/ui/px/storm_card.png"), preload("res://art/ui/px/storm_row.png")],
+	"mizu": [preload("res://art/hd/ui/px/mizu_card.png"), preload("res://art/hd/ui/px/mizu_row.png")],
+	"storm": [preload("res://art/hd/ui/px/storm_card.png"), preload("res://art/hd/ui/px/storm_row.png")],
 	"kazan": [preload("res://art/ui/px/kazan_card.png"), preload("res://art/ui/px/kazan_row.png")],
 	"nyx": [preload("res://art/ui/px/nyx_card.png"), preload("res://art/ui/px/nyx_row.png")],
 }
@@ -392,9 +392,10 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 	draw_texture_rect(tex, Rect2(at.round(), tex.get_size() * ART_SCALE), false, tint)
 
 
-## Character portrait baked at 2x UI density (52 px for 26-unit cards, 32 px for 16-unit rows).
+## Portraits have a fixed footprint regardless of atlas density.
 func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> void:
-	art(FACES[hero][1 if small else 0], at, tint)
+	var size := Vector2.ONE * (16 if small else 26)
+	draw_texture_rect(FACES[hero][1 if small else 0], Rect2(at.round(), size), false, tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

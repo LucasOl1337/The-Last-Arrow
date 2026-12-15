@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dkvkpiat1rgat"
+path="res://.godot/imported/roots.png-f04b88c51745a0c70e6ccd7b99bcbcd6.image"
+
+[deps]
+
+source_file="res://art/hd/tex/roots.png"
+dest_files=["res://.godot/imported/roots.png-f04b88c51745a0c70e6ccd7b99bcbcd6.image"]
+
+[params]

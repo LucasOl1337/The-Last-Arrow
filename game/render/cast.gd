@@ -1,24 +1,25 @@
 extends Node2D
 
 ## Side-view character renderer. The simulation owns positions, ages and interactions.
-## Each hero is pixel art baked at its final size by tools/cast_px.py: one texel is one
-## pixel of the 960x540 arena. A sheet holds the colors above a matching 1 px rim mask.
+## Atlas coordinates from tools/cast_px.py and anchors stay in the original logical
+## 960×540 grid even with 2× textures. A sheet holds the colors above a matching 1 px rim mask.
 const Art = preload("res://art/cast_px/atlas.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
 const ArsenalArt = preload("res://render/arsenal_art.gd")
+const ATLAS_WIDTH := 512.0
 const TEXTURES := {
-	"mizu": preload("res://art/cast_px/mizu.png"),
-	"storm": preload("res://art/cast_px/storm.png"),
+	"mizu": preload("res://art/hd/cast_px/mizu.png"),
+	"storm": preload("res://art/hd/cast_px/storm.png"),
 	"kazan": preload("res://art/cast_px/kazan.png"),
 	"nyx": preload("res://art/cast_px/nyx.png"),
 }
 const COSTUMES := {
-	"mizu": [TEXTURES.mizu, preload("res://art/cast_px/mizu_p2.png"),
-		preload("res://art/cast_px/mizu_p3.png"), preload("res://art/cast_px/mizu_p4.png")],
-	"storm": [TEXTURES.storm, preload("res://art/cast_px/storm_p2.png"),
-		preload("res://art/cast_px/storm_p3.png"), preload("res://art/cast_px/storm_p4.png")],
+	"mizu": [TEXTURES.mizu, preload("res://art/hd/cast_px/mizu_p2.png"),
+		preload("res://art/hd/cast_px/mizu_p3.png"), preload("res://art/hd/cast_px/mizu_p4.png")],
+	"storm": [TEXTURES.storm, preload("res://art/hd/cast_px/storm_p2.png"),
+		preload("res://art/hd/cast_px/storm_p3.png"), preload("res://art/hd/cast_px/storm_p4.png")],
 }
 const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kazan": 1, "nyx": 1}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
@@ -309,7 +310,8 @@ func _snap(point: Vector2) -> Vector2:
 
 func _sprite(tex: Texture2D, frame: Array, at: Vector2, flip: bool, squash: float,
 		rim: Color, tint: Color) -> void:
-	var src := Rect2(frame[0], frame[1], frame[2], frame[3])
+	var density := tex.get_width() / ATLAS_WIDTH
+	var src := Rect2(frame[0] * density, frame[1] * density, frame[2] * density, frame[3] * density)
 	var dest := Rect2(-frame[4], -frame[5], frame[2], frame[3])
 	draw_set_transform(at, 0.0, Vector2(-_texel if flip else _texel, _texel * squash))
 	if rim.a > 0.0:

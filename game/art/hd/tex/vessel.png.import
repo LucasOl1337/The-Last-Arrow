@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://dtc8yu7soa4me"
+path="res://.godot/imported/vessel.png-3ceb9e38f7297c31df7405f302afda53.image"
+
+[deps]
+
+source_file="res://art/hd/tex/vessel.png"
+dest_files=["res://.godot/imported/vessel.png-3ceb9e38f7297c31df7405f302afda53.image"]
+
+[params]

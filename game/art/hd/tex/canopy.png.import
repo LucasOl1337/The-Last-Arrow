@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://cjklqo2cvar75"
+path="res://.godot/imported/canopy.png-1ecd96b31bacd6da850fd02d5899c8b9.image"
+
+[deps]
+
+source_file="res://art/hd/tex/canopy.png"
+dest_files=["res://.godot/imported/canopy.png-1ecd96b31bacd6da850fd02d5899c8b9.image"]
+
+[params]

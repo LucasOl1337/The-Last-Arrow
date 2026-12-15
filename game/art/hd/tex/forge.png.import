@@ -1,0 +1,13 @@
+[remap]
+
+importer="image"
+type="Image"
+uid="uid://bbv6rd3ucn58s"
+path="res://.godot/imported/forge.png-f855420d1f11b3fd150084e5ee72c93d.image"
+
+[deps]
+
+source_file="res://art/hd/tex/forge.png"
+dest_files=["res://.godot/imported/forge.png-f855420d1f11b3fd150084e5ee72c93d.image"]
+
+[params]
