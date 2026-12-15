@@ -1,14 +1,11 @@
-// Rebuild game/art/cast from Lucas' two projects. Run from this repo:
-// node tools/cast.mjs [../the-last-arrow-web]   (after npm ci in the web project)
+// Rebuild game/art/cast for Mizu and Storm from the archived Unity frames. Run from this repo:
+// node tools/cast.mjs [folder with sharp installed]   (defaults to the local kit or ../the-last-arrow-web)
 // The shipped game only needs the atlases and their Godot frame table.
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { rig } from './cast_rig.mjs';
 import { extendLegacy } from './cast_moves.mjs';
-import { elevations } from './pixel_rig.mjs';
-import { tsukiClips } from './tsuki.mjs';
 
 const kit = '.local/fontes-elenco';
 const web = resolve(process.argv[2] ?? (existsSync(join(kit, 'package.json')) ? kit : '../the-last-arrow-web'));
@@ -73,36 +70,6 @@ async function legacy(id) {
   return extendLegacy(sharp,id,clips);
 }
 
-async function webClips(id) {
-  const pose = await rig(web, sharp, id);
-  const sample = (name, times, yaw) => times.map((time,i) => pose(name,time,Array.isArray(yaw) ? yaw[i] : yaw));
-  const sweep = (angles, yaw) => angles.map((angle, i) =>
-    pose('fire', i * .076 + .02, yaw[i], angle));
-  const turn = 'victory_celebration';
-  const clips = {
-    idle: sample('idle', [0,.4,.8,1.2,1.6,2,2.4,2.8,3.2,3.6,4,4.4], -.91),
-    running: sample('run', Array.from({length:12},(_,i)=>i*1.25/12), -.53),
-    jump: sample('jump',[.025,.13,.18,.245,.3,.37],-.68),
-    dash: sample('shoot',[.23,.29,.37,.55],-.38),
-    aim: [pose('idle',.2,-.65), ...sample('fire',[.018,.09,.16,.2],[-.77,-.53,-.37,-.34])],
-    shoot: sweep([.16,.10,-.06,-.22,-.33],[-.42,-.35,-.38,-.43,-.51]),
-    crouch: sample('shoot',[1.1,1.24,1.43,1.65],-.4),
-    melee: sweep([1.02,1.12,.78,.26,-.23,-.71,-.89,-.45],[-.95,-.81,-.62,-.48,-.37,-.32,-.38,-.56]),
-    ult: id==='kaze'
-      ? [...sample(turn,[.4,.65,.85],-.6), ...sweep([.51,.32,.14,.02,-.1],[-.72,-.61,-.54,-.44,-.4])]
-      : [...sample(turn,[.32,.55,.7,.81,1,1.4,1.8],-.79), ...sample('shoot',[.45,.84,1.25],-.5)],
-    death: sample('fall',[.8,.97,1.1,1.26,1.39,1.52,1.64,1.76,1.9,2.05,2.2],-.92),
-  };
-  for (const [suffix,a] of elevations) {
-    if (!suffix) continue;
-    const lean=-a*.95;
-    clips['aim'+suffix]=[.01,.04,.085,.15,.20].map((time,i)=>
-      pose('fire',time,-.38,lean*[.38,.74,.93,.98,1][i]));
-    clips['shoot'+suffix]=sweep([lean+.1,lean+.05,lean,lean*.82,lean*.48],[-.42,-.35,-.38,-.43,-.51]);
-  }
-  return clips;
-}
-
 // Store the expanded silhouette directly below the color sheet. Both layers use the
 // same texture, letting Godot batch the slot rim, the echo and each ordinary sprite.
 function crop(frame) {
@@ -151,7 +118,6 @@ async function pack(id, clips) {
   console.log(id,frames.length,'poses',width+'×'+(2*bottom));
 }
 await mkdir(out,{recursive:true});
-for (const id of ['mizu','storm','kaze','akane'])
-  await pack(id,await (unity[id] ? legacy(id) : webClips(id)));
-await pack('tsuki',await tsukiClips(sharp));
+for (const id of ['mizu','storm'])
+  await pack(id,await legacy(id));
 await writeFile('game/render/cast_atlas.gd',metadata.join('\n')+'\n}\n');

@@ -335,7 +335,7 @@ func _directions() -> void:
 	_button(6, JOY_BUTTON_X, false)
 	game.step(_frames())
 	_check(game.state.arrows.size() == 1 and game.state.arrows[0].vel.is_equal_approx(
-			Vector2(Rules.SPEED, Rules.GRAVITY * Rules.DT)), "Salto não torce o tiro horizontal")
+			Vector2(Rules.SPEED, 0.0)), "Salto não torce o tiro horizontal")
 
 
 func _release_order() -> void:

@@ -7,20 +7,18 @@ extends SceneTree
 ##     --resolution 1920x1080 --rendering-driver opengl3 --script "$PWD/tools/fx-shots.gd"
 const Game := preload("res://main.gd")
 const Rules := preload("res://sim/rules.gd")
-const Maps := preload("res://sim/maps.gd")
 const DT := 1.0 / 120
 const MATCHES := [
-	["moss", ["mizu", "storm", "kaze", "akane"], 42],
-	["totem", ["tsuki", "akane", "storm", "kaze"], 81],
-	["falls", ["kaze", "tsuki", "mizu", "storm"], 57],
-	["canopy", ["akane", "mizu", "tsuki", "kaze"], 21],
-	["roots", ["storm", "kaze", "akane", "tsuki"], 41],
+	["moss", ["mizu", "storm", "mizu", "storm"], 42],
+	["totem", ["storm", "mizu", "storm", "mizu"], 81],
+	["falls", ["mizu", "mizu", "storm", "storm"], 57],
+	["canopy", ["storm", "storm", "mizu", "mizu"], 21],
+	["roots", ["storm", "mizu", "mizu", "storm"], 41],
 ]
 ## Event type or wind-up name → ticks after the event for each capture.
 const WANT := {
-	"ult_storm": [0], "ult_kaze": [0], "ult_akane": [0], "ult_tsuki": [0],
-	"explosion_storm": [2, 14], "explosion_kaze": [2, 12], "explosion_akane": [2, 14],
-	"explosion_bomb": [2, 12], "thread": [2, 12], "echo": [3, 10], "melee": [4],
+	"ult_storm": [0], "explosion_storm": [2, 14],
+	"explosion_bomb": [2, 12], "echo": [3, 10], "melee": [4],
 	"kill": [2, 16], "chest_open": [6], "catch": [6], "clash": [4], "impact": [3],
 }
 var output := OS.get_environment("TLA_SCREENSHOTS")
@@ -112,21 +110,12 @@ func _watch(game: Node) -> void:
 		var at: Vector2 = e.pos
 		if e.type == "explosion":
 			key = "explosion_" + String(e.get("kind", "bomb"))
-			if e.get("kind") == "kaze":
-				at += e.dir * e.radius * .5
-		elif e.type == "thread":
-			at += Maps.delta(e.pos, e.point) * .5
 		_queue(key, at, game.state.tick)
 	for f: Dictionary in game.state.fighters:
 		if f.alive and f.action == "ult" and f.hero != "mizu":
 			var fraction: float = float(f.anim) * Rules.HZ / Rules.HEROES[f.hero].impact
 			if fraction > .55 and fraction < .75:
-				var at: Vector2 = f.ult_point if f.hero == "akane" else f.pos
-				if f.hero == "tsuki":
-					at = f.pos + Maps.delta(f.pos, f.ult_point) * .5
-				elif f.hero == "kaze":
-					at = f.pos + f.aim * Rules.HEROES.kaze.radius * .5
-				_queue("ult_" + f.hero, at, game.state.tick)
+				_queue("ult_" + f.hero, f.pos, game.state.tick)
 
 
 func _save(shot: Dictionary) -> void:

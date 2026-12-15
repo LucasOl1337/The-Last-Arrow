@@ -2,9 +2,9 @@
 
 <p align="center"><img src="game/art/ui/logo.png" width="470" alt="The Last Arrow"></p>
 
-**0.9.1 • Linux x86-64 • Godot 4.7.2**
+**0.9.2 • Linux x86-64 • Godot 4.7.2**
 
-Cinco arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
+Dois arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
 ![Mizu e Storm Dragon usam seus poderes em uma partida com quatro arqueiros no Templo do Totem](docs/partida.png)
 
@@ -20,7 +20,7 @@ No repositório, use `./jogar`. Ele prefere o pacote em `build/linux`. Se o paco
 
 Duas pessoas podem dividir o teclado. Para três ou quatro pessoas, conecte controles adicionais. A tela de partida indica quem usa cada dispositivo.
 
-Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.9.1 nos dois computadores. A 0.4.0 usava outro formato de comandos.
+Para jogar em dois PCs, entre em **Duelo em rede**. O anfitrião cria a sala, escolhe os dois personagens e inicia. O outro jogador confere o IP e escolhe **Entrar na sala**. Para trocar o endereço, selecione o campo e use o teclado numérico na tela. O jogo aceita redes locais ou privadas, pela porta UDP 27947. Use a versão 0.9.2 nos dois computadores. A 0.4.0 usava outro formato de comandos.
 
 ## Campanha · As Cinco Fendas
 
@@ -31,7 +31,7 @@ Cada fase tem três ondas. Elimine os inimigos antes de o relógio zerar. Atrave
 - **Leia o ataque:** a linha pontilhada acompanha o alvo; quando fica contínua, a direção está travada. Passe para o lado e ataque durante a recuperação.
 - **Normal:** a equipe recebe duas vidas extras mais uma por pessoa no início de cada fase. Sem reservas, os caídos aguardam a equipe vencer a onda.
 - **Hardcore:** sem vidas extras, com ataques mais agressivos e menos tempo. Um aliado ainda pode resgatar o restante da equipe ao limpar a onda. O jogo salva as fases liberadas separadamente por dificuldade em `user://fendas.cfg`.
-- **Terreno:** pule por baixo das passarelas turquesa e pouse por cima. Use bombas ou o Selo de Fogo para abrir caminho nos blocos âmbar. O estrago dura até o fim da fase.
+- **Terreno:** pule por baixo das passarelas turquesa e pouse por cima. Use bombas ou a flecha perfurante para abrir caminho nos blocos âmbar. O estrago dura até o fim da fase.
 - **Baús:** aproxime-se para abrir e recolha o item que saltar. O escudo absorve um golpe. A flecha elétrica atravessa paredes, a bomba explode e a perfurante abre blocos frágeis até encontrar pedra. A flecha especial coletada é a próxima a sair.
 
 ## Regras
@@ -52,9 +52,8 @@ A arena continua pela borda oposta. Segure o pulo para subir mais, salte na pare
 | --- | --- | --- |
 | Mizu | Corte do Eco | Avança e deixa uma sombra que repete o corte. |
 | Storm Dragon | Descarga | Libera eletricidade em volta do corpo. |
-| Kaze | Rajada | Atinge rivais e devolve flechas em um cone à frente. |
-| Akane | Selo de Fogo | Marca um ponto na direção da mira e o detona com atraso. |
-| Tsuki | Fio Lunar | Estica um fio na direção escolhida, atinge rivais e recupera as flechas cravadas no trajeto até a primeira parede. |
+
+Com três ou quatro participantes os arqueiros se repetem. Cada um mantém a cor do seu jogador.
 
 No jogo local, a Ponte da Fenda também está disponível para disputas. As arenas de duelo em rede são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada, Raízes Antigas e Fortaleza de Gelo.
 
@@ -62,7 +61,7 @@ A Fortaleza de Gelo tem sete cenários: Salão congelado, Caverna de geleira, Ca
 
 ## Controle e Combo
 
-No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem do seu controle. Partindo de Mizu, toque uma vez para a esquerda para escolher **Tsuki**. Comece com **Options / Menu**.
+No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem do seu controle. Partindo de Mizu, toque uma vez para a esquerda para escolher **Storm Dragon**. Comece com **Options / Menu**.
 
 | Ação | PlayStation | Xbox |
 | --- | --- | --- |
@@ -83,7 +82,7 @@ No chão, segure o disparo para firmar os pés e escolher uma das oito direçõe
 
 Ligue os controles antes de abrir o jogo pelo Combo. Em **Opções**, pressione **△ / Y** ou escolha **Testar controles**. Se um controle conectado depois não aparecer, feche o jogo pelo menu e abra de novo pelo Combo.
 
-1. Incline um analógico ou aperte um botão para escolher o controle. A tela mostra os botões, a pressão dos gatilhos e a direção usada pela Tsuki. Na pausa, as abas seguem a ordem dos jogadores.
+1. Incline um analógico ou aperte um botão para escolher o controle. A tela mostra os botões, a pressão dos gatilhos e a direção usada pela Mizu. Na pausa, as abas seguem a ordem dos jogadores.
 2. Gire o analógico direito até acender as oito direções. Mantenha o esquerdo para a esquerda, mire para a direita e solte o tiro junto com o analógico direito. A flecha deve sair para a direita. Os indicadores de cada controle são independentes.
 3. Pressione **Create / Share** ou **View** para sentir um pulso curto, se a vibração estiver ligada em Opções e o dispositivo oferecer suporte. Confira no próprio controle se ele vibrou.
 4. Volte com **Options / Menu**. No PC também funciona **Esc**. A prévia não gasta flechas, não troca o personagem e não altera a partida local. Em rede, a partida continua enquanto o menu está aberto.

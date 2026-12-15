@@ -18,7 +18,7 @@ func _check(ok: bool, what: String) -> void:
 func _start(stage: int, count: int, hard: bool) -> Arena:
 	var a := Arena.new()
 	a.setup({"mode":"campaign", "stage":stage, "humans":count, "hardcore":hard,
-			"seed":101 * stage + 37 * count, "characters":["mizu", "akane", "kaze", "tsuki"]})
+			"seed":101 * stage + 37 * count, "characters":["mizu", "storm", "mizu", "storm"]})
 	return a
 
 

@@ -37,7 +37,7 @@ func _swarm_burst(audio: Mixer) -> void:
 	raw.buffer_length = 1.0
 	AudioServer.add_bus_effect(0, raw, 0)
 	var view := {"mode":"campaign", "phase":"playing", "round":1, "wave":1,
-			"tick":300, "monsters":[], "fighters":[{"hero":"tsuki"}]}
+			"tick":300, "monsters":[], "fighters":[{"hero":"storm"}]}
 	var volley := [{"type":"explosion", "kind":"bomb"}]
 	for i in 8:
 		volley.append({"type":"crack"})
@@ -175,13 +175,12 @@ func _run() -> void:
 	var burst := _peak()
 	_check(burst > .01, "Efeitos audíveis sem música")
 	_check(burst <= 1.0, "Pico do conjunto de efeitos")
-	var tsuki := {"fighters":[{"hero":"tsuki"}]}
-	for event in ["ult","thread"]:
+	for hero in ["mizu", "storm"]:
 		bus.clear_buffer()
-		audio.record([{"type":event,"actor":0}], tsuki)
+		audio.record([{"type":"ult","actor":0}], {"fighters":[{"hero":hero}]})
 		await create_timer(.52).timeout
 		var peak := _peak()
-		_check(peak > .01 and peak <= 1.0, "Fio Lunar audível: " + event)
+		_check(peak > .01 and peak <= 1.0, "Poder audível: " + hero)
 	prefs.sfx = 10
 	audio.apply(prefs)
 	await _swarm_burst(audio)

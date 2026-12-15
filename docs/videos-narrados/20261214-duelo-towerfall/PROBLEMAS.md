@@ -9,7 +9,7 @@ Fonte: vídeo narrado `video.mp4` · 13 pontos de comparação em 5 módulos.
 ![TowerFall · 05:51 — seis flechas sobre o branco; nenhuma sobre o azul.](prints/p12_0351s.jpg)
 ![The Last Arrow · partida anterior, 05:18 — Tsuki vence mesmo terminando sem flechas.](comparacao/tla_318.jpg)
 
-**O que vale preservar.** Em TowerFall, basta olhar o rival para contar as flechas. No Templo do Totem, o painel informa nome, poder e munição, e o resultado dá a causa da vitória. Tsuki encerrou sem flechas porque venceu com uma flecha: isso não prova uma virada sem munição. A vantagem do nosso sistema está nas alternativas de combate próximo e nos poderes de cada herói. Vale mostrar a falta de flechas perto do personagem sem duplicar todo o painel.
+**O que vale preservar.** Em TowerFall, basta olhar o rival para contar as flechas. No Templo do Totem, o painel informa nome, poder e munição, e o resultado dá a causa da vitória. A arqueira vencedora encerrou sem flechas porque venceu com a última: isso não prova uma virada sem munição. A vantagem do nosso sistema está nas alternativas de combate próximo e nos poderes de cada herói. Vale mostrar a falta de flechas perto do personagem sem duplicar todo o painel.
 
 **O que prendeu os jogadores.** Entre “vai, joga pra valer” (02:59) e a provocação aos 03:22, a partida já mudou de rodada. Aos 03:39 o replay permite rever o desfecho. O placar marca 4 a 3 aos 04:45 e, doze segundos depois, cada jogador vê suas estatísticas. A graça é poder contestar a última jogada e tentar outra logo em seguida. Eu manteria o replay curto e opcional, sem tutorial interrompendo a revanche.
 

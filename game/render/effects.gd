@@ -15,7 +15,7 @@ const MAX_FLASHES := 56
 const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
-	"melee": .19, "explosion": .41, "echo": .24, "thread": .32,
+	"melee": .19, "explosion": .41, "echo": .24,
 	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
 }
 ## Shards of cracked ice as it gives way.
@@ -462,9 +462,11 @@ static func aim_cells(f: Dictionary, step: int) -> Array[Vector2i]:
 	elif dir.x == 0:
 		reach = Vector2(0, AIM_UPRIGHT)
 	var offset := dir * reach * U
+	# Around the bow, where the arrow really leaves, not the middle of the body.
+	var origin: Vector2 = Rules.bow_point(f)
 	var positions: Array[Vector2i] = []
-	for shift in _wrap(f.pos, 80.0):
-		positions.append(_cell(f.pos + shift + offset))
+	for shift in _wrap(origin, 80.0):
+		positions.append(_cell(origin + shift + offset))
 	return positions
 
 
@@ -509,8 +511,15 @@ func _arrow(a: Dictionary) -> void:
 	var sheet := _sheet(arrow_key(a))
 	var index := posmod(roundi(a.angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
-	for shift in _wrap(a.pos, 82.0):
-		var p: Vector2 = a.pos + shift
+	var at: Vector2 = a.pos
+	if a.stuck and a.vel == Vector2.ZERO:
+		# The simulation keeps a stuck arrow in open air so it stays
+		# recoverable. Draw its head sunk into the wall it hit.
+		var heading := Vector2.from_angle(a.angle)
+		if _blocked(at + heading * 4.0 * U):
+			at += heading * 3.0 * U
+	for shift in _wrap(at, 82.0):
+		var p: Vector2 = at + shift
 		var tip := _cell(p)
 		if a.stuck and a.kind != "normal" and ARROW.has(a.kind):
 			# Special arrows on the ground glint now and then.
@@ -525,6 +534,15 @@ func _arrow(a: Dictionary) -> void:
 				_px(tip + Vector2i(helix.round()), ARROW.drill)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
+
+
+## Whether a point lies inside the platforms of the current layout.
+func _blocked(p: Vector2) -> bool:
+	var q := Vector2(fposmod(p.x, Maps.WIDTH), fposmod(p.y, Maps.HEIGHT))
+	for r: Rect2 in _state.get("platforms", []):
+		if r.has_point(q):
+			return true
+	return false
 
 
 ## Sheet key of an arrow: its kind, then the hero of whoever fired it last, as
@@ -636,87 +654,28 @@ func _telegraph(f: Dictionary) -> void:
 	var fraction: float = float(f.anim) * Rules.HZ / stats.impact
 	if fraction >= 1 or f.hero == "mizu":
 		return
-	var center: Vector2 = f.ult_point if f.hero == "akane" else f.pos
+	var center: Vector2 = f.pos
 	var c: Color = Paint.HERO[f.hero][3]
 	var light := c.lerp(Paint.PALE, .45)
-	if f.hero == "tsuki":
-		_thread(f.pos, f.ult_point, stats.radius, fraction, false)
-		return
-	var span := acos(.84) if f.hero == "kaze" else PI
 	var angle: float = f.aim.angle()
 	for offset in _wrap(center, stats.radius):
 		var p: Vector2 = center + offset
-		if f.hero == "kaze":
-			for sign_y: int in [-1, 1]:
-				_line(p, p + Vector2.from_angle(angle + sign_y * span) * stats.radius, c, 2)
-		else:
-			_disc(p, stats.radius, c.lerp(OUTLINE, .45), SPARSE)
-			# The mark at the center grows and blinks faster toward the impact.
-			if fraction < .7 or floori(_clock * 15.0) % 2 == 0:
-				var size := 1 + floori(fraction * 4.0)
-				var o := _cell(p)
-				for s in size + 1:
-					for corner: Vector2i in [Vector2i(s, size - s), Vector2i(-s, s - size)]:
-						_px(o + corner, light)
-						_px(o + Vector2i(corner.x, -corner.y), light)
-			if f.hero == "storm":
-				for j in 3:
-					var seed := floori(_clock * 15.0) * 7 + j
-					var at: Vector2 = Vector2.from_angle(_noise(seed) * TAU) * stats.radius
-					_bolt(p + at * .82, p + at * 1.06, seed, light, 1.5)
-		_ring(p, stats.radius, 1, c, angle, span)
-		_ring(p, stats.radius * (1 - fraction), 1, light, angle, span)
-
-
-# Use the exact clipped segment from the simulation, including across the
-# seam. Draw at most four copies, only for the short lifetime of the skill.
-func _thread(origin: Vector2, end: Vector2, radius: float, t: float, released: bool, age := 1.0) -> void:
-	var path := Maps.delta(origin, end)
-	var length := path.length()
-	if length < 1.0:
-		return
-	var violet: Color = Paint.HERO.tsuki[3]
-	var gold := Paint.GOLD
-	var pale := Color("fff8d7")
-	var fade := 1.0 - t
-	var dir := path / length
-	var n := dir.orthogonal()
-	var facing := path.angle()
-	for shift: Vector2 in _wrap(origin, length + radius):
-		var a := origin + shift
-		var b := a + path
-		if not released:
-			var band := n * radius
-			_dither_polygon(PackedVector2Array([a + band, b + band, b - band, a - band]), violet.lerp(OUTLINE, .3), SPARSE)
-			for side: float in [-1.0, 1.0]:
-				var edge := band * side
-				_line(a + edge, b + edge, violet)
-				var lane := edge * (fade if motion else .35)
-				_line(a + lane, b + lane, gold if t > .5 else gold.lerp(OUTLINE, .3), 2)
-			_ring(b, radius, 1, gold, facing + PI, PI * .45)
-			_ring(b, radius - 2.0 * U, 1, pale, facing + PI, PI * .37)
-			if t > .6 and floori(_clock * 12.0) % 2 == 0:
-				_spark(b, violet, 2, pale)
-			continue
-		if age < FLASH:
-			_beam(a, b, 5, pale)
-			continue
-		_beam(a, b, 1 + 2 * roundi(2.0 * fade), _tone(violet, fade))
-		if fade > .3:
-			_beam(a, b, 1 + 2 * roundi(fade), gold)
-		if fade > .15:
-			_line(a, b, pale)
-		if motion:
-			for side: float in [-1.0, 1.0]:
-				var last := a
-				for j in range(1, 25):
-					var x := j / 24.0
-					var y := radius * fade * sin(x * PI) * sin((x + t) * 2.0 * TAU)
-					var next := a + dir * length * x + n * side * y
-					_line(last, next, _tone(violet, fade))
-					last = next
-			var p := a + path * fade * fade
-			_ring(p, radius * (.5 + .5 * fade), 1, _tone(pale, fade), facing, .39 * PI)
+		_disc(p, stats.radius, c.lerp(OUTLINE, .45), SPARSE)
+		# The mark at the center grows and blinks faster toward the impact.
+		if fraction < .7 or floori(_clock * 15.0) % 2 == 0:
+			var size := 1 + floori(fraction * 4.0)
+			var o := _cell(p)
+			for s in size + 1:
+				for corner: Vector2i in [Vector2i(s, size - s), Vector2i(-s, s - size)]:
+					_px(o + corner, light)
+					_px(o + Vector2i(corner.x, -corner.y), light)
+		if f.hero == "storm":
+			for j in 3:
+				var seed := floori(_clock * 15.0) * 7 + j
+				var at: Vector2 = Vector2.from_angle(_noise(seed) * TAU) * stats.radius
+				_bolt(p + at * .82, p + at * 1.06, seed, light, 1.5)
+		_ring(p, stats.radius, 1, c, angle)
+		_ring(p, stats.radius * (1 - fraction), 1, light, angle)
 
 
 func _effect(e: Dictionary, t: float, age: float) -> void:
@@ -777,40 +736,27 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			amount = 9
 			if fade > .3:
 				_ring(p, 31.0 + k * 18.0, 1, Paint.PALE if flash else WARD, 0, PI, 8, t * .5)
-		"thread":
-			_thread(p, e.point, e.radius, t, true, age)
-			return
 		"explosion", "kill":
 			var kind: String = e.get("kind", "")
-			var span := acos(.84) if kind == "kaze" else PI
 			var angle: float = e.get("dir", Vector2.RIGHT).angle()
 			size = float(e.get("radius", 77.0))
 			amount = 22
 			for shift in _wrap(p, size):
 				var q := p + shift
 				if flash:
-					if span < PI:
-						_ring(q, size * .5, 3, Paint.PALE, angle, span)
-					else:
-						_disc(q, size * (.45 if e.type == "explosion" else .2), Paint.PALE)
-						_spark(q, Paint.PALE, 6 if e.type == "kill" else 3, Color.WHITE)
+					_disc(q, size * (.45 if e.type == "explosion" else .2), Paint.PALE)
+					_spark(q, Paint.PALE, 6 if e.type == "kill" else 3, Color.WHITE)
 					continue
-				_ring(q, maxf(U, size * (.27 + .73 * k)), 1 + roundi(2.0 * fade), _tone(c, fade), angle, span)
+				_ring(q, maxf(U, size * (.27 + .73 * k)), 1 + roundi(2.0 * fade), _tone(c, fade), angle)
 				if fade > .35:
-					_ring(q, maxf(U, size * (.22 + .58 * k)), 1, c.lerp(Paint.PALE, .6), angle, span)
+					_ring(q, maxf(U, size * (.22 + .58 * k)), 1, c.lerp(Paint.PALE, .6), angle)
 				if kind == "storm" and fade > .3:
 					for j in 5:
 						var seed := floori(age * 15.0) * 5 + j
 						var ray := Vector2.from_angle(j * TAU / 5.0 + _noise(seed) * .9)
 						_bolt(q + ray * size * .15, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 2.0)
-				elif span < PI:
-					for i in 8:
-						var ray := Vector2.from_angle(angle + (i / 3.5 - 1.0) * span)
-						_line(q + ray * size * k * .42, q + ray * size * k, _tone(c, fade), 2)
-			if span < PI or flash:
+			if flash:
 				return
-			if kind == "akane":
-				rise = 60.0
 		"melee", "echo":
 			var a: float = e.dir.angle()
 			var sweep := float(e.get("radius", 78.0))

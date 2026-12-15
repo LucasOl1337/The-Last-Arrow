@@ -10,7 +10,7 @@ class Preview extends "res://ui/palette.gd":
 	const Rates := [.25, .5, 1.0]
 	const Dirs := ["Direita", "Diagonal inferior direita", "Baixo", "Diagonal inferior esquerda",
 			"Esquerda", "Diagonal superior esquerda", "Cima", "Diagonal superior direita"]
-	var actor := HEROES.find("tsuki")
+	var actor := HEROES.find("storm")
 	var action := Actions.find("ult")
 	var bearing := 0
 	var rate := 1
@@ -46,7 +46,7 @@ class Preview extends "res://ui/palette.gd":
 		impact = Cast.IMPACT_FRAME[who] if key == "ult" else -1
 		if key == "run":
 			key = "walk" if who == "mizu" else "running"
-		if key in ["aim", "shoot"] or (key == "ult" and who == "tsuki"):
+		if key in ["aim", "shoot"]:
 			key += Cast.ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
 		if key == "fall" and not clips.has("fall"):
 			key = "jump"
@@ -179,7 +179,7 @@ class Preview extends "res://ui/palette.gd":
 			draw_line(Vector2(470,178+i*50),Vector2(1524,178+i*50),Color("8ce6d00a"))
 		gradient(Rect2(457,156,1081,415),Color("07181c05"),Color(ink,.075))
 		label(HERO[who][1] if impact >= 0 else Titles[action], 487,194,34,PALE,BOLD)
-		var directional: bool = Actions[action] in ["aim", "shoot"] or (impact >= 0 and who == "tsuki")
+		var directional: bool = Actions[action] in ["aim", "shoot"]
 		var facing := "Esquerda" if bearing in [3,4,5] else "Direita"
 		label(Dirs[bearing] if directional else facing,488,229,21,MUTED)
 		label("%.0f ms" % (starts[-1]*1000),1307,193,25,TEXT,BOLD,200,RIGHT)

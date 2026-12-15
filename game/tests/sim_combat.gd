@@ -76,14 +76,6 @@ func _friendly_fire() -> void:
 	_check(not shot.stuck and not back.stuck and ally.catches == 0, "friendly shots pass through clash, dash and blade")
 	a._combat._blast(ally.pos, 0, "bomb", R.BOMB_RADIUS)
 	_check(ally.alive and a._combat.hits.is_empty() and mob.hp == 2, "no friendly splash or damage through spawn protection")
-	a = _arena("tsuki")
-	var f: Dictionary = a.state.fighters[0]
-	f.ult_point = Vector2(360, 768)
-	a._combat._arrow(0, "normal", Vector2(220, 768), Vector2.ZERO).stuck = true
-	a._combat._arrow(1, "bolt", Vector2(240, 768), Vector2.ZERO).stuck = true
-	a._combat._lunar_thread(f, R.HEROES.tsuki)
-	_check(f.ammo.size() == 4 and a.state.arrows.size() == 1 and a.state.arrows[0].owner == 1,
-			"Tsuki retrieves her own arrows but does not pull a teammate's ammo")
 
 
 func _projectiles() -> void:
@@ -136,7 +128,7 @@ func _powers() -> void:
 	for hero: String in R.ROSTER:
 		var a := _arena(hero)
 		var f: Dictionary = a.state.fighters[0]
-		var point := Vector2(340 if hero == "akane" else 150, 768)
+		var point := Vector2(150, 768)
 		a.state.fighters[1].pos = point
 		var mob := _mob(a, point, 5)
 		for i in 90:
@@ -144,7 +136,7 @@ func _powers() -> void:
 			a._combat.step()
 		_check(mob.hp == (3 if hero == "mizu" else 4), hero + ": one hit per power or echo")
 		_check(a.state.fighters[1].alive, hero + ": no friendly damage")
-		if hero in ["storm", "kaze"]:
+		if hero == "storm":
 			var shot := a._combat._arrow(1, "normal", point, Vector2.LEFT * R.SPEED)
 			a._combat._release(f, R.HEROES[hero])
 			_check(not shot.stuck and shot.owner == 1 and shot.vel.x < 0, hero + ": never neutralize allied shots")
@@ -183,9 +175,17 @@ func _shield() -> void:
 	a._combat.hazard(f)
 	_check(f.alive and f.shield, "dash and spawn protection take precedence over shield")
 	f.invuln = 0.0
+	a._runtime[0].dash = 3
+	a._runtime[0].dash_long = 6
+	a._combat.hazard(f)
+	a._runtime[0].dash = 0
+	a._runtime[0].dash_long = 0
+	_check(f.alive and not f.shield and _count(a, "shield_break") == 1, "the stretched part of a long dash does not dodge monsters")
+	f.shield = true
+	f.invuln = 0.0
 	a._combat.hazard(f)
 	a._combat.hazard(f)
-	_check(f.alive and not f.shield and _count(a, "shield_break") == 1, "shield breaks once, grace against persistent contact")
+	_check(f.alive and not f.shield and _count(a, "shield_break") == 2, "shield breaks once, grace against persistent contact")
 	f.invuln = 0.0
 	a._combat.hazard(f)
 	_check(not f.alive and a.events.back().cause == "monster", "hazard is immediate outside combat step")
@@ -202,8 +202,12 @@ func _shield() -> void:
 
 
 func _terrain() -> void:
-	for kind in ["bomb", "akane"]:
-		var a := _arena("akane", "ice_cave")
+	var calm := _arena("storm", "ice_cave")
+	calm.state.mode = "versus"
+	calm._combat._blast(Vector2(725, 796), 0, "storm", 92.0)
+	_check(calm.state.broken == 0 and _count(calm, "crack") == 0, "only bombs and drills break fragile tiles")
+	for kind in ["bomb"]:
+		var a := _arena("mizu", "ice_cave")
 		a.state.mode = "versus"
 		var shot := a._combat._arrow(1, "normal", Vector2(725, 797), Vector2.ZERO)
 		shot.stuck = true

@@ -10,7 +10,7 @@ const PROGRESS := "user://fendas.cfg"
 const DIFFICULTY := {"easy":"Fácil", "normal":"Normal", "hard":"Difícil"}
 const LAYOUT_LABEL := {"mouse":"Teclado e mouse", "classic":"Clássico", "platform":"Plataforma"}
 const DEFAULT_MATCH := {
-	"humans": 1, "bots": 1, "characters": ["mizu", "storm", "kaze", "akane"],
+	"humans": 1, "bots": 1, "characters": ["mizu", "storm", "mizu", "storm"],
 	"map": "moss", "mode": "versus", "difficulty": "normal", "target": 5,
 }
 const PAGE_FOCUS := {
@@ -665,7 +665,7 @@ func _confirm() -> void:
 
 func _credits() -> void:
 	_dialog("The Last Arrow", "Uma criação de Lucas Oliveira", 50, 171, 300)
-	var lines := ["Mizu  /  Storm Dragon  /  Kaze  /  Akane  /  Tsuki", "Música    ·    Iron Dragon",
+	var lines := ["Mizu  /  Storm Dragon", "Música    ·    Iron Dragon",
 			"Motor    ·    Godot Engine", "Tipografia    ·    Ark Pixel Font, de TakWolf",
 			"e Micro 5, de Sarah Cadigan-Fried", "Licenças disponíveis na pasta licenses do jogo."]
 	for i in lines.size():

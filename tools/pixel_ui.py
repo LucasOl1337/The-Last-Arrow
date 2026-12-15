@@ -21,12 +21,9 @@ ART = ROOT / "game/art"
 SOURCE = ART / "ui/raw"
 OUT = ART / "ui"
 
-HEROES = ["mizu", "storm", "kaze", "akane", "tsuki"]
+HEROES = ["mizu", "storm"]
 # Face crop inside the 384x384 portraits: left, top, size.
-FACES = {
-	"mizu": (148, 52, 164), "storm": (62, 14, 164), "kaze": (94, 30, 164),
-	"akane": (100, 28, 164), "tsuki": (72, 42, 164),
-}
+FACES = {"mizu": (148, 52, 164), "storm": (62, 14, 164)}
 PORTRAITS = {"card": 26, "row": 16}
 MAPS = ["moss", "totem", "canopy", "falls", "roots"]
 GRID = (480, 270)

@@ -7,7 +7,8 @@ extends SceneTree
 const Arena = preload("res://sim/arena.gd")
 const Maps = preload("res://sim/maps.gd")
 const R = preload("res://sim/rules.gd")
-const ROSTER := ["mizu", "storm", "kaze", "akane", "tsuki"]
+## Two heroes for four bots: they repeat, alternating which one starts.
+const ROSTER := ["mizu", "storm", "mizu", "storm", "mizu"]
 ## Deaths later than this are unavoidable: the middle is under 140 units wide.
 const LAST_STAND := 1.0
 

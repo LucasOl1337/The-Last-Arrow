@@ -10,7 +10,7 @@ const Campaign = preload("res://sim/campaign.gd")
 const Bot = preload("res://sim/bot.gd")
 const HEROES = R.HEROES
 const DT = R.DT
-const DEFAULT_ROSTER := ["mizu", "storm", "kaze", "akane"]
+const DEFAULT_ROSTER := ["mizu", "storm", "mizu", "storm"]
 
 var state: Dictionary = {}
 var events: Array = []
@@ -26,6 +26,8 @@ var _phase_ticks := 0
 var _chest_ticks := 0
 ## Chests still allowed this round. Negative means no limit.
 var _chests_left := -1
+## Ticks left before the last archer standing takes the round. -1 when idle.
+var _last_stand := -1
 ## Layouts the chosen arena deals, one per round.
 var _levels: Array = []
 ## Cracked cells already stepped on, with the ticks left before they give way.
@@ -89,6 +91,7 @@ func _round() -> void:
 	state.echoes.clear()
 	state.arrows.clear()
 	_chest_ticks = R.FIRST_CHEST
+	_last_stand = -1
 	_chests_left = state.fighters.size() + R.CHEST_BONUS if state.mode == "versus" else -1
 	for f: Dictionary in state.fighters:
 		var slot: int = (f.id + state.round - 1) % _map.starts.size()
@@ -323,10 +326,30 @@ func _score() -> void:
 			survivor = f.id
 	if alive > 1 and _phase_ticks > 0:
 		return
+	# A lone survivor waits a moment: an arrow already flying at them may still
+	# land, and then both fall and the round is a draw.
+	if alive == 1 and _phase_ticks > 0:
+		if _last_stand < 0:
+			_last_stand = R.LAST_STAND
+		_last_stand -= 1
+		if _last_stand > 0 and _threatened(survivor):
+			return
 	state.winner = survivor if alive == 1 else -1
 	if state.winner != -1:
 		state.fighters[survivor].score += 1
 	_finish(state.winner != -1 and state.fighters[survivor].score >= state.target)
+
+
+## Whether something lethal from a fallen rival is still in play: a flying
+## arrow or a delayed echo. Only then the round holds for the last stand.
+func _threatened(survivor: int) -> bool:
+	for a: Dictionary in state.arrows:
+		if not a.stuck and a.owner != survivor:
+			return true
+	for e: Dictionary in state.echoes:
+		if e.owner != survivor:
+			return true
+	return false
 
 
 func _finish(final: bool) -> void:

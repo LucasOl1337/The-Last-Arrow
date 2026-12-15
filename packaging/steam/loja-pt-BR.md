@@ -10,13 +10,10 @@ Você tem uma flecha. O rival está na plataforma de cima. Se errar, dá para co
 
 Em **The Last Arrow**, um acerto elimina. As bordas da arena se conectam, então dá para saltar por um lado e cair atrás de quem está mirando em você. Esquive na hora certa para capturar uma flecha em pleno voo ou apare o disparo com um golpe.
 
-### Cinco maneiras de virar o duelo
+### Duas maneiras de virar o duelo
 
 - **Mizu** atravessa a luta com um corte. Um instante depois, sua sombra repete o golpe.
 - **Storm Dragon** solta uma descarga elétrica ao redor do corpo.
-- **Kaze** usa uma rajada de vento para devolver as flechas de quem está à frente.
-- **Akane** marca um ponto da arena com um selo de fogo. Quem ficar por perto vai sentir a explosão.
-- **Tsuki** estende o Fio Lunar para atingir o adversário e recuperar as flechas presas no caminho.
 
 ### Escolha o ritmo da partida
 

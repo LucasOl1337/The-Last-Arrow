@@ -45,7 +45,7 @@ func _initialize() -> void:
 		frames.append(state)
 		effects.append_array(events)
 	)
-	var config := {"characters": ["kaze", "mizu"], "map": "roots", "mode": "last",
+	var config := {"characters": ["storm", "mizu"], "map": "roots", "mode": "last",
 		"target": 3, "difficulty": "hard", "seed": 88, "humans": 1, "bots": 3, "local_only": "omit"}
 	_check(guest.join("localhost") == ERR_INVALID_PARAMETER, "Endereço deve ser IPv4 numérico")
 	_check(guest.join("300.0.2.1") == ERR_INVALID_PARAMETER, "IPv4 inválido")
@@ -73,7 +73,7 @@ func _inputs() -> void:
 	var cfg: Dictionary = joins[0]
 	_check(cfg.map == "roots" and cfg.mode == "last" and cfg.target == 3 and cfg.seed == 88, "Regras da sala")
 	_check(cfg.humans == 2 and cfg.bots == 0 and not cfg.has("local_only"), "Somente regras do duelo")
-	_check(cfg.characters[0] == "kaze" and cfg.characters[1] == "mizu", "Personagens escolhidos")
+	_check(cfg.characters[0] == "storm" and cfg.characters[1] == "mizu", "Personagens escolhidos")
 	guest.send_input({"move": Vector2.LEFT, "aim": Vector2(0.6, -0.8), "shoot": true,
 		"shoot_held": true, "score": 99, "pos": Vector2.ZERO})
 	guest.send_input({"dash": true, "shoot_held": true})

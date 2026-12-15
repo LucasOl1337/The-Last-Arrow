@@ -2,7 +2,9 @@ extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
 const Effects := preload("res://render/effects.gd")
-const LOOT_NAMES := {"normal":"+2 FLECHAS", "bolt":"RAIO", "bomb":"BOMBA", "drill":"BROCA", "shield":"ESCUDO"}
+## Specials go first in the quiver, so the notice says what the next shot does.
+const LOOT_NAMES := {"normal":"+2 FLECHAS", "bolt":"PRÓXIMO TIRO: RAIO", "bomb":"PRÓXIMO TIRO: BOMBA",
+		"drill":"PRÓXIMO TIRO: BROCA", "shield":"ESCUDO"}
 const BROCA := [".#.", "###", ".##", "##.", ".#."]
 const SHIELD := [".###.", "#####", "##.##", ".###.", "..#.."]
 const HEART := [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
@@ -16,8 +18,8 @@ const WING := [
 const STAGES := 5
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "drill":"Broca", "stomp":"Pisada", "melee":"Corpo a corpo",
-	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "kaze":"Rajada", "akane":"Selo de Fogo",
-	"tsuki":"Fio Lunar", "curtain":"Cortina",
+	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga",
+	"curtain":"Cortina",
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
@@ -80,7 +82,8 @@ func record(events: Array) -> void:
 						continue
 				elif e.type == "boost":
 					desc = "IMPULSO"
-				_notices[e.actor] = {"text":desc, "until":_time + .60}
+				var hold := 1.6 if e.type in ["chest_open", "pickup"] and e.get("kind") not in ["normal", "shield"] else .60
+				_notices[e.actor] = {"text":desc, "until":_time + hold}
 			"kill":
 				_last = {"kind": FINISH.get(e.cause, "Abate"), "target": e.target, "actor": e.actor, "until": _time + 1.6}
 

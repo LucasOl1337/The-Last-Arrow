@@ -28,8 +28,7 @@ const NOTES := {
 	"mob_down":[294, 65, .25, .21],
 	"victory":[392, 784, .83, .05], "round":[440, 660, .51, .03],
 	"count":[333, 352, .16, .06], "start":[530, 1060, .30, .12],
-	"kaze":[1180, 304, .52, .38], "akane":[110, 592, .47, .18], "mizu":[220, 1240, .29, .15],
-	"tsuki":[392, 1176, .30, .04], "thread":[1568, 784, .42, .11],
+	"mizu":[220, 1240, .29, .15],
 	# Cracked ice giving way: a bright snap falling into rubble.
 	"crack":[1320, 180, .34, .72],
 	# A low, noisy groan as the closing curtain appears.
@@ -64,7 +63,7 @@ const URGENCY := {"wisp": 1, "seer": 2, "ram": 3, "queen": 4}
 # Minimum separation in 120 Hz simulation ticks. Several identical sounds
 # in the same mixer block would sum in phase, even on distinct game ticks.
 const SPACING := {"clash":8, "crack":10, "impact":5, "pickup":6, "explosion":8,
-		"jump":4, "dash":4, "shoot":3, "melee":4, "echo":6, "thread":9, "ult":6, "catch":4,
+		"jump":4, "dash":4, "shoot":3, "melee":4, "echo":6, "ult":6, "catch":4,
 		"shield_break":8, "mob_hit":5, "fall":6, "kill":10, "call":14}
 const VOICES := 20
 var _last_tick := -1
@@ -323,18 +322,14 @@ func record(events: Array, state: Dictionary) -> void:
 				else:
 					play(e.type, 1.0, -4.5 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
-				var family := "storm" if hero in ["storm", "akane"] else "mizu"
-				var pitch: float = {"kaze":1.15, "akane":.88, "tsuki":1.28}.get(hero, 1.0)
-				play(family + "_" + e.type, pitch)
+				var family := "storm" if hero == "storm" else "mizu"
+				play(family + "_" + e.type)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
 			"ult": play("storm_ult" if hero == "storm" else hero)
-			"thread":
-				play("thread")
-				play("thread", .5, -3)
 			"explosion":
 				if e.kind != "storm":
-					play("kaze" if e.kind == "kaze" else e.type, 1.07, -2)
+					play(e.type, 1.07, -2)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 2.0)
 			"catch", "clash": play(e.type, 1.0, -2.0 if _campaign else 2.0)
 			"jump", "impact": play(e.type, 1.0, -4.5)

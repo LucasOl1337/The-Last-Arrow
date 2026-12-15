@@ -12,10 +12,13 @@ func _initialize() -> void:
 	for id: String in R.ROSTER:
 		scores[id] = {"points": 0, "kills": 0, "shots": 0, "arrows": 0, "ults": 0,
 				"special": 0, "melee": 0, "stomps": 0, "wins": 0}
+	# Two heroes fill four seats, so each one plays twice per match.
 	for layout: String in ["moss", "totem", "roots"]:
-		var lineup: Array = R.ROSTER.duplicate()
+		var lineup: Array = []
+		for seat in 4:
+			lineup.append(R.ROSTER[seat % R.ROSTER.size()])
 		for j in lineup.size():
-			_match(layout, lineup.slice(0, 4))
+			_match(layout, lineup.duplicate())
 			lineup.push_back(lineup.pop_front())
 	for hero: String in scores:
 		print(hero, " ", scores[hero])

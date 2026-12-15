@@ -53,8 +53,11 @@ func curtain(reach: float) -> void:
 
 ## Monster contacts are resolved by the campaign after the combat tick, not
 ## queued for the next step (which would discard them along with old hits).
+## Like arrow catches, only the base dash dodges a monster; the stretch
+## granted by extra dodge buttons is plain movement.
 func hazard(f: Dictionary) -> void:
-	if f.alive and motion[f.id].dash == 0 and not _protected(f):
+	var m: Dictionary = motion[f.id]
+	if f.alive and m.dash <= m.get("dash_long", 0) and not _protected(f):
 		_kill(f, -1, "monster")
 
 
@@ -186,61 +189,14 @@ func _in_arc(f: Dictionary, p: Vector2, reach: float, threshold: float) -> bool:
 
 
 func _release(f: Dictionary, stats: Dictionary) -> void:
-	if f.hero == "tsuki":
-		_lunar_thread(f, stats)
-		return
-	if f.hero == "akane":
-		_blast(f.ult_point, f.id, "akane", stats.radius)
-		return
-	if f.hero == "storm":
-		_blast(f.pos, f.id, "storm", stats.radius)
-		if state.mode == "campaign":
-			return
-		for a: Dictionary in state.arrows:
-			if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
-				_sever(a, f)
-		return
-	# Kaze sends incoming arrows back down the chosen lane. No tracking.
-	events.append({"type": "explosion", "pos": f.pos, "actor": f.id, "dir": f.aim,
-			"kind": "kaze", "radius": stats.radius})
-	for other: Dictionary in _targets():
-		if _targetable(other, f.id) and _in_arc(f, other.pos, stats.radius, 0.84):
-			_hit(other, f.id, "kaze")
+	# Storm's discharge: a blast around the body that also severs the
+	# arrows already in flight inside its radius (not in the campaign).
+	_blast(f.pos, f.id, "storm", stats.radius)
 	if state.mode == "campaign":
 		return
 	for a: Dictionary in state.arrows:
-		if not a.stuck and a.owner != f.id and _in_arc(f, a.pos, stats.radius, 0.84):
-			events.append({"type": "clash", "pos": a.pos, "actor": f.id, "target": a.owner,
-					"kind": "kaze", "dir": f.aim})
-			a.owner = f.id
-			a.vel = f.aim * R.SPEED
-			a.angle = f.aim.angle()
-			a.hits = 0
-			a.age = 0.0
-
-
-# The thread follows the angle committed at wind-up. Project into one
-# unwrapped segment so the effect, hits and retrieval agree across a seam.
-func _lunar_thread(f: Dictionary, stats: Dictionary) -> void:
-	var length := Maps.delta(f.pos, f.ult_point).length()
-	events.append({"type":"thread", "actor":f.id, "kind":"tsuki", "pos":f.pos,
-			"point":f.ult_point, "radius":stats.radius})
-	for other: Dictionary in _targets():
-		if _targetable(other, f.id) and _on_thread(f, other.pos, length, stats.radius):
-			_hit(other, f.id, "tsuki")
-	for i in range(state.arrows.size() - 1, -1, -1):
-		var a: Dictionary = state.arrows[i]
-		if state.mode == "campaign" and a.owner != f.id and state.fighters[a.owner].alive:
-			continue
-		if a.stuck and _on_thread(f, a.pos, length, stats.radius) and _give(f, a.kind):
-			state.arrows.remove_at(i)
-			events.append({"type":"pickup", "actor":f.id, "kind":a.kind, "pos":a.pos})
-
-
-func _on_thread(f: Dictionary, point: Vector2, length: float, radius: float) -> bool:
-	var d := Maps.delta(f.pos, point)
-	var along := d.dot(f.aim)
-	return along >= 0 and along <= length and absf(d.cross(f.aim)) <= radius and grid.clear_line(f.pos, point)
+		if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
+			_sever(a, f)
 
 
 func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:
@@ -253,7 +209,7 @@ func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:
 		if Maps.delta(center, target.pos).length_squared() <= radius * radius and grid.clear_line(center, target.pos):
 			_hit(target, actor, kind)
 	# Cover absorbs this blast even when the blast destroys it.
-	if kind == "bomb" or kind == "akane":
+	if kind == "bomb":
 		_break_tiles(center, radius, actor)
 
 
@@ -314,7 +270,12 @@ func _fire(f: Dictionary) -> void:
 	var kind: String = f.ammo.pop_front()
 	# The arrow starts inside the shooter's body so firing flush against
 	# a wall cannot place the tip on the opposite side of a tile.
-	var a := _arrow(f.id, kind, f.pos + f.aim * 12.0, R.arrow_velocity(f))
+	# From the bow, unless a ceiling sits right above the body: then the body
+	# centre keeps the arrow on the shooter's side of the tile.
+	var origin := R.bow_point(f)
+	if not grid.clear_line(f.pos, origin):
+		origin = f.pos
+	var a := _arrow(f.id, kind, origin + f.aim * 12.0, R.arrow_velocity(f))
 	events.append({"type": "shoot", "pos": a.pos, "actor": f.id, "kind": kind,
 			"dir": a.vel.normalized()})
 
@@ -346,7 +307,12 @@ func _fall(a: Dictionary) -> void:
 	else:
 		p = y
 	a.pos = p
-	a.angle += R.DT * a.vel.x * 0.06
+	if a.vel == Vector2.ZERO:
+		# Settled: lie flat on the floor, head on the side it pointed to.
+		a.angle = 0.0 if cos(a.angle) >= 0.0 else PI
+	else:
+		# Falling: the head leads the drop, like a real arrow tumbling down.
+		a.angle = lerp_angle(a.angle, a.vel.angle(), 0.12)
 
 
 func _sever(a: Dictionary, f: Dictionary) -> void:
@@ -367,7 +333,7 @@ func _projectiles() -> void:
 			if a.age > 6.0 and state.mode == "headhunter":
 				state.arrows.remove_at(i)
 			continue
-		a.vel.y += (R.BOLT_GRAVITY if a.kind == "bolt" else R.GRAVITY) * R.DT
+		a.vel.y += R.arrow_gravity(a.kind, a.age) * R.DT
 		_seek(a, reach)
 		a.angle = a.vel.angle()
 		steps = maxi(steps, ceili(a.vel.length() * R.DT / 6.0))
@@ -492,7 +458,7 @@ func _contact(a: Dictionary) -> void:
 			return
 		if absf(d.x) > f.half.x + 3 or absf(d.y) > f.half.y + 2:
 			continue
-		if m.dash > 0:
+		if m.dash > m.get("dash_long", 0):
 			f.catches += 1
 			events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": a.kind,
 					"target": a.owner})
@@ -524,14 +490,16 @@ func _physical_loot() -> bool:
 	return state.mode == "campaign" or state.level.begins_with("rift")
 
 
-func _give(f: Dictionary, kind: String) -> bool:
+## Picked-up arrows go to the back of the quiver. A special arrow from a
+## chest (`next`) goes to the front, so the very next shot fires it.
+func _give(f: Dictionary, kind: String, next := false) -> bool:
 	if kind == "shield":
 		if f.get("shield", false):
 			return false
 		f.shield = true
 		return true
 	# Keep legacy quivers FIFO. In the rift, a special is ready immediately.
-	var priority := kind == "drill" or (kind != "normal" and _physical_loot())
+	var priority := kind == "drill" or (kind != "normal" and (next or _physical_loot()))
 	if f.ammo.size() >= R.MAX_AMMO:
 		var index: int = f.ammo.rfind("normal")
 		if kind == "normal" or index < 0:
@@ -595,7 +563,7 @@ func _pickups() -> void:
 				c.delay = LOOT_DELAY
 				events.append({"type": "chest_open", "pos": c.pos, "actor": f.id, "kind": c.kind, "physical": true})
 				break
-			if not _give(f, c.kind):
+			if not _give(f, c.kind, c.kind != "normal"):
 				continue
 			if c.kind == "normal":
 				_give(f, c.kind)

@@ -345,6 +345,10 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 				"plant": _devices[slot] >= 0 and not pad.independent_aim()}
 		for action in ["jump", "shoot", "melee", "ult", "dash"]:
 			frame[action] = keys.edges.has(action) or pad.edges.has(action)
+		# Dodge buttons held together stretch the dodge (see Rules.DASH_EXTRA).
+		var dodges: int = keys.sources.values().count("dash") + pad.sources.values().count("dash")
+		for n in [2, 3, 4]:
+			frame["dash_%d" % n] = dodges >= n
 		frame["jump_held"] = keys.held.has("jump") or pad.held.has("jump")
 		frame["shoot_held"] = keys.held.has("shoot") or pad.held.has("shoot")
 		frame["cancel"] = seat.cancel and not frame.shoot and not frame.shoot_held
@@ -358,7 +362,7 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 const RUMBLE := {
 	"shoot": [.16, .05, .046], "dash": [.31, .08, .073], "boost": [.38, .18, .082],
 	"catch": [.68, .28, .096], "ult": [.25, .46, .125], "kill": [.4, .64, .14],
-	"melee": [.28, .16, .065], "thread": [.5, .1, .08],
+	"melee": [.28, .16, .065],
 }
 
 
