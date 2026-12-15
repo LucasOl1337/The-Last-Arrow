@@ -271,7 +271,7 @@ func _dot(at: Vector2, size: int, color: Color) -> void:
 	draw_rect(Rect2(at - Vector2.ONE * floorf(size * 0.5) * _texel, Vector2.ONE * size * _texel), color)
 
 
-# A 1-texel circle without antialiasing.
+# A crisp 2-texel circle without antialiasing (matches effects.gd spawn rings).
 func _ring(center: Vector2, radius: int, color: Color) -> void:
 	var points := {}
 	for x in range(-radius, radius + 1):
@@ -279,7 +279,7 @@ func _ring(center: Vector2, radius: int, color: Color) -> void:
 		for p: Vector2i in [Vector2i(x, y), Vector2i(x, -y), Vector2i(y, x), Vector2i(-y, x)]:
 			points[p] = true
 	for p: Vector2i in points:
-		_dot(center + Vector2(p) * _texel, 1, color)
+		_dot(center + Vector2(p) * _texel, 2, color)
 
 
 func _aura(at: Vector2, action: String, f: Dictionary, t: float, tex: Texture2D,
