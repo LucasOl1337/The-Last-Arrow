@@ -245,6 +245,14 @@ func _test_versus_setup_and_variants() -> void:
 	await _frame()
 
 
+func _enter_world() -> void:
+	_check(not app.menu.items.any(func(i): return i.id == "stage"), "Sem mapa junto das regras")
+	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_F5)
+	_check(app.menu.page == "world", "Expedição passa pelo mapa depois dos arqueiros")
+
+
 func _test_campaign_12_gauntlets_dark_world() -> void:
 	var menu := app.menu
 	menu._activate("campaign")
@@ -264,6 +272,17 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	_check(int(menu.config.difficulty_tier) == 0 and not menu.config.hardcore, "Ciclo volta para Normal")
 
 	# 2. Verify all 12 Fendas selectable and launch Fenda 12 (King Reaper)
+	await _enter_world()
+	var group: Array = menu.config.characters.duplicate()
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_check(menu.config.stage == 2 and Campaign.stage_name_for(2) == "Portões Gêmeos", "Portões Gêmeos pelo controle")
+	for i in 6:
+		await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_check(menu.config.stage == 8 and menu.config.map == "ice_hall", "Salão dos Cristais 8/12")
+	await _pad(JOY_BUTTON_B)
+	_check(menu.page == "archers" and menu.config.characters == group and menu.confirmed[0], "Voltar mantém o grupo")
+	await _tap(KEY_F5)
+	_check(menu.page == "world" and menu.config.stage == 8, "Mapa mantém o foco")
 	var fendas_seen := {}
 	for _i in Campaign.TOTAL_STAGES:
 		fendas_seen[menu.config.stage] = Campaign.stage_name_for(menu.config.stage)
@@ -273,8 +292,6 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	menu.config.stage = 12
 	menu._sync_campaign_config()
 	await _frame()
-	await _tap(KEY_F5)
-	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 6)
 	_check(app.mode == "playing" and app.state.round == 12 and int(app.state.get("stage_count", 0)) == 12,
@@ -289,11 +306,10 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	await _frame()
 	_check(menu.campaign_expedition == "gauntlet" and menu.config.get("gauntlet", "") == "shadow_horde",
 			"Expedição Gauntlet seleciona Horda das Sombras")
+	await _enter_world()
 	menu._adjust("stage", 1)
 	await _frame()
 	_check(menu.config.get("gauntlet", "") == "archer_horde", "Segunda Horda: Horda dos Arqueiros")
-	await _tap(KEY_F5)
-	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 6)
 	_check(app.mode == "playing" and app.state.get("campaign_kind", "") == "gauntlet" and int(app.state.waves) == 6,
@@ -308,6 +324,7 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	await _frame()
 	_check(menu.campaign_expedition == "dark_world" and menu.config.mode == "dark_world",
 			"Expedição alterna para Mundo das Fendas")
+	await _enter_world()
 	var dw_seen := {}
 	for _i in DarkWorld.ORDER.size():
 		dw_seen[menu.config.get("dark_world", "")] = true
@@ -320,8 +337,6 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	menu.config.difficulty_tier = 2
 	menu._sync_campaign_config()
 	await _frame()
-	await _tap(KEY_F5)
-	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 6)
 	_check(app.mode == "playing" and app.state.mode == "dark_world"

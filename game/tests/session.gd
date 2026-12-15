@@ -240,6 +240,7 @@ func _campaign() -> void:
 	await _tap(KEY_F5)
 	await _tap(KEY_ENTER)
 	await _tap(KEY_F5)
+	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 2)
 	_check(app.state.map == "rift1" and app.state.fighters.size() == 1, "Campanha solo")
 	for wave in 3:

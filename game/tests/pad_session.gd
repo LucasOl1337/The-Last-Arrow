@@ -311,7 +311,7 @@ func _diagnostic() -> void:
 func _campaign_pads() -> void:
 	var menu := app.menu
 	var original: Dictionary = menu.config.duplicate(true)
-	await _taps([DOWN, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT])
+	await _taps([DOWN, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, RIGHT])
 	_check(menu.config.mode == "campaign" and menu.config.humans == 2 and menu.config.bots == 0, "campanha com dois humanos")
 	var before: Array = menu.config.characters.duplicate()
 	await _taps([JOY_BUTTON_RIGHT_SHOULDER, RIGHT], XBOX)

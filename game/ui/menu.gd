@@ -24,7 +24,7 @@ const PAGE_FOCUS := {
 	"title": "play", "setup": "go", "archers": "p0", "settings": "layout", "guide": "back",
 	"pause": "continue", "result": "again", "lan": "host", "waiting": "back",
 	"confirm": "back", "credits": "back", "test_pad": "back",
-	"variants": "v_0", "arena": "go",
+	"variants": "v_0", "arena": "go", "world": "go",
 }
 signal command(action: String)
 var page := "title"
@@ -312,6 +312,7 @@ func _draw() -> void:
 		"setup": _setup()
 		"archers": _archers()
 		"arena": _arena_page()
+		"world": _world()
 		"variants": _variants_page()
 		"settings": _settings()
 		"test_pad":
@@ -432,22 +433,9 @@ func _setup() -> void:
 	if coop:
 		var tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
 		var diff_title: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[tier]]
-		if campaign_expedition == "dark_world":
-			var dw_id: String = DarkWorld.ORDER[clampi(campaign_dw_idx, 0, DarkWorld.ORDER.size() - 1)]
-			var camp := DarkWorld.get_campaign(dw_id)
-			_heading("Mundo das Fendas", str(camp.subtitle))
-			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
-			_row("stage", "Ato %d/5" % (campaign_dw_idx + 1), str(camp.title), Rect2(left, 76, 178, 15), 130)
-		elif campaign_expedition == "gauntlet":
-			var gid: String = GAUNTLET_ORDER[clampi(campaign_gauntlet_idx, 0, GAUNTLET_ORDER.size() - 1)]
-			var g: Dictionary = Campaign.GAUNTLETS[gid]
-			_heading("Campanha  /  Gauntlets", str(g.subtitle))
-			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
-			_row("stage", "Horda %d/2" % (campaign_gauntlet_idx + 1), str(g.name), Rect2(left, 76, 178, 15), 116)
-		else:
-			_heading("Campanha  /  As 12 Fendas", "Fechem as 12 fendas, da Ponte ao Rei Ceifador. De 1 a 4 jogadores locais, sem fogo amigo.")
-			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
-			_row("stage", "Fenda %d/12" % config.stage, Campaign.stage_name_for(config.stage), Rect2(left, 76, 178, 15), 116)
+		_heading("Campanha", "Escolha a expedição e a dificuldade. O mapa vem depois dos arqueiros.")
+		_row("expedition", "Expedição", EXPEDITION_LABELS[campaign_expedition], Rect2(left, 58, 178, 15), 111)
+		_row("mode", "Desafio", diff_title, Rect2(left, 76, 178, 15), 96)
 	else:
 		_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
 		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 116)
@@ -455,12 +443,11 @@ func _setup() -> void:
 	_landmark(Rect2(left, 94, 178, 82))
 	if coop:
 		_row("humans", "Jogadores locais", str(config.humans), Rect2(left, 181, 178, 15), 60)
-		_row("expedition", "Expedição", EXPEDITION_LABELS[campaign_expedition], Rect2(left, 199, 178, 15), 102)
 		var tier2 := clampi(int(config.get("difficulty_tier", 0)), 0, 2)
 		var lives := "Lendário: sem vidas · chefes ferozes." if tier2 >= 2 else (
 				"Hardcore: sem vidas extras." if tier2 == 1 else "%d vidas extras por fase." % (2 + config.humans))
 		var revive_note := " Reviver aliado ativo." if campaign_expedition in ["dark_world", "gauntlet"] else " Aliados voltam na onda."
-		paragraph(lives + revive_note, left, 224, 178, PALE, 10)
+		paragraph(lives + revive_note, left, 210, 178, PALE, 10)
 	elif host_setup:
 		if config.mode != "headhunter":
 			_row("target", "Vitórias", str(config.target), Rect2(left, 181, 178, 15), 60)
@@ -564,7 +551,7 @@ func _archers() -> void:
 	_present_archers()
 	_button("back", "Voltar", Rect2(23, 236, 62, 21))
 	write(status if status else ("Start · Avançar" if using_pad else "F5 · Avançar"), 204, 250, RED if status else TEXT, 1, CENTER)
-	_button("go", "Começar" if _is_coop_config() else "Escolher arena", Rect2(337, 236, 120, 21), true)
+	_button("go", "Mapa do mundo" if _is_coop_config() else "Escolher arena", Rect2(337, 236, 120, 21), true)
 
 
 func _confirm_slot(requested: int) -> void:
@@ -634,6 +621,63 @@ func _scenery(r: Rect2, tint := Color.WHITE) -> void:
 func _landmark(r: Rect2) -> void:
 	box(r.grow(1), INK, GOLD)
 	_scenery(r)
+
+
+const CHART := preload("res://art/ui/px/chart.png")
+const ROUTE := [Vector2(34, 95), Vector2(63, 65), Vector2(100, 78), Vector2(142, 35),
+		Vector2(155, 66), Vector2(198, 101), Vector2(216, 49), Vector2(255, 26),
+		Vector2(285, 54), Vector2(319, 89), Vector2(355, 75), Vector2(395, 36)]
+
+
+func _world() -> void:
+	var route := ROUTE
+	var index: int = config.stage - 1
+	var title := Campaign.stage_name_for(config.stage)
+	var reached := _unlocked(config.hardcore)
+	var label := "Fenda"
+	match campaign_expedition:
+		"gauntlet":
+			route = [ROUTE[2], ROUTE[9]]
+			label = "Horda"
+			index = campaign_gauntlet_idx
+			title = Campaign.GAUNTLETS[config.gauntlet].name
+		"dark_world":
+			route = [ROUTE[1], ROUTE[3], ROUTE[5], ROUTE[8], ROUTE[11]]
+			label = "Ato"
+			index = campaign_dw_idx
+			title = DarkWorld.get_campaign(config.dark_world).title
+	var progress := "Escolha livre"
+	if campaign_expedition == "fendas":
+		progress = "Progresso: %d/12   ·   Escolha livre" % reached
+	else:
+		reached = route.size()
+	var difficulty: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[config.difficulty_tier]]
+	_heading(EXPEDITION_LABELS[campaign_expedition], difficulty + "   /   " + progress)
+	var origin := Vector2(24, 60)
+	box(Rect2(23, 59, 434, 134), DARK, GOLD)
+	draw_texture_rect(CHART, Rect2(origin, CHART.get_size()), false)
+	for i in range(1, route.size()):
+		var start: Vector2 = route[i-1]
+		var steps := ceili(start.distance_to(route[i]) / 5)
+		for j in steps:
+			var pos := origin + start.lerp(route[i], float(j) / steps).round()
+			disc(pos, 2, INK)
+			disc(pos, 1, GOLD if i < reached else MUTED)
+	for i in route.size():
+		var pos: Vector2 = origin + route[i]
+		var tone := GOLD if index == i else Color("b5ed7c") if i < reached else MUTED
+		if index == i:
+			ring(pos, 13, INK)
+			ring(pos, 12, GOLD)
+			gem(pos + Vector2(0,-17), 3, GOLD)
+		disc(pos, 10, INK)
+		disc(pos, 9, tone)
+		disc(pos, 8, tone if index == i else DARK)
+		write(str(i + 1), pos.x, pos.y + 4, DARK if index == i else tone, 1, CENTER)
+	_row("stage", "%s %02d / %02d" % [label, index + 1, route.size()], title, Rect2(90, 201, 300, 22), 210)
+	_button("back", "Voltar", Rect2(23, 236, 70, 22))
+	write("← → Escolher destino", 214, 251, PALE, 1, CENTER)
+	_button("go", "Começar", Rect2(337, 236, 120, 22), true)
 
 
 func _arena_page() -> void:
@@ -900,6 +944,15 @@ func _adjust(id: String, direction: int) -> void:
 			_:
 				prefs[id] = not prefs[id]
 		command.emit("preferences")
+	elif page == "world" and id == "stage":
+		match campaign_expedition:
+			"gauntlet":
+				campaign_gauntlet_idx = posmod(campaign_gauntlet_idx + direction, GAUNTLET_ORDER.size())
+			"dark_world":
+				campaign_dw_idx = posmod(campaign_dw_idx + direction, DarkWorld.ORDER.size())
+			_:
+				config.stage = 1 + posmod(config.stage - 1 + direction, Campaign.TOTAL_STAGES)
+		_sync_campaign_config()
 	elif page == "arena" and id == "map":
 		config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
 	elif page == "archers" and id.begins_with("p"):
@@ -924,15 +977,6 @@ func _adjust(id: String, direction: int) -> void:
 					_sync_campaign_config()
 				else:
 					config.mode = _cycle(Protocol.MODES if host_setup else LOCAL_MODES, config.mode, direction)
-			"stage":
-				match campaign_expedition:
-					"gauntlet":
-						campaign_gauntlet_idx = posmod(campaign_gauntlet_idx + direction, GAUNTLET_ORDER.size())
-					"dark_world":
-						campaign_dw_idx = posmod(campaign_dw_idx + direction, DarkWorld.ORDER.size())
-					_:
-						config.stage = 1 + posmod(config.stage - 1 + direction, Campaign.TOTAL_STAGES)
-				_sync_campaign_config()
 			"expedition":
 				campaign_expedition = _cycle(EXPEDITIONS, campaign_expedition, direction)
 				if campaign_expedition == "fendas":
@@ -965,7 +1009,7 @@ func _back() -> void:
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
 		"variants", "archers": open("setup")
-		"arena": open("archers")
+		"arena", "world": open("archers")
 		"waiting": command.emit("cancel_network")
 		"setup": open("lan" if host_setup else "title")
 		"result": command.emit("home")
@@ -994,8 +1038,8 @@ func _activate(id: String) -> void:
 				var missing := _pending()
 				open("archers", "P%d ainda não confirmou" % (missing + 1))
 				focus = "p%d" % missing
-			elif page == "archers" and not _is_coop_config():
-				open("arena")
+			elif page == "archers":
+				open("world" if _is_coop_config() else "arena")
 			else:
 				command.emit("host" if host_setup else "start")
 		"ip", "join":
@@ -1027,9 +1071,9 @@ func _key(action: String) -> void:
 		return
 	if page == "variants" and _variant_key(action):
 		return
-	if page == "arena" and action in ["left", "right"]:
+	if page in ["arena", "world"] and action in ["left", "right"]:
 		_set_focus("go")
-		_adjust("map", -1 if action == "left" else 1)
+		_adjust("stage" if page == "world" else "map", -1 if action == "left" else 1)
 		return
 	if page == "archers" and focus.begins_with("p"):
 		if action == "confirm":
@@ -1038,7 +1082,7 @@ func _key(action: String) -> void:
 		if action in ["left", "right"]:
 			_adjust(focus, -1 if action == "left" else 1)
 			return
-	if action == "quick" and page in ["setup", "archers", "arena"]:
+	if action == "quick" and page in ["setup", "archers", "arena", "world"]:
 		_activate("go")
 		return
 	if action in ["up", "down"]:
