@@ -31,14 +31,17 @@ const LOW := Vector2(17, 19)
 ## A dodge lasts DASH ticks, a third of a second like the classic arena
 ## archers. It bursts out at DASH_BURST times the hero's dash speed and fades
 ## by the same factor every tick down to DASH_FADE times on its last tick, so
-## most of the distance comes at the start and the end eases into a fall. A dodge
-## upward rises about as high as a jump. A fresh dodge press once DASH_CHORD ticks
-## have passed cancels it, keeping its speed but ending the catch and the
-## protection; the next dodge is then ready after DASH_REST.
+## most of the distance comes at the start and the end eases into a fall. A
+## dodge upward rises higher than a jump (see DASH_LIFT). A fresh dodge press
+## once DASH_CHORD ticks have passed cancels it, keeping its speed but ending
+## the catch and the protection; the next dodge is then ready after DASH_REST.
 const DASH := 40
 const DASH_BURST := 1.3
 const DASH_FADE := 0.2
 const DASH_REST := 0.42
+## The upward part of a dodge is this much stronger, so a dodge straight up
+## climbs clearly higher than a jump, as far as a dodge forward carries.
+const DASH_LIFT := 1.4
 ## Movement, tuned toward the classic arena archers: firm, short and precise.
 ## On ordinary floor the run reaches full speed in RUN_TICKS ticks, letting go
 ## stops it in STOP_TICKS and a reversal drops the old direction at once.

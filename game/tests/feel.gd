@@ -145,7 +145,7 @@ func _dodge_repeats() -> void:
 		_expect(f.vel.x < 0.0 and Maps.delta(Vector2(x, 0), f.pos).x <= 0.0, hero + ": turning out of a dodge has no drag")
 
 
-## The dodge bursts out and fades, an upward one rises about as high as a jump,
+## The dodge bursts out and fades, an upward one rises higher than a jump,
 ## and a fresh press cancels it keeping its speed.
 func _dodge_shape() -> void:
 	for hero: String in R.ROSTER:
@@ -161,16 +161,17 @@ func _dodge_shape() -> void:
 		a = _arena(hero, 1425.0)
 		f = a.state.fighters[0]
 		a.step([{"dash": true, "move": Vector2.UP}])
-		_expect(is_equal_approx(-f.vel.y, dash * R.DASH_BURST), hero + ": the dodge bursts out")
+		_expect(is_equal_approx(-f.vel.y, dash * R.DASH_BURST * R.DASH_LIFT), hero + ": the dodge bursts out")
 		_hold(a, {"move": Vector2.UP}, R.DASH - 1)
-		_expect(f.action == "dash" and absf(-f.vel.y - dash * R.DASH_FADE) < 1.0,
-				hero + ": the dodge fades to %.0f u/s on its last tick (%.0f)" % [dash * R.DASH_FADE, -f.vel.y])
+		var fade: float = dash * R.DASH_FADE * R.DASH_LIFT
+		_expect(f.action == "dash" and absf(-f.vel.y - fade) < 1.0,
+				hero + ": the dodge fades to %.0f u/s on its last tick (%.0f)" % [fade, -f.vel.y])
 		var rise := 0.0
 		for i in 120:
 			a.step([{"move": Vector2.UP}])
 			rise = maxf(rise, y - f.pos.y)
-		_expect(rise > jump * 0.75 and rise < jump * 1.1,
-				hero + ": a dodge upward rises about a jump (%.2f of %.2f tiles)" % [rise / Maps.TILE, jump / Maps.TILE])
+		_expect(rise > jump * 1.1 and rise < jump * 1.5,
+				hero + ": a dodge upward rises higher than a jump (%.2f of %.2f tiles)" % [rise / Maps.TILE, jump / Maps.TILE])
 		# A fresh press cancels: speed kept, no more catching, next dodge after the rest.
 		a = _arena(hero, 1500.0)
 		f = a.state.fighters[0]

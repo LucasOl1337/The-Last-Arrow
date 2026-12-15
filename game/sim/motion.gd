@@ -142,6 +142,8 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 	m.steer_lock = 0
 	m.jump_cut = false
 	f.vel = dir * stats.dash * R.DASH_BURST
+	if f.vel.y < 0.0:
+		f.vel.y *= R.DASH_LIFT
 	f.invuln = maxf(f.invuln, R.DASH * R.DT)
 	f.dash_cd = R.DASH_CD
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
