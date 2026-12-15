@@ -94,7 +94,18 @@ const CHEST_HALF := 43.3 * 0.5
 const ICE_PUSH := 1700.0
 const ICE_GRIP := 760.0
 const CRACK_FUSE := 36
-const ROSTER := ["mizu", "storm", "kazan", "nyx"]
+const ROSTER := ["mizu", "storm"]
+const SEATS := ROSTER + ROSTER
+
+
+static func lineup(saved: Variant) -> Array:
+	var picks := SEATS.duplicate()
+	if saved is Array:
+		for i in mini(saved.size(), picks.size()):
+			if saved[i] in ROSTER:
+				picks[i] = saved[i]
+	return picks
+
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
 ## Kazan surges through the air with phoenix fire; Nyx blinks through space.

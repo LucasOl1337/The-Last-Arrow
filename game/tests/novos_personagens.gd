@@ -35,6 +35,9 @@ func _check(ok: bool, msg: String) -> void:
 func _arena(hero: String, opponent := "mizu", level := "moss", mode := "versus") -> Arena:
 	var a := Arena.new()
 	a.setup({"humans": 2, "bots": 0, "characters": [hero, opponent], "map": level, "mode": mode, "seed": 17})
+	# Legacy regression fixture only. No gameplay configuration can request them.
+	a.state.fighters[0].hero = hero
+	a.state.fighters[1].hero = opponent
 	for i in R.COUNTDOWN:
 		a.step([])
 	for f: Dictionary in a.state.fighters:
@@ -206,6 +209,8 @@ func _four_hero_bot_match() -> void:
 	var a := Arena.new()
 	a.setup({"humans": 0, "bots": 4, "characters": ["mizu", "storm", "kazan", "nyx"],
 			"map": "totem", "mode": "versus", "difficulty": "hard", "target": 3, "seed": 77})
+	a.state.fighters[2].hero = "kazan"
+	a.state.fighters[3].hero = "nyx"
 	var ults := {"mizu": 0, "storm": 0, "kazan": 0, "nyx": 0}
 	var stuck_nyx := false
 	while a.state.phase != "matchover" and a.state.tick < 200 * R.HZ:

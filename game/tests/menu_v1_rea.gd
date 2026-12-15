@@ -122,7 +122,7 @@ func _test_cards_and_heroes() -> void:
 	_check(Palette.card_for("ice_storm") == Palette.MAP_CARDS.ice, "ice_storm resolve para card ice")
 	_check(Palette.backdrop_for("forge_anvil") == Palette.BACKDROPS.forge, "forge_anvil resolve para backdrop forge")
 	# 2. All 4 heroes have portraits and 2-line non-clipping descriptions on 4-player cards
-	_check(Palette.HEROES.size() == 4, "4 heróis no elenco")
+	_check(Palette.HEROES == ["mizu", "storm"], "Somente Mizu e Storm no elenco")
 	for h: String in ["mizu", "storm", "kazan", "nyx"]:
 		_check(Palette.HERO.has(h) and Palette.FACES.has(h), "Dados e retratos de %s" % h)
 		var wrapped := Palette.wrap_text(Palette.HERO[h][2], 150)
@@ -167,13 +167,13 @@ func _test_versus_setup_and_variants() -> void:
 	for req_map in ["forge", "court", "moon", "vessel", "abyss"]:
 		_check(seen_maps.has(req_map), "Nova arena %s acessível em Montar Partida" % req_map)
 
-	# Cycle all 4 heroes on P1
+	# Cycle twice on P1
 	var seen_heroes := {}
 	for _i in 4:
 		seen_heroes[menu.config.characters[0]] = true
 		menu._adjust("p0", 1)
 		await _frame()
-	_check(seen_heroes.size() == 4, "Todos os 4 heróis selecionáveis em Montar Partida")
+	_check(seen_heroes.size() == 2 and seen_heroes.has_all(Palette.HEROES), "Dois heróis em Montar Partida")
 
 	# Open Modificadores (89 Variantes) from Setup
 	menu._activate("variants")
@@ -393,7 +393,7 @@ func _test_lan_4_heroes_11_arenas() -> void:
 		lan_heroes[menu.config.characters[0]] = true
 		menu._adjust("p0", 1)
 		await _frame()
-	_check(lan_heroes.size() == 4, "Todos os 4 heróis disponíveis no Duelo em Rede")
+	_check(lan_heroes.size() == 2 and lan_heroes.has_all(Palette.HEROES), "Dois heróis no Duelo em Rede")
 	await _tap(KEY_ESCAPE)
 	await _tap(KEY_ESCAPE)
 	_check(menu.page == "title" and not menu.host_setup, "Retorno limpo do Duelo em Rede")

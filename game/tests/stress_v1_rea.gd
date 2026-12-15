@@ -1,13 +1,13 @@
 extends SceneTree
 
 ## Comprehensive v1.0.0 Stress Test Suite (Wave 3 · C3):
-## 1. Full Versus Matrix: 4 heroes x 11 arenas x 5 modes x variant presets
+## 1. Full Versus Matrix: 4 seats x 11 arenas x 5 modes x variant presets
 ##    (0 crashes, 0 NaN/INF, 0 softlocks, coherent scores, awards, valid replays,
 ##     strict 2x seed determinism).
 ## 2. Full PvE Matrix: 12 Fendas + 2 Gauntlets + 5 Dark World campaigns (incl. Boss Rush)
 ##    across all 3 difficulties (Normal / Hardcore / Lendario) with 4-hero squad
 ##    (measuring ms/step < 0.5 ms @ 120 Hz, 0 crashes/NaN).
-## 3. Full LAN Protocol Matrix: net/protocol.gd round-trip covering all 4 heroes,
+## 3. Full LAN Protocol Matrix: net/protocol.gd round-trip covering all 4 seats,
 ##    11 arenas, 11 arrows, 4 equipments, 5 orbs, and Team Deathmatch / Warlord modes.
 ## 4. Targeted Edge-Case Stress: ReturnAsGhosts + TeamReviver, abyss + Warlord ChalicePad,
 ##    space_orb + RotatePlatform, mirror/StealthArchers + DarkOverlay.
@@ -25,7 +25,7 @@ const GimmicksArt := preload("res://render/gimmicks_art.gd")
 
 const ALL_ARENAS := ["moss", "totem", "canopy", "falls", "roots", "ice", "forge", "court", "moon", "vessel", "abyss"]
 const ALL_VERSUS_MODES := ["versus", "last", "headhunter", "team_deathmatch", "warlord"]
-const ALL_HEROES := ["mizu", "storm", "kazan", "nyx"]
+const ALL_HEROES := ["mizu", "storm", "mizu", "storm"]
 const ALL_DIFFS := ["normal", "hardcore", "legendary"]
 
 var checks := 0
@@ -114,7 +114,7 @@ func _validate_state_finite(s: Dictionary, label: String) -> bool:
 
 
 # =============================================================================
-# 1. Versus Matrix: 11 Arenas x 5 Modes (all 4 heroes)
+# 1. Versus Matrix: 11 Arenas x 5 Modes (all 4 seats)
 # =============================================================================
 
 func _run_versus_match(cfg: Dictionary, max_ticks: int, record_replay: bool, label: String) -> Dictionary:
@@ -192,7 +192,7 @@ func _run_versus_match(cfg: Dictionary, max_ticks: int, record_replay: bool, lab
 
 
 func _test_versus_matrix() -> void:
-	# Full 11 arenas x 5 modes = 55 matches using all 4 heroes!
+	# Full 11 arenas x 5 modes = 55 matches using all 4 seats!
 	var idx := 0
 	for arena_id: String in ALL_ARENAS:
 		for mode: String in ALL_VERSUS_MODES:
@@ -222,9 +222,9 @@ func _test_versus_matrix() -> void:
 func _test_variant_presets_and_determinism() -> void:
 	# 1. Variant presets across diverse arenas (including procedural abyss & gimmicks)
 	var preset_cases := [
-		{"preset": "tournament_1v1", "map": "moss", "mode": "versus", "bots": 2, "chars": ["mizu", "kazan"], "seed": 4101},
-		{"preset": "tournament_1v1", "map": "moon", "mode": "last", "bots": 2, "chars": ["storm", "nyx"], "seed": 4102},
-		{"preset": "tournament_1v1", "map": "forge", "mode": "warlord", "bots": 2, "chars": ["kazan", "nyx"], "seed": 4103},
+		{"preset": "tournament_1v1", "map": "moss", "mode": "versus", "bots": 2, "chars": ["mizu", "mizu"], "seed": 4101},
+		{"preset": "tournament_1v1", "map": "moon", "mode": "last", "bots": 2, "chars": ["storm", "storm"], "seed": 4102},
+		{"preset": "tournament_1v1", "map": "forge", "mode": "warlord", "bots": 2, "chars": ["mizu", "storm"], "seed": 4103},
 		{"preset": "tournament_2v2", "map": "totem", "mode": "team_deathmatch", "bots": 4, "chars": ALL_HEROES, "teams": [0, 1, 0, 1], "seed": 4201},
 		{"preset": "tournament_2v2", "map": "vessel", "mode": "team_deathmatch", "bots": 4, "chars": ALL_HEROES, "teams": [0, 1, 0, 1], "seed": 4202},
 		{"preset": "tournament_2v2", "map": "abyss", "mode": "team_deathmatch", "bots": 4, "chars": ALL_HEROES, "teams": [0, 1, 0, 1], "seed": 4203},
@@ -257,7 +257,7 @@ func _test_variant_presets_and_determinism() -> void:
 			"variants": Variants.apply_preset("tournament_2v2")},
 		{"humans": 0, "bots": 4, "characters": ALL_HEROES, "map": "vessel", "mode": "headhunter", "match_length": "quick", "seed": 9005,
 			"variants": Variants.apply_preset("random_chaos", 9005)},
-		{"humans": 0, "bots": 2, "characters": ["kazan", "nyx"], "map": "ice", "mode": "last", "target": 3, "seed": 9006,
+		{"humans": 0, "bots": 2, "characters": ["mizu", "storm"], "map": "ice", "mode": "last", "target": 3, "seed": 9006,
 			"variants": Variants.apply_preset("tournament_1v1")},
 	]
 	for dc: Dictionary in det_cases:
@@ -332,7 +332,7 @@ func _test_pve_matrix() -> void:
 			})
 			var lbl := "Fenda%d[%s]" % [stage, diff]
 			_check(a.state.fighters.size() == 4 and a.state.monsters.size() >= 1,
-					"%s: 4 heroes & monsters spawned" % lbl)
+					"%s: 4 seats & monsters spawned" % lbl)
 			_simulate_pve_active(a, 120, lbl)
 			# Verify wave 1 -> wave 2 -> wave 3 progression on Fenda 1, 6, 12
 			if stage in [1, 6, 12]:
@@ -356,7 +356,7 @@ func _test_pve_matrix() -> void:
 			})
 			var lbl := "Gauntlet[%s/%s]" % [gid, diff]
 			_check(a.state.fighters.size() == 4 and a.state.waves == 6 and a.state.monsters.size() >= 3,
-					"%s: 4 heroes & 6-wave gauntlet initialized" % lbl)
+					"%s: 4 seats & 6-wave gauntlet initialized" % lbl)
 			for w in range(1, 7):
 				_simulate_pve_active(a, 75, "%s.w%d" % [lbl, w])
 				if a.state.phase == "playing":
@@ -377,7 +377,7 @@ func _test_pve_matrix() -> void:
 			})
 			var lbl := "DarkWorld[%s/%s]" % [cid, diff]
 			_check(a.state.fighters.size() == 4 and a.state.monsters.size() >= 1,
-					"%s: 4 heroes & room 1 spawned" % lbl)
+					"%s: 4 seats & room 1 spawned" % lbl)
 			for room_idx in range(1, camp.rooms.size() + 1):
 				_simulate_pve_active(a, 90, "%s.r%d" % [lbl, room_idx])
 				if a.state.phase == "playing":
@@ -400,8 +400,8 @@ func _test_pve_matrix() -> void:
 func _test_lan_protocol_matrix() -> void:
 	var wire := Protocol.new()
 
-	# A. All 4 heroes (pairs), all 11 arenas, all 5 modes in START config round-trip!
-	var hero_pairs := [["mizu", "storm"], ["kazan", "nyx"], ["mizu", "nyx"], ["storm", "kazan"]]
+	# A. All 4 seats (pairs), all 11 arenas, all 5 modes in START config round-trip!
+	var hero_pairs := [["mizu", "storm"], ["storm", "mizu"], ["mizu", "mizu"], ["storm", "storm"]]
 	var cfg_idx := 0
 	for arena_id: String in ALL_ARENAS:
 		for mode: String in ALL_VERSUS_MODES:
@@ -419,7 +419,7 @@ func _test_lan_protocol_matrix() -> void:
 
 	# B. All 11 arrow types + all 4 equipments + all 5 orbs + chest types in SNAPSHOT!
 	var arena := Arena.new()
-	arena.setup({"humans": 2, "bots": 0, "characters": ["kazan", "nyx"], "map": "moon", "mode": "versus", "seed": 8801})
+	arena.setup({"humans": 2, "bots": 0, "characters": ["mizu", "storm"], "map": "moon", "mode": "versus", "seed": 8801})
 	var s := arena.state
 	# Equip all 4 equipments across both fighters
 	s.fighters[0].shield = true
@@ -487,8 +487,8 @@ func _test_lan_protocol_matrix() -> void:
 
 	# C. Live 2-player bot matches over Protocol.SNAPSHOT in Team Deathmatch & Warlord (incl. abyss)!
 	for net_case: Dictionary in [
-		{"mode": "team_deathmatch", "map": "forge", "characters": ["mizu", "kazan"], "teams": [0, 1], "seed": 8901},
-		{"mode": "warlord", "map": "abyss", "characters": ["storm", "nyx"], "seed": 8902},
+		{"mode": "team_deathmatch", "map": "forge", "characters": ["mizu", "mizu"], "teams": [0, 1], "seed": 8901},
+		{"mode": "warlord", "map": "abyss", "characters": ["storm", "storm"], "seed": 8902},
 	]:
 		var na := Arena.new()
 		var cfg := net_case.duplicate(true)

@@ -15,7 +15,7 @@ const Trials = preload("res://sim/trials.gd")
 const Bot = preload("res://sim/bot.gd")
 const HEROES = R.HEROES
 const DT = R.DT
-const DEFAULT_ROSTER := ["mizu", "storm", "kazan", "nyx"]
+const DEFAULT_ROSTER := R.SEATS
 const VALID_MODES := ["versus", "last", "headhunter", "team_deathmatch", "warlord", "campaign", "dark_world", "trials"]
 
 var state: Dictionary = {}
@@ -62,7 +62,7 @@ func setup(config: Dictionary) -> void:
 	var difficulty: String = config.get("difficulty", "normal")
 	var target: int = config.get("target", 5)
 	var seed_value: int = config.get("seed", 1)
-	var roster: Array = config.get("characters", DEFAULT_ROSTER)
+	var roster := R.lineup(config.get("characters"))
 	_match_length = str(config.get("match_length", ""))
 	_campaign = null
 	_trials = null
@@ -136,7 +136,7 @@ func setup(config: Dictionary) -> void:
 	_combat = Combat.new(state, events, _runtime, _map, _rng, _gimmicks, active_v)
 	var teams := _resolve_teams(config.get("teams", []), count, mode)
 	for id in count:
-		var hero: String = roster[id] if id < roster.size() and HEROES.has(roster[id]) else DEFAULT_ROSTER[id]
+		var hero: String = roster[id]
 		var fighter := {"id": id, "hero": hero, "human": id < humans, "kills": 0,
 				"score": 0, "catches": 0, "stomps": 0, "team": teams[id]}
 		state.fighters.append(fighter)

@@ -268,7 +268,7 @@ func _command(action: String) -> void:
 			var t_info := Trials.info(t_idx)
 			var t_cfg := {
 				"mode": "trials", "humans": 1, "bots": 0, "map": t_info.map,
-				"characters": [menu.config.characters[0], "storm", "kazan", "nyx"],
+				"characters": [menu.config.characters[0]],
 				"trial_index": t_idx, "seed": 7000 + t_idx,
 			}
 			_start(t_cfg)

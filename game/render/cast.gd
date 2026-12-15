@@ -14,6 +14,12 @@ const TEXTURES := {
 	"kazan": preload("res://art/cast_px/kazan.png"),
 	"nyx": preload("res://art/cast_px/nyx.png"),
 }
+const COSTUMES := {
+	"mizu": [TEXTURES.mizu, preload("res://art/cast_px/mizu_p2.png"),
+		preload("res://art/cast_px/mizu_p3.png"), preload("res://art/cast_px/mizu_p4.png")],
+	"storm": [TEXTURES.storm, preload("res://art/cast_px/storm_p2.png"),
+		preload("res://art/cast_px/storm_p3.png"), preload("res://art/cast_px/storm_p4.png")],
+}
 const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kazan": 1, "nyx": 1}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
@@ -233,11 +239,11 @@ func _fighter(f: Dictionary) -> void:
 	elif team_id == 1:
 		slot = Color("ff7466")
 	var accent: Color = ACCENTS[id]
-	var tex: Texture2D = TEXTURES[id]
+	var tex: Texture2D = COSTUMES[id][f.id] if id in COSTUMES else TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
 	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
 	# player and hero, including new ones. The rim mask stays off: a second edge made
-	# the outline 2 px thick. Players are told apart by the HUD and name tags.
+	# the outline 2 px thick. Costumes and tags distinguish the participants.
 	var rim := Color.TRANSPARENT
 	var wall_shift := Vector2(wall * 2.0 * _texel, 0.0)
 	if action == "ult" and id == "nyx" and f.has("ult_point"):

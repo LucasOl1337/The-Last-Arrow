@@ -526,6 +526,9 @@ func _test_synergies_b4_b2_b1() -> void:
 	# 3. Nyx blink_target respects dynamic solid blocks (MoonGlassBlock / CataclysmBlock)
 	var nyx_a := Arena.new()
 	nyx_a.setup({"humans": 2, "bots": 0, "characters": ["nyx", "kazan"], "map": "moss", "seed": 17})
+	# Explicit historical fixture, not a selectable lineup.
+	nyx_a.state.fighters[0].hero = "nyx"
+	nyx_a.state.fighters[1].hero = "kazan"
 	for _i in R.COUNTDOWN:
 		nyx_a.step([])
 	nyx_a._gimmicks.clear()

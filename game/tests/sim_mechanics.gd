@@ -440,9 +440,9 @@ func _abilities() -> void:
 	_expect(_event(a, "ult").is_empty(), "cooldown holds after the discharge")
 
 
-## All four archers are in the roster; repeated picks still work cleanly.
+## Four independent seats, two playable archers.
 func _repeated_heroes() -> void:
-	_expect(R.ROSTER == ["mizu", "storm", "kazan", "nyx"], "roster holds all four archers")
+	_expect(R.ROSTER == ["mizu", "storm"], "two playable archers")
 	for count in [2, 3, 4]:
 		var a := Arena.new()
 		a.setup({"humans": 0, "bots": count, "seed": 11})
@@ -454,6 +454,12 @@ func _repeated_heroes() -> void:
 	same.setup({"humans": 1, "bots": 3, "seed": 5, "characters": ["storm", "storm", "storm", "storm"]})
 	_expect(same.state.fighters.all(func(f: Dictionary) -> bool: return f.hero == "storm"),
 			"four Storms share the arena")
+	var old := ["storm", "nyx", "kazan", "mizu"]
+	for mode in ["campaign", "dark_world", "versus", "team_deathmatch"]:
+		var legacy := Arena.new()
+		legacy.setup({"humans": 4, "bots": 0, "mode": mode, "characters": old})
+		_expect(legacy.state.fighters.map(func(f): return f.hero) == ["storm", "storm", "mizu", "mizu"], mode + " migrates old picks")
+	_expect(old == ["storm", "nyx", "kazan", "mizu"], "historical picks untouched")
 	var gone := Arena.new()
 	gone.setup({"humans": 2, "bots": 0, "seed": 5, "characters": ["kaze", "tsuki"]})
 	_expect(gone.state.fighters[0].hero == "mizu" and gone.state.fighters[1].hero == "storm",

@@ -6,7 +6,7 @@ const Cast = preload("res://render/cast.gd")
 const Effects = preload("res://render/effects.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
 const R = preload("res://sim/rules.gd")
-const HEROES := R.ROSTER
+const HEROES := ["mizu", "storm", "kazan", "nyx"]  # Include archived artwork.
 const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
 var failures := 0
 var checks := 0
@@ -180,6 +180,12 @@ func _background() -> void:
 func _run() -> void:
 	for i in HEROES.size():
 		_check_atlas(i)
+	for hero: String in R.ROSTER:
+		var hashes := {}
+		for tex: Texture2D in Cast.COSTUMES[hero]:
+			_check(tex.get_size() == Cast.TEXTURES[hero].get_size(), hero + " preserves frame geometry")
+			hashes[hash(tex.get_image().get_data())] = true
+		_check(hashes.size() == 4, hero + " has four distinct costumes")
 	_check_grid()
 	_check_markers()
 	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")

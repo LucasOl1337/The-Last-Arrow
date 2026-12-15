@@ -5,7 +5,7 @@ extends RefCounted
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
 const Arsenal = preload("res://sim/arsenal.gd")
-const VERSION := 0x544c4107
+const VERSION := 0x544c4108
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64

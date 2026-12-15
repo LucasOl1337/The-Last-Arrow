@@ -31,14 +31,17 @@ func _validation() -> void:
 	_check(Protocol.config({"target": 6}).is_empty(), "Placar inválido")
 	_check(Protocol.config({"seed": "123"}).is_empty(), "Tipo da semente")
 	for aid: String in Protocol.MAPS:
-		var mroom := Protocol.config({"map": aid, "characters": ["kazan", "nyx"]})
+		var mroom := Protocol.config({"map": aid, "characters": ["storm", "mizu"]})
 		_check(not mroom.is_empty() and wire.decode(wire.encode(Protocol.START, 1, mroom)).config.map == aid,
 				"Arena selecionável em rede: %s" % aid)
 	var room := Protocol.config({"seed": 0xffffffff, "map": "canopy"})
 	var start := wire.encode(Protocol.START, 1, room)
 	_check(wire.decode(start).config == room, "Configuração sem perda de precisão")
 	_check(Protocol.config({"characters": ["tsuki", "storm"]}).is_empty(), "Personagem removido recusado")
-	for pair: Array in [["storm", "mizu"], ["storm", "storm"], ["mizu", "mizu"], ["kazan", "nyx"], ["kazan", "kazan"], ["nyx", "nyx"]]:
+	for removed in ["nyx", "kazan"]:
+		_check(Protocol.config({"characters": [removed, "mizu"]}).is_empty(), "Recusar P1: " + removed)
+		_check(Protocol.config({"characters": ["storm", removed]}).is_empty(), "Recusar P2: " + removed)
+	for pair: Array in [["storm", "mizu"], ["storm", "storm"], ["mizu", "mizu"], ["mizu", "storm"]]:
 		var duel := Protocol.config({"characters": pair})
 		_check(duel.characters == pair + ["mizu", "storm"], "Vagas extras repetem o elenco")
 		_check(wire.decode(wire.encode(Protocol.START, 1, duel)).config == duel, "Dupla selecionável em rede: %s" % [pair])
@@ -68,19 +71,13 @@ func _validation() -> void:
 	body.events = [{"type": "explosion", "actor": 1, "pos": Vector2.ONE}]
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Explosão identificada para o áudio")
 	body.events = [{"type": "explosion", "actor": 1, "kind": "mizu", "pos": Vector2.ONE, "radius": 64.0}]
-	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Só bomba, Storm, Kazan e Nyx explodem")
+	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Mizu não produz explosão")
 	body.events[0].kind = "storm"
 	var blast := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
 	_check(not blast.is_empty() and blast.events[0].kind == "storm", "Descarga de Storm recebida")
-	body.events[0].kind = "kazan"
-	var kazan_blast := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
-	_check(not kazan_blast.is_empty() and kazan_blast.events[0].kind == "kazan", "Nova de Kazan recebida")
-	body.events[0].kind = "nyx"
-	body.events[0]["point"] = Vector2(120, 240)
-	var nyx_blast := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
-	_check(not nyx_blast.is_empty() and nyx_blast.events[0].kind == "nyx" and nyx_blast.events[0].point == Vector2(120, 240),
-			"Fenda de Nyx recebida com origem")
-	body.events[0].erase("point")
+	for removed in ["nyx", "kazan"]:
+		body.events[0].kind = removed
+		_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Recusar evento removido: " + removed)
 	body.events = [{"type": "kill", "actor": -1, "target": 1, "cause": "curtain", "pos": Vector2.ONE}]
 	var curtain := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
 	_check(not curtain.is_empty() and curtain.events[0].cause == "curtain" and curtain.events[0].actor == -1,

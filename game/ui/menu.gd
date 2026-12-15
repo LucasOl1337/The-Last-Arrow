@@ -18,7 +18,7 @@ const GAUNTLET_ORDER := ["shadow_horde", "archer_horde"]
 const DIFFICULTY := {"easy":"Fácil", "normal":"Normal", "hard":"Difícil"}
 const LAYOUT_LABEL := {"mouse":"Teclado e mouse", "classic":"Clássico", "platform":"Plataforma"}
 const DEFAULT_MATCH := {
-	"humans": 1, "bots": 1, "characters": ["mizu", "storm", "kazan", "nyx"],
+	"humans": 1, "bots": 1, "characters": Rules.SEATS,
 	"map": "moss", "mode": "versus", "difficulty": "normal", "target": 5,
 	"teams": [0, 1, 0, 1], "match_length": "standard", "variants": {"global": {}, "players": {}},
 }
@@ -273,6 +273,8 @@ func open(next: String, hint := "") -> void:
 		config.humans = 2
 		config.bots = 0
 		host_setup = true
+	if next == "setup":
+		config.characters = Rules.lineup(config.get("characters"))
 	page = next
 	_preview.visible = page == "setup"
 	_pose_start = _clock
@@ -865,7 +867,7 @@ func _confirm() -> void:
 
 func _credits() -> void:
 	_dialog("The Last Arrow", "Uma criação de Lucas Oliveira", 50, 171, 300)
-	var lines := ["Mizu  /  Storm Dragon  /  Kazan  /  Nyx", "Música    ·    Iron Dragon",
+	var lines := ["Mizu  /  Storm Dragon", "Música    ·    Iron Dragon",
 			"Motor    ·    Godot Engine", "Tipografia    ·    Ark Pixel Font, de TakWolf",
 			"e Micro 5, de Sarah Cadigan-Fried", "Licenças disponíveis na pasta licenses do jogo."]
 	for i in lines.size():

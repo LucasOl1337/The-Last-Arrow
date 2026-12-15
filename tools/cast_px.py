@@ -444,6 +444,29 @@ def write_table(tables: dict) -> None:
 	(OUT / "atlas.gd").write_text("\n".join(lines) + "\n")
 
 
+# P1 keeps the blue costume. Only fabric and armour change; never tint skin,
+# effects or the outline. The same sheets are used in selection and in play.
+COSTUMES = {
+	"mizu": ["213c68", "39659b", "5c8ec4"],
+	"storm": ["283476", "3c54a6", "388ef0", "1e5fd0", "56688e", "86a2c6", "b6d0e8"],
+}
+DYES = [
+	["732b39", "c34c42", "ff8169", "df4936", "935064", "cd8177", "ffc0a1"],
+	["25563c", "59973f", "b5ed7c", "73bf38", "456759", "87b875", "d2ebae"],
+	["512c70", "9654b0", "e7a7ff", "af60dc", "80598c", "b695cc", "ebccff"],
+]
+
+
+def costumes(hero: str) -> None:
+	source = Image.open(OUT / f"{hero}.png").convert("RGBA")
+	for slot, shades in enumerate(DYES, start=2):
+		colors = {tuple(bytes.fromhex(a + "ff")): tuple(bytes.fromhex(b + "ff"))
+			for a, b in zip(COSTUMES[hero], shades)}
+		result = source.copy()
+		result.putdata([colors.get(p, p) for p in source.getdata()])
+		result.save(OUT / f"{hero}_p{slot}.png", optimize=True)
+
+
 def main() -> None:
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 	parser.add_argument("--sheet", type=Path, help="folder for 6x contact sheets")
@@ -457,6 +480,7 @@ def main() -> None:
 			tables[hero] = cast_novos.bake_hero(hero, args.sheet)
 		else:
 			tables[hero] = bake(hero, clips[hero], args.sheet)
+			costumes(hero)
 	if any(h in cast_novos.NEW_HEROES for h in selected):
 		cast_novos.bake_portraits(args.sheet)
 	if not args.hero:
