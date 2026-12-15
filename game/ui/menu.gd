@@ -26,7 +26,7 @@ const PAGE_FOCUS := {
 	"title": "play", "setup": "go", "settings": "layout", "guide": "back",
 	"pause": "continue", "result": "again", "lan": "host", "waiting": "back",
 	"confirm": "back", "credits": "back", "test_pad": "back",
-	"variants": "v_0", "trials": "tr_0", "archives": "arch_back",
+	"variants": "v_0", "archives": "arch_back",
 }
 signal command(action: String)
 var page := "title"
@@ -74,8 +74,6 @@ var variant_cat := 0
 var variant_scroll := 0
 var variant_preset_idx := 0
 var variant_player_cursor := 0
-var trial_tier := 1
-var selected_trial := 0
 var archive_tab := 0
 var archive_scroll := 0
 var _archive_cache := {}
@@ -234,6 +232,8 @@ func _campaign_setup() -> void:
 
 
 func open(next: String, hint := "") -> void:
+	if next not in PAGE_FOCUS:
+		return
 	_stop_repeat()
 	var leaving_test := page == "test_pad"
 	if leaving_test:
@@ -253,8 +253,6 @@ func open(next: String, hint := "") -> void:
 		_trials_cache = Trials.summary()
 		_dw_progress_cache = DarkWorld.load_progress()
 		archive_scroll = 0
-	if next == "trials":
-		_trials_cache = Trials.load_progress()
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -279,12 +277,6 @@ func open(next: String, hint := "") -> void:
 	_preview.visible = page == "setup"
 	_pose_start = _clock
 	focus = PAGE_FOCUS.get(next, "back")
-	if next == "trials":
-		var base := (clampi(trial_tier, 1, 3) - 1) * 16
-		var sel := selected_trial if selected_trial >= base and selected_trial < base + 16 else base
-		focus = "tr_%d" % sel
-	if next == "result" and match_state.get("mode", "") == "trials":
-		focus = "next_trial" if int(match_state.get("trial", {}).get("index", 47)) < Trials.CATALOG.size() - 1 else "again"
 	if next == "settings" and (using_pad or combo):
 		focus = "pad_layout"
 	if next == "settings" and leaving_test:
@@ -323,7 +315,6 @@ func _draw() -> void:
 	match page:
 		"setup": _setup()
 		"variants": _variants_page()
-		"trials": _trials_page()
 		"archives": _archives_page()
 		"settings": _settings()
 		"test_pad":
@@ -339,7 +330,7 @@ func _draw() -> void:
 		"lan", "waiting": _network()
 		"confirm": _confirm()
 		"credits": _credits()
-	if not _keypad and page in ["variants", "trials", "archives"]:
+	if not _keypad and page in ["variants", "archives"]:
 		_bottom_hint()
 	elif using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits"]:
 		_bottom_hint()
@@ -365,10 +356,10 @@ func _title() -> void:
 	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
 	box(frame, Color("071b1cec"), Color("5283798c"), 2)
 	divider(240, 108, 44)
-	var title_ids := ["play", "campaign", "lan", "guide", "trials", "archives", "settings", "quit"]
-	var title_labels := ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Provas", "Arquivos", "Opções", "Sair"]
+	var title_ids := ["play", "campaign", "lan", "guide", "archives", "settings", "quit"]
+	var title_labels := ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Arquivos", "Opções", "Sair"]
 	for i in title_ids.size():
-		_button(title_ids[i], title_labels[i], Rect2(176, 113 + i * 16, 128, 14), i == 0, true)
+		_button(title_ids[i], title_labels[i], Rect2(176, 114 + i * 18, 128, 16), i == 0, true)
 	divider(240, 246, 44)
 	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
 			Color("c0d4c9"), 1, LEFT, INK)
@@ -736,9 +727,6 @@ func _pause() -> void:
 
 
 func _result() -> void:
-	if match_state.get("mode", "") == "trials":
-		_trial_result()
-		return
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
 	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
@@ -803,35 +791,6 @@ func _result() -> void:
 	_button("home", "Voltar ao menu", Rect2(175, next_y + 22, 130, 16), false, true)
 	if status:
 		write(status, 240, next_y - 3, HINT, 1, CENTER)
-
-
-func _trial_result() -> void:
-	var tr: Dictionary = match_state.get("trial", {})
-	var medal: String = str(tr.get("medal", "bronze"))
-	var medal_name: String = Trials.MEDAL_NAMES.get(medal, "Bronze")
-	var medal_c: Color = MEDAL_COLORS.get(medal, GOLD)
-	var time_str: String = Trials.format_ms(int(tr.get("elapsed_ms", 0)))
-	var title := "Prova Concluída!"
-	var sub := "%s   ·   %s" % [str(tr.get("name", "")), Trials.TIER_NAMES.get(int(tr.get("tier", 1)), "")]
-	_dialog(title, sub, 38, 186, 300)
-	write(time_str, 240, 112, PALE, 2, CENTER, CLEAR, INK)
-	gem(Vector2(180, 128), 5, medal_c)
-	write("Medalha: " + medal_name, 192, 132, medal_c)
-	if bool(tr.get("new_record", false)):
-		write("NOVO RECORDE!", 240, 146, HINT, 1, CENTER)
-	else:
-		write("Recorde: " + Trials.format_ms(int(tr.get("best_ms", 0))), 240, 146, MUTED, 1, CENTER)
-	tiny("Ouro %.2fs  ·  Diamante %.2fs  ·  Mestre %.2fs" % [
-		float(tr.get("gold_sec", 0.0)), float(tr.get("diamond_sec", 0.0)), float(tr.get("dev_sec", 0.0))
-	], 240, 160, TEXT, CENTER)
-	var has_next: bool = int(tr.get("index", 47)) < Trials.CATALOG.size() - 1
-	if has_next:
-		_button("next_trial", "Próxima Prova", Rect2(114, 170, 120, 19), true)
-		_button("again", "Repetir Prova", Rect2(246, 170, 120, 19))
-	else:
-		_button("again", "Repetir Prova", Rect2(180, 170, 120, 19), true)
-	_button("trials", "Lista de Provas", Rect2(114, 194, 120, 17))
-	_button("home", "Menu Principal", Rect2(246, 194, 120, 17), false, true)
 
 
 func _network() -> void:
@@ -987,7 +946,7 @@ func _back() -> void:
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
 		"variants": open("setup")
-		"trials", "archives": open("title")
+		"archives": open("title")
 		"waiting": command.emit("cancel_network")
 		"setup": open("lan" if host_setup else "title")
 		"result": command.emit("home")
@@ -999,27 +958,16 @@ func _activate(id: String) -> void:
 	if page == "variants":
 		_activate_variant_item(id)
 		return
-	if page == "trials":
-		_activate_trial_item(id)
-		return
 	if page == "archives":
 		_activate_archive_item(id)
 		return
 	match id:
 		"play": open("setup")
 		"campaign": _campaign_setup()
-		"trials":
-			if page == "result":
-				command.emit("open_trials")
-			else:
-				open("trials")
 		"guide", "settings", "credits", "lan", "test_pad", "variants", "archives": open(id)
 		"host": open("setup")
 		"back", "arch_back": _back()
 		"quit": open("confirm")
-		"next_trial":
-			selected_trial = clampi(int(match_state.get("trial", {}).get("index", 0)) + 1, 0, Trials.CATALOG.size() - 1)
-			command.emit("start_trial")
 		"go":
 			if not host_setup and _distribution.get("missing", 0) > 0:
 				status = "Conecte os controles ou reduza os jogadores."
@@ -1054,8 +1002,6 @@ func _key(action: String) -> void:
 		_back()
 		return
 	if page == "variants" and _variant_key(action):
-		return
-	if page == "trials" and _trial_key(action):
 		return
 	if page == "archives" and _archive_key(action):
 		return
@@ -1169,10 +1115,10 @@ func handle_event(e: InputEvent) -> void:
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _key("confirm")
 			KEY_F5: _key("quick")
 			KEY_Q:
-				if page in ["variants", "trials", "archives"]:
+				if page in ["variants", "archives"]:
 					_key("tab_prev")
 			KEY_E:
-				if page in ["variants", "trials", "archives"]:
+				if page in ["variants", "archives"]:
 					_key("tab_next")
 			KEY_T:
 				if page == "setup" and config.mode == "team_deathmatch" and focus.begins_with("p"):
@@ -1363,7 +1309,7 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_LEFT_SHOULDER:
 				if page == "setup":
 					_set_focus("mode")
-				elif page in ["variants", "trials", "archives"]:
+				elif page in ["variants", "archives"]:
 					_key("tab_prev")
 			JOY_BUTTON_RIGHT_SHOULDER:
 				if page == "setup":
@@ -1371,11 +1317,11 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 					if slot >= 0:
 						status = ""
 						_set_focus("p%d" % slot)
-				elif page in ["variants", "trials", "archives"]:
+				elif page in ["variants", "archives"]:
 					_key("tab_next")
 
 
-# --- Equipes, Modificadores (89 Variantes), Provas (48 Trials) & Arquivos ------
+# --- Equipes, Modificadores (89 Variantes), Arquivos ------
 
 func _toggle_team(slot: int) -> void:
 	if slot < 0 or slot >= 4:
@@ -1576,90 +1522,6 @@ func _variant_key(action: String) -> bool:
 				command.emit("navigate")
 				queue_redraw()
 				return true
-	return false
-
-
-func _trials_page() -> void:
-	var prog: Dictionary = _trials_cache if not _trials_cache.is_empty() else Trials.load_progress()
-	var records: Dictionary = prog.get("records", {})
-	var sum := Trials.summary_from(prog)
-	_heading("Provas de Precisão (%d/48)" % int(sum.completed),
-			"Destrua os alvos rápido. Medalhas: B:%d · O:%d · D:%d · M:%d" % [
-				int(sum.bronze), int(sum.gold), int(sum.diamond), int(sum.master)])
-	for t: int in [1, 2, 3]:
-		var r := Rect2(23 + (t - 1) * 146, 56, 140, 14)
-		var tid := "tier_%d" % t
-		items.append({"id": tid, "rect": to_units(r), "cycle": false})
-		var hot := focus == tid
-		var active: bool = trial_tier == t
-		box(r, Color("f1bf63") if hot else (Color("1a4440") if active else Color("091e22")),
-				PALE if hot else (GOLD if active else EDGE))
-		write(Trials.TIER_NAMES[t], r.get_center().x, r.position.y + 10,
-				DARK if hot else (GOLD if active else TEXT), 1, CENTER)
-	var list := Trials.by_tier(trial_tier)
-	var focused_trial: Dictionary = {}
-	for i in list.size():
-		var info: Dictionary = list[i]
-		var col := i / 8
-		var row := i % 8
-		var r := Rect2(23 + col * 220, 75 + row * 19, 214, 17)
-		var btn_id := "tr_%d" % info.index
-		items.append({"id": btn_id, "rect": to_units(r), "cycle": false})
-		var hot := focus == btn_id
-		if hot:
-			focused_trial = info
-		var rec: Dictionary = records.get(info.id, {})
-		var medal: String = str(rec.get("medal", ""))
-		var best_ms: int = int(rec.get("best_ms", 0))
-		box(r, RAISED if hot else Color("081d22e8"), GOLD if hot else (MEDAL_COLORS.get(medal, EDGE) if not medal.is_empty() else Color("34524d")))
-		if not medal.is_empty():
-			gem(Vector2(r.position.x + 8, r.position.y + 8), 3, MEDAL_COLORS.get(medal, GOLD))
-		else:
-			gem(Vector2(r.position.x + 8, r.position.y + 8), 2, EDGE, true)
-		write(info.tower_name, r.position.x + 16, r.position.y + 12, PALE if hot else TEXT)
-		var right_txt := Trials.format_ms(best_ms) if best_ms > 0 else "%d fl" % int(info.arrows)
-		tiny(right_txt, r.end.x - 5, r.position.y + 11, MEDAL_COLORS.get(medal, MUTED) if best_ms > 0 else MUTED, RIGHT)
-	if not focused_trial.is_empty():
-		var ft_txt := "%s  ·  %d flechas  ·  Ouro %.1fs  ·  Diam %.1fs  ·  Mestre %.2fs" % [
-			str(focused_trial.name), int(focused_trial.arrows),
-			float(focused_trial.gold_sec), float(focused_trial.diamond_sec), float(focused_trial.dev_sec),
-		]
-		tiny(ft_txt, 240, 236, PALE, CENTER)
-	_button("back", "Voltar", Rect2(23, 240, 74, 18))
-
-
-func _activate_trial_item(id: String) -> void:
-	if id == "back":
-		_back()
-		return
-	if id.begins_with("tier_"):
-		trial_tier = clampi(int(id.substr(5)), 1, 3)
-		var first_idx := (trial_tier - 1) * 16
-		focus = "tr_%d" % first_idx
-		queue_redraw()
-		return
-	if id.begins_with("tr_"):
-		selected_trial = clampi(int(id.substr(3)), 0, Trials.CATALOG.size() - 1)
-		command.emit("start_trial")
-
-
-func _trial_key(action: String) -> bool:
-	if action in ["tab_prev", "tab_next"]:
-		trial_tier = 1 + posmod(trial_tier - 1 + (1 if action == "tab_next" else -1), 3)
-		focus = "tr_%d" % ((trial_tier - 1) * 16)
-		command.emit("navigate")
-		queue_redraw()
-		return true
-	if action in ["left", "right"] and focus.begins_with("tr_"):
-		var idx := int(focus.substr(3))
-		var base := (trial_tier - 1) * 16
-		var local := idx - base
-		if local >= 0 and local < 16:
-			var other := local + 8 if local < 8 else local - 8
-			focus = "tr_%d" % (base + other)
-			command.emit("navigate")
-			queue_redraw()
-			return true
 	return false
 
 

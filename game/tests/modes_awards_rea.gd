@@ -64,22 +64,6 @@ func _ui_menus_end_to_end() -> void:
 	_check(app.menu.variant_cat == 1, "Trocar categoria no menu de Modificadores")
 	app.menu._activate("vpre_4")
 	_check(Variants.count_active(app.menu.config.variants) == 0, "Preset Limpar Tudo zera variantes")
-	# Open Trials -> switch tier -> start trial -> instant retry with R
-	app.menu.open("trials")
-	await process_frame
-	_check(app.menu.page == "trials", "Menu Provas aberto")
-	app.menu._activate("tier_2")
-	await process_frame
-	_check(app.menu.trial_tier == 2, "Trocar Tier nas Provas")
-	app.menu._activate("tr_16")
-	await process_frame
-	_check(app.mode == "playing" and app.state.mode == "trials" and app.state.trial.index == 16,
-			"Iniciar Prova pelo menu")
-	var retry_ev := InputEventKey.new()
-	retry_ev.keycode = KEY_R
-	retry_ev.pressed = true
-	app._input(retry_ev)
-	_check(app.state.tick == 0 and app.state.phase == "countdown", "Tecla R reinicia Prova instantaneamente")
 	# Open Archives -> cycle all 4 tabs
 	app._home()
 	app.menu.open("archives")

@@ -1,18 +1,17 @@
 extends SceneTree
 
 ## End-to-end v1.0.0 UI, Menu, HUD, Controller & Keyboard UX audit suite.
-## Covers: 5 Versus modes, 11 Arenas (960x540 backdrops + 320x156 cards), 4 Heroes,
+## Covers: 5 Versus modes, 11 Arenas (960x540 backdrops + 320x156 cards), 2 Heroes,
 ## 89 Modifiers (categories, presets, global & per-player), 12 Fendas + 2 Gauntlets
 ## + Dark World (5 campaigns incl. Boss Rush) + 3 Difficulties (Normal/Hardcore/Lendário),
-## 48 Trials (3 tiers, 2-column nav, instant restart, clean return), Archives (4 tabs),
-## and LAN Host setup (4 heroes + 11 arenas).
+## Title navigation without trials, Archives (4 tabs),
+## and LAN Host setup (2 heroes + 11 arenas).
 const Main := preload("res://main.gd")
 const Palette := preload("res://ui/palette.gd")
 const Rules := preload("res://sim/rules.gd")
 const Campaign := preload("res://sim/campaign.gd")
 const DarkWorld := preload("res://sim/dark_world.gd")
 const Variants := preload("res://sim/variants.gd")
-const Trials := preload("res://sim/trials.gd")
 const Protocol := preload("res://net/protocol.gd")
 
 var app: Main
@@ -98,9 +97,9 @@ func _run() -> void:
 	await _test_cards_and_heroes()
 	await _test_versus_setup_and_variants()
 	await _test_campaign_12_gauntlets_dark_world()
-	await _test_trials_48_and_restart()
+	await _test_title_navigation()
 	await _test_archives_tabs()
-	await _test_lan_4_heroes_11_arenas()
+	await _test_lan_2_heroes_11_arenas()
 
 	app.free()
 	await create_timer(.35).timeout
@@ -310,52 +309,29 @@ func _test_campaign_12_gauntlets_dark_world() -> void:
 	menu.campaign_expedition = "fendas"
 
 
-func _test_trials_48_and_restart() -> void:
+func _test_title_navigation() -> void:
 	var menu := app.menu
-	menu._activate("trials")
+	var expected := ["play", "campaign", "lan", "guide", "archives", "settings", "quit"]
+	menu.open("title")
 	await _frame()
-	_check(menu.page == "trials" and menu.trial_tier == 1 and menu.focus == "tr_0",
-			"Provas abre no Tier I com foco em tr_0")
-
-	# 2-column LEFT/RIGHT navigation
-	await _tap(KEY_RIGHT)
-	_check(menu.focus == "tr_8", "Seta direita salta para a coluna 2 das Provas")
-	await _tap(KEY_LEFT)
-	_check(menu.focus == "tr_0", "Seta esquerda retorna à coluna 1 das Provas")
-
-	# Cycle all 3 tiers (48 trials total)
-	await _pad(JOY_BUTTON_RIGHT_SHOULDER)
-	_check(menu.trial_tier == 2 and menu.focus == "tr_16", "RB troca para Tier II (tr_16)")
-	await _tap(KEY_E)
-	_check(menu.trial_tier == 3 and menu.focus == "tr_32", "E troca para Tier III (tr_32)")
-
-	# Launch trial #32, instant restart via R and via JOY_BUTTON_BACK, then finish and return to Trials list
-	await _tap(KEY_ENTER)
-	_step(Trials.TRIAL_COUNTDOWN + 6)
-	_check(app.mode == "playing" and app.state.mode == "trials" and int(app.state.trial.index) == 32,
-			"Prova Tier III (#32) iniciada")
-	var tick_before: int = app.state.tick
-	await _tap(KEY_R)
-	_check(app.mode == "playing" and app.state.tick < tick_before, "Tecla R reinicia Prova instantaneamente")
-	_step(Trials.TRIAL_COUNTDOWN + 6)
-	tick_before = app.state.tick
-	await _pad(JOY_BUTTON_BACK)
-	_check(app.mode == "playing" and app.state.tick < tick_before, "Select/Share reinicia Prova instantaneamente")
-	# Clear all targets to finish the trial cleanly
-	_step(Trials.TRIAL_COUNTDOWN + 2)
-	for t: Dictionary in app.state.targets:
-		t.alive = false
-	_step(4)
-	_step(60)
+	_check(menu.items.map(func(i): return i.id) == expected, "Ordem das opções do título")
+	for pad in [false, true]:
+		for step in [1, -1]:
+			for i in expected.size():
+				if pad:
+					await _pad(JOY_BUTTON_DPAD_DOWN if step > 0 else JOY_BUTTON_DPAD_UP)
+				else:
+					await _tap(KEY_DOWN if step > 0 else KEY_UP)
+				_check(menu.focus == expected[posmod(step * (i + 1), expected.size())], "Foco circular sem lacunas")
+	for obsolete in ["trials", "next_trial", "open_trials", "start_trial"]:
+		menu.open(obsolete)
+		menu._activate(obsolete)
+		await _frame()
+		_check(menu.page == "title" and app.mode == "home", "Rota indisponível: " + obsolete)
+	menu._activate("guide")
 	await _frame()
-	_check(app.mode == "result" and menu.page == "result", "Tela de resultado de Prova com medalha e recorde")
-	# Click Lista de Provas and verify clean reset of main mode + focus on current tier
-	menu._activate("trials")
-	await _frame()
-	_check(app.mode == "home" and menu.page == "trials" and menu.focus == "tr_32",
-			"Voltar à Lista de Provas limpa o estado da partida e preserva o foco no Tier III")
-	await _pad(JOY_BUTTON_B)
-	_check(menu.page == "title", "Botão B volta das Provas ao título")
+	_check(menu.page == "guide", "Como jogar continua acessível")
+	await _tap(KEY_ESCAPE)
 
 
 func _test_archives_tabs() -> void:
@@ -375,7 +351,7 @@ func _test_archives_tabs() -> void:
 	_check(menu.page == "title", "Esc retorna dos Arquivos ao título")
 
 
-func _test_lan_4_heroes_11_arenas() -> void:
+func _test_lan_2_heroes_11_arenas() -> void:
 	var menu := app.menu
 	menu._activate("lan")
 	await _frame()

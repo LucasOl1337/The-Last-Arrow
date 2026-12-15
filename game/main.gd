@@ -5,7 +5,6 @@ const Rules := preload("res://sim/rules.gd")
 const Arsenal := preload("res://sim/arsenal.gd")
 const Bosses := preload("res://sim/bosses.gd")
 const Awards := preload("res://sim/awards.gd")
-const Trials := preload("res://sim/trials.gd")
 const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
@@ -248,9 +247,6 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
-	if state.get("mode", "") == "trials" and ((key and event.keycode == KEY_R) or (pad and event.button_index == JOY_BUTTON_BACK)):
-		_start(active_config.duplicate(true))
-		return
 	players.handle_event(event)
 
 
@@ -263,18 +259,6 @@ func _command(action: String) -> void:
 			var config := menu.config.duplicate(true)
 			config.seed = randi()
 			_start(config)
-		"start_trial":
-			var t_idx := clampi(menu.selected_trial, 0, Trials.CATALOG.size() - 1)
-			var t_info := Trials.info(t_idx)
-			var t_cfg := {
-				"mode": "trials", "humans": 1, "bots": 0, "map": t_info.map,
-				"characters": [menu.config.characters[0]],
-				"trial_index": t_idx, "seed": 7000 + t_idx,
-			}
-			_start(t_cfg)
-		"open_trials":
-			_home()
-			menu.open("trials")
 		"host", "join": _connect_room(action)
 		"cancel_network":
 			_home()
