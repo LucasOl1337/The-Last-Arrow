@@ -20,12 +20,18 @@ import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_CAST = ROOT / "game/art/cast_px"
 OUT_UI = ROOT / "game/art/ui/px"
 OUT_PORTRAITS = ROOT / "game/art/portraits"
+PORTRAIT_SRC = ROOT / "tools/portrait_src"
+# Face crop inside the 384x384 PNG portrait sources: (left, top, size).
+PORTRAIT_FACES = {
+	"kazan": (96, 52, 224),
+	"nyx": (58, 52, 224),
+}
 SHEET_WIDTH = 512
 
 NEW_HEROES = ["kazan", "nyx"]
@@ -1247,306 +1253,24 @@ def bake_hero(hero: str, sheet_dir: Path | None = None) -> dict:
 	return table
 
 
-# ---------------------------------------------------------------------------
-# Painterly 3/4 Anime-Style Pixel Portraits (matching Mizu & Storm Dragon!)
-# Sculpted at 156x156 (3x) with rich painterly lighting & organic locks, then
-# box-reduced to 52x52 (20 colors) and 32x32 (16 colors) just like pixel_ui.py!
-# ---------------------------------------------------------------------------
-
-def _paint_poly(buf: np.ndarray, pts: list[tuple[float, float]], col: tuple[float, float, float], alpha: float = 1.0) -> None:
-	h, w = buf.shape[:2]
-	ys = [p[1] for p in pts]
-	ymin = max(0, int(math.floor(min(ys))))
-	ymax = min(h - 1, int(math.ceil(max(ys))))
-	n = len(pts)
-	c = np.array(col, dtype=np.float32)
-	for y in range(ymin, ymax + 1):
-		fy = y + 0.5
-		nodes = []
-		j = n - 1
-		for i in range(n):
-			yi, yj = pts[i][1], pts[j][1]
-			if (yi < fy <= yj) or (yj < fy <= yi):
-				nodes.append(pts[i][0] + (fy - yi) / (yj - yi) * (pts[j][0] - pts[i][0]))
-			j = i
-		nodes.sort()
-		for k in range(0, len(nodes) - 1, 2):
-			x0 = max(0, int(math.ceil(nodes[k] - 0.5)))
-			x1 = min(w - 1, int(math.floor(nodes[k + 1] + 0.5)))
-			if x0 <= x1:
-				if alpha >= 0.999:
-					buf[y, x0:x1 + 1] = c
-				else:
-					buf[y, x0:x1 + 1] = buf[y, x0:x1 + 1] * (1.0 - alpha) + c * alpha
-
-
-def _paint_ellipse(buf: np.ndarray, cx: float, cy: float, rx: float, ry: float,
-		col: tuple[float, float, float], ang: float = 0.0, alpha: float = 1.0, soft: float = 0.0) -> None:
-	h, w = buf.shape[:2]
-	ca, sa = math.cos(ang), math.sin(ang)
-	rm = max(rx, ry) + 2
-	y0, y1 = max(0, int(cy - rm)), min(h, int(cy + rm) + 1)
-	x0, x1 = max(0, int(cx - rm)), min(w, int(cx + rm) + 1)
-	if x0 >= x1 or y0 >= y1:
-		return
-	yy, xx = np.mgrid[y0:y1, x0:x1]
-	dx, dy = xx - cx, yy - cy
-	u = (dx * ca + dy * sa) / max(rx, 0.1)
-	v = (-dx * sa + dy * ca) / max(ry, 0.1)
-	d2 = u * u + v * v
-	mask = d2 <= 1.0
-	if not mask.any():
-		return
-	c = np.array(col, dtype=np.float32)
-	if soft > 0.0:
-		a = np.clip((1.0 - np.sqrt(np.clip(d2, 0, 1))) / soft, 0.0, 1.0) * alpha
-		a = np.where(mask, a, 0.0)[..., None]
-		buf[y0:y1, x0:x1] = buf[y0:y1, x0:x1] * (1.0 - a) + c * a
-	else:
-		a = alpha
-		sub = buf[y0:y1, x0:x1]
-		sub[mask] = sub[mask] * (1.0 - a) + c * a
-
-
-def _paint_stroke(buf: np.ndarray, x0: float, y0: float, x1: float, y1: float,
-		r0: float, r1: float, col: tuple[float, float, float], alpha: float = 1.0) -> None:
-	steps = max(2, int(math.hypot(x1 - x0, y1 - y0) * 1.4))
-	for i in range(steps + 1):
-		t = i / steps
-		_paint_ellipse(buf, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t,
-				r0 + (r1 - r0) * t, r0 + (r1 - r0) * t, col, 0.0, alpha)
-
-
-def render_portrait_kazan_hi() -> Image.Image:
-	"""Painterly 3/4 close-up anime portrait of Kazan (Forjador das Brasas) at 156x156."""
-	S = 156
-	yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
-	buf = np.zeros((S, S, 3), dtype=np.float32)
-
-	# Rich volcanic crimson-obsidian atmospheric gradient (firelight from lower-left!)
-	d_fire = np.hypot((xx - 26) * 0.85, (yy - 130) * 0.78) / 145.0
-	t = np.clip(d_fire, 0.0, 1.0)[..., None]
-	bg_hot = np.array([218, 72, 28], dtype=np.float32)
-	bg_mid = np.array([105, 22, 24], dtype=np.float32)
-	bg_dark = np.array([22, 13, 20], dtype=np.float32)
-	buf[:] = np.where(t < 0.45,
-			bg_hot * (1 - t / 0.45) + bg_mid * (t / 0.45),
-			bg_mid * (1 - (t - 0.45) / 0.55) + bg_dark * ((t - 0.45) / 0.55))
-
-	# Swirling fiery embers & flame ribbons in background (like Storm's lightning swirl!)
-	for (x0, y0, x1, y1, r0, r1, col, a) in [
-		(105, 140, 148, 40, 26, 8, (190, 42, 26), 0.7),
-		(115, 120, 152, 18, 16, 4, (242, 112, 34), 0.8),
-		(122, 95, 146, 36, 9, 2, (255, 208, 86), 0.85),
-		(8, 135, 36, 18, 22, 6, (165, 34, 24), 0.65),
-		(16, 95, 44, 10, 11, 3, (245, 130, 40), 0.75),
-	]:
-		_paint_stroke(buf, x0, y0, x1, y1, r0, r1, col, a)
-
-	# Obsidian high-collar mantle & blazing phoenix scarf at lower edge
-	_paint_poly(buf, [(0, 156), (0, 118), (44, 112), (118, 120), (156, 132), (156, 156)], (28, 22, 32))
-	_paint_poly(buf, [(8, 156), (20, 126), (76, 122), (124, 134), (138, 156)], (52, 44, 62))
-	_paint_poly(buf, [(0, 146), (26, 118), (94, 128), (110, 152), (16, 156)], (188, 40, 30))
-	_paint_stroke(buf, 14, 134, 98, 142, 8, 4, (242, 96, 36), 0.9)
-	_paint_stroke(buf, 22, 130, 82, 135, 4, 2, (255, 198, 76), 0.85)
-
-	# Back dark volcanic hair mass (windswept right!)
-	_paint_poly(buf, [(12, 92), (18, 30), (66, 8), (116, 20), (136, 66), (122, 118), (22, 116)], (24, 18, 28))
-	_paint_poly(buf, [(86, 22), (130, 16), (144, 52), (118, 74)], (44, 34, 50))
-	_paint_poly(buf, [(102, 54), (146, 56), (132, 96), (104, 94)], (34, 26, 40))
-
-	# Neck & strong 3/4 anime face (angled right, just like Mizu's composition!)
-	_paint_poly(buf, [(46, 112), (86, 112), (82, 136), (48, 132)], (146, 84, 62))
-	_paint_poly(buf, [(48, 112), (72, 112), (70, 130), (50, 128)], (218, 144, 98))
-
-	# Sculpted 3/4 face plane: bright warm firelight from left, rich warm shadow on right!
-	face_pts = [(36, 56), (98, 52), (110, 78), (104, 104), (82, 128), (58, 127), (38, 102)]
-	_paint_poly(buf, face_pts, (236, 162, 110))
-	# Warm glowing left cheek highlight
-	_paint_poly(buf, [(40, 74), (66, 74), (68, 116), (52, 118), (40, 98)], (250, 190, 132), 0.85)
-	# Deep warm shadow plane on right cheek & under chin
-	_paint_poly(buf, [(88, 66), (110, 76), (104, 105), (82, 128), (74, 114), (86, 92)], (168, 94, 68), 0.85)
-	_paint_poly(buf, [(58, 121), (84, 122), (80, 129), (60, 128)], (134, 72, 52), 0.9)
-
-	# Nose ridge + cast shadow + determined anime mouth!
-	_paint_poly(buf, [(84, 76), (91, 95), (82, 97), (80, 82)], (178, 104, 74), 0.85)
-	_paint_stroke(buf, 82, 76, 86, 93, 2.2, 1.5, (255, 224, 164), 0.8)
-	_paint_stroke(buf, 64, 109, 88, 107, 1.8, 1.3, (124, 58, 44), 0.95)
-	_paint_stroke(buf, 70, 113, 82, 112, 1.4, 1.0, (176, 102, 72), 0.65)
-
-	# SCULPTED GOLDEN PHOENIX HALF-MASK / BROW CROWN (iconic Kazan motif!)
-	# Cast shadow of mask on upper cheeks
-	_paint_poly(buf, [(36, 62), (110, 58), (110, 76), (86, 82), (62, 76), (36, 76)], (84, 34, 28), 0.72)
-	# Sweeping gilded beak-helm crown & wing brow fins
-	_paint_poly(buf, [(22, 52), (44, 22), (82, 16), (114, 34), (116, 62), (92, 64), (78, 52), (50, 64)], (146, 82, 36))
-	_paint_poly(buf, [(26, 48), (48, 24), (82, 20), (110, 36), (112, 58), (90, 58), (78, 48), (52, 58)], (248, 158, 44))
-	# Bright solar gold bevel on lit left-top crest
-	_paint_poly(buf, [(34, 46), (52, 26), (80, 22), (96, 32), (76, 42), (48, 50)], (255, 224, 104), 0.9)
-	# Sweeping beak nose-guard down center bridge
-	_paint_poly(buf, [(74, 34), (89, 34), (92, 66), (83, 84), (73, 66)], (250, 166, 46))
-	_paint_poly(buf, [(76, 36), (84, 36), (85, 64), (82, 78), (76, 62)], (255, 232, 122))
-	_paint_stroke(buf, 79, 36, 81, 68, 1.8, 1.0, (255, 248, 214), 0.9)
-	# Phoenix flame wing horns flaring off the helm!
-	_paint_poly(buf, [(32, 46), (8, 16), (48, 28), (42, 46)], (242, 92, 34))
-	_paint_poly(buf, [(32, 42), (16, 22), (44, 32)], (255, 214, 88))
-	_paint_poly(buf, [(104, 36), (138, 12), (116, 48)], (242, 92, 34))
-	_paint_poly(buf, [(106, 36), (128, 20), (114, 44)], (255, 214, 88))
-
-	# FIERCE SLANTED BLAZING ANIME EYES!
-	# Left eye (closer, larger)
-	_paint_poly(buf, [(46, 67), (73, 72), (70, 82), (49, 80)], (28, 14, 18))
-	_paint_poly(buf, [(50, 71), (70, 74), (67, 80), (52, 78)], (246, 114, 34))
-	_paint_ellipse(buf, 62, 75.5, 5.2, 4.0, (255, 228, 96))
-	_paint_ellipse(buf, 63, 75.0, 2.5, 2.2, (255, 250, 224))
-	_paint_stroke(buf, 44, 65, 74, 71, 2.8, 2.2, (20, 10, 14))
-	# Right eye (3/4 foreshortened)
-	_paint_poly(buf, [(92, 71), (110, 66), (108, 78), (93, 80)], (28, 14, 18))
-	_paint_poly(buf, [(94, 73), (107, 69), (106, 76), (95, 78)], (246, 114, 34))
-	_paint_ellipse(buf, 101, 74.0, 4.0, 3.6, (255, 228, 96))
-	_paint_ellipse(buf, 101.5, 73.5, 2.0, 1.8, (255, 250, 224))
-	_paint_stroke(buf, 91, 70, 111, 64, 2.6, 2.0, (20, 10, 14))
-
-	# Windswept dark hair strands falling past cheek & temple + ember rim highlights!
-	for (pts, col) in [
-		([(16, 48), (44, 52), (40, 104), (24, 118), (10, 88)], (24, 18, 28)),
-		([(22, 54), (38, 58), (34, 98), (24, 102)], (52, 42, 58)),
-		([(106, 54), (124, 52), (126, 96), (108, 108), (110, 78)], (24, 18, 28)),
-		([(24, 58), (30, 62), (27, 94), (22, 92)], (242, 104, 38)),  # firelight rim on hair!
-	]:
-		_paint_poly(buf, pts, col)
-
-	# Glowing floating embers in foreground!
-	for ex, ey, er, ec in [
-		(18, 30, 3.0, (255, 232, 112)), (134, 42, 3.2, (255, 248, 214)),
-		(140, 82, 2.6, (248, 134, 40)), (16, 110, 2.8, (255, 220, 96)),
-		(126, 118, 3.0, (255, 168, 48)), (42, 14, 2.4, (255, 248, 214)),
-	]:
-		_paint_ellipse(buf, ex, ey, er * 2.2, er * 2.2, (242, 92, 32), 0, 0.45, soft=0.9)
-		_paint_ellipse(buf, ex, ey, er, er, ec)
-
-	return Image.fromarray(np.clip(buf, 0, 255).astype(np.uint8), mode="RGB")
-
-
-def render_portrait_nyx_hi() -> Image.Image:
-	"""Painterly 3/4 close-up anime portrait of Nyx (Sentinela Lunar) at 156x156."""
-	S = 156
-	yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
-	buf = np.zeros((S, S, 3), dtype=np.float32)
-
-	# Deep astral twilight gradient with luminous moon-aura from upper-right!
-	d_moon = np.hypot((xx - 122) * 0.85, (yy - 34) * 0.85) / 140.0
-	t = np.clip(d_moon, 0.0, 1.0)[..., None]
-	c_hi = np.array([152, 114, 224], dtype=np.float32)
-	c_mid = np.array([56, 36, 106], dtype=np.float32)
-	c_lo = np.array([16, 11, 34], dtype=np.float32)
-	buf[:] = np.where(t < 0.42,
-			c_hi * (1 - t / 0.42) + c_mid * (t / 0.42),
-			c_mid * (1 - (t - 0.42) / 0.58) + c_lo * ((t - 0.42) / 0.58))
-
-	# Ethereal crescent nebula arc & turquoise astral wisp in background!
-	_paint_ellipse(buf, 126, 38, 36, 36, (204, 166, 255), 0, 0.35, soft=0.7)
-	_paint_stroke(buf, 12, 128, 52, 22, 18, 6, (52, 198, 212), 0.32)
-	_paint_stroke(buf, 108, 138, 148, 56, 16, 5, (148, 106, 218), 0.42)
-
-	# Draped mystical hood framing her 3/4 face (angled slightly left, like Storm!)
-	_paint_poly(buf, [(12, 156), (14, 72), (34, 26), (78, 8), (122, 24), (142, 74), (146, 156)], (24, 15, 48))
-	# Lit lavender-violet hood folds sweeping down both sides
-	_paint_poly(buf, [(16, 146), (20, 74), (40, 30), (76, 14), (72, 34), (38, 76), (34, 146)], (78, 52, 136))
-	_paint_poly(buf, [(96, 20), (124, 34), (138, 78), (140, 146), (118, 146), (116, 78), (94, 36)], (52, 34, 98))
-	_paint_stroke(buf, 36, 36, 76, 16, 5, 3, (176, 138, 236), 0.85)
-	_paint_stroke(buf, 78, 16, 118, 38, 4, 2.5, (218, 192, 255), 0.75)
-
-	# Starry midnight inner hood cavity
-	_paint_ellipse(buf, 74, 82, 46, 54, (18, 16, 44))
-	for rx, ry in [(38, 62), (108, 58), (40, 108), (112, 104), (54, 44), (96, 44)]:
-		_paint_ellipse(buf, rx, ry, 2.0, 2.0, (244, 220, 140))
-
-	# High turquoise-lavender astral collar & silver crescent clasp
-	_paint_poly(buf, [(24, 156), (34, 126), (118, 126), (132, 156)], (26, 20, 52))
-	_paint_poly(buf, [(36, 156), (48, 130), (106, 130), (118, 156)], (28, 106, 122))
-	_paint_stroke(buf, 46, 136, 108, 136, 5, 4, (82, 222, 222), 0.9)
-	_paint_stroke(buf, 54, 144, 100, 144, 3, 3, (204, 162, 255), 0.8)
-
-	# Neck & slender porcelain 3/4 face (gazing slightly left like Storm!)
-	_paint_poly(buf, [(60, 116), (92, 116), (90, 138), (62, 136)], (136, 116, 148))
-	face_pts = [(44, 62), (102, 60), (108, 86), (96, 116), (72, 128), (52, 114), (42, 86)]
-	_paint_poly(buf, face_pts, (226, 210, 236))
-	# Cool moonlight highlight on right cheek & bridge of nose
-	_paint_poly(buf, [(74, 68), (102, 70), (104, 96), (86, 116), (74, 112)], (244, 238, 252), 0.78)
-	# Soft violet hood shadow over brow & left cheek
-	_paint_poly(buf, [(42, 60), (104, 60), (104, 74), (42, 74)], (134, 112, 156), 0.65)
-	_paint_poly(buf, [(42, 72), (58, 76), (62, 116), (72, 128), (52, 114), (42, 88)], (152, 130, 168), 0.75)
-
-	# Delicate nose & serene poised lips
-	_paint_poly(buf, [(64, 78), (60, 96), (68, 97), (68, 82)], (156, 134, 170), 0.7)
-	_paint_stroke(buf, 67, 78, 65, 94, 1.8, 1.2, (255, 255, 255), 0.75)
-	_paint_stroke(buf, 60, 109, 78, 110, 1.8, 1.3, (112, 78, 148), 0.9)
-	_paint_stroke(buf, 64, 111, 74, 111, 1.2, 1.0, (214, 174, 246), 0.75)
-
-	# LUMINOUS ANIME LUNAR EYES (electric turquoise-cyan iris + pure starlight glint!)
-	# Left eye (3/4 foreshortened)
-	_paint_poly(buf, [(46, 76), (64, 80), (62, 89), (47, 86)], (20, 12, 36))
-	_paint_poly(buf, [(49, 79), (62, 82), (60, 88), (50, 86)], (66, 212, 224))
-	_paint_ellipse(buf, 55, 83.5, 3.6, 3.6, (186, 248, 255))
-	_paint_ellipse(buf, 54, 82.5, 1.8, 1.8, (255, 255, 255))
-	_paint_stroke(buf, 44, 74, 65, 79, 2.6, 2.0, (16, 9, 28))
-	# Right eye (closer, larger, piercing gaze!)
-	_paint_poly(buf, [(76, 80), (100, 75), (98, 87), (78, 89)], (20, 12, 36))
-	_paint_poly(buf, [(79, 82), (96, 78), (95, 86), (80, 87)], (66, 212, 224))
-	_paint_ellipse(buf, 87, 83.0, 4.8, 4.2, (186, 248, 255))
-	_paint_ellipse(buf, 85.5, 81.8, 2.3, 2.1, (255, 255, 255))
-	_paint_stroke(buf, 75, 79, 102, 73, 2.8, 2.2, (16, 9, 28))
-
-	# Sweeping asymmetric silver-ivory anime hair bangs framing cheeks inside the hood!
-	for (pts, col) in [
-		([(34, 54), (58, 48), (48, 122), (32, 136), (26, 90)], (122, 132, 170)),
-		([(39, 58), (52, 56), (43, 114), (34, 118)], (196, 206, 232)),
-		([(96, 52), (118, 56), (124, 128), (104, 134), (102, 86)], (130, 140, 178)),
-		([(102, 58), (114, 64), (115, 118), (105, 116)], (240, 238, 250)),
-		# Slanted wispy bangs sweeping diagonally across brow (organic anime silhouette!)
-		([(44, 50), (74, 44), (106, 54), (100, 74), (86, 62), (72, 74), (62, 60), (48, 72)], (178, 188, 220)),
-		([(52, 50), (76, 46), (98, 56), (86, 60), (73, 70), (64, 58)], (242, 240, 252)),
-		([(70, 56), (76, 56), (69, 80), (66, 76)], (216, 224, 244)),  # delicate strand between eyes
-	]:
-		_paint_poly(buf, pts, col)
-
-	# ICONIC FLOATING CRESCENT MOON HALO CROWN gleaming above her brow!
-	_paint_ellipse(buf, 76, 30, 22, 19, (204, 166, 255), 0, 0.35, soft=0.8)
-	_paint_ellipse(buf, 76, 30, 17, 15, (186, 196, 226))
-	_paint_ellipse(buf, 76, 30, 15, 13, (244, 242, 254))
-	# Carve inner crescent sky
-	_paint_ellipse(buf, 76, 24, 12, 11, (48, 30, 92))
-	_paint_ellipse(buf, 76, 22, 9.5, 8.5, (24, 15, 48))
-	# Radiant 4-point star inside crescent horns
-	_paint_stroke(buf, 68, 26, 84, 26, 1.6, 1.6, (82, 222, 222))
-	_paint_stroke(buf, 76, 18, 76, 34, 1.6, 1.6, (255, 255, 255))
-	_paint_ellipse(buf, 76, 26, 3.0, 3.0, (255, 255, 255))
-	# Sparkling stars in corners!
-	for sx, sy, sr, sc in [
-		(18, 22, 2.5, (255, 255, 255)), (134, 24, 3.0, (255, 255, 255)),
-		(140, 62, 2.2, (82, 222, 222)), (14, 96, 2.0, (204, 162, 255)),
-		(136, 114, 2.2, (244, 220, 140)),
-	]:
-		_paint_stroke(buf, sx - sr * 2.2, sy, sx + sr * 2.2, sy, 1.0, 1.0, (162, 128, 232), 0.7)
-		_paint_stroke(buf, sx, sy - sr * 2.2, sx, sy + sr * 2.2, 1.0, 1.0, (162, 128, 232), 0.7)
-		_paint_ellipse(buf, sx, sy, sr, sr, sc)
-
-	return Image.fromarray(np.clip(buf, 0, 255).astype(np.uint8), mode="RGB")
-
-
 def bake_portraits(sheet_dir: Path | None = None) -> None:
+	"""Bake 52x52 card and 32x32 row portraits using the exact pixel_ui.py pipeline."""
 	OUT_UI.mkdir(parents=True, exist_ok=True)
 	OUT_PORTRAITS.mkdir(parents=True, exist_ok=True)
-	for hero, fn in [("kazan", render_portrait_kazan_hi), ("nyx", render_portrait_nyx_hi)]:
-		hi = fn()
-		card = hi.resize((52, 52), Image.Resampling.BOX).quantize(
+	for hero in NEW_HEROES:
+		source = Image.open(PORTRAIT_SRC / f"{hero}.png").convert("RGB")
+		x, y, side = PORTRAIT_FACES[hero]
+		# Exact same median + color/contrast punch + BOX + MEDIANCUT pipeline as Mizu and Storm!
+		cropped = source.crop((x, y, x + side, y + side)).filter(ImageFilter.MedianFilter(3))
+		face = ImageEnhance.Contrast(ImageEnhance.Color(cropped).enhance(1.18)).enhance(1.16)
+		card = face.resize((52, 52), Image.Resampling.BOX).quantize(
 				colors=20, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
-		row = hi.resize((32, 32), Image.Resampling.BOX).quantize(
+		row = face.resize((32, 32), Image.Resampling.BOX).quantize(
 				colors=16, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
 		for folder in (OUT_UI, OUT_PORTRAITS):
 			card.save(folder / f"{hero}_card.png", optimize=True)
 			row.save(folder / f"{hero}_row.png", optimize=True)
-		print(f"portrait {hero}: 52x52 card, 32x32 row")
+		print(f"portrait {hero}: 52x52 card, 32x32 row (from tools/portrait_src/{hero}.png)")
 
 	if sheet_dir:
 		sheet_dir.mkdir(parents=True, exist_ok=True)
