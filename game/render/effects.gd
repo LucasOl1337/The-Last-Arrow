@@ -28,6 +28,8 @@ const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vect
 
 ## Arrow sprites: one version rasterized per direction, tip at the cell center.
 const DIRS := 64
+## Directions a swaying stuck arrow is drawn in, half a degree apart.
+const FINE_DIRS := 720
 const COLUMNS := 8
 const CELL := 64
 const HALF_CELL := 32
@@ -646,26 +648,24 @@ func _glint(a: Dictionary, tip: Vector2i, angle: float) -> void:
 		_spark(_center(tip) - Vector2.from_angle(angle) * 12.0 * U, ARROW[a.kind], 3)
 
 
-## An arrow stuck in a wall, floor or ceiling. The simulation keeps its tip
-## on the open side of the exact point where it met the surface; the head is
-## drawn ARROW_EMBED further along its flight, so the same part of every arrow
-## is buried and the pixels inside the surface are left out. It sways around
-## that point while its spring is moving.
+## An arrow stuck in a wall, floor or ceiling, drawn whole: its tip touches
+## the exact point where it met the surface (ARROW_EMBED past it) and nothing
+## of the head is hidden. It sways around that point while its spring moves,
+## drawn at the exact swing angle so the swing fades a pixel at a time
+## instead of snapping still.
 func _stuck_arrow(a: Dictionary) -> void:
 	var angle: float = a.angle + (_sway.angle(a.id) if motion else 0.0)
 	var heading := Vector2.from_angle(angle)
 	var at: Vector2 = a.pos + heading * Rules.ARROW_EMBED
-	var index := posmod(roundi(angle / TAU * DIRS), DIRS)
-	var pixels := _arrow_pixels(arrow_key(a), index)
-	var platforms: Array = _state.get("platforms", [])
+	var index := posmod(roundi(angle / TAU * FINE_DIRS), FINE_DIRS)
+	var pixels := _arrow_pixels(arrow_key(a), index, FINE_DIRS)
 	for shift in _wrap(at, 82.0):
 		var tip := _cell(at + shift)
 		if a.kind != "normal" and ARROW.has(a.kind):
 			_glint(a, tip, angle)
 		for i in range(0, pixels.size(), 2):
 			var q: Vector2i = tip + pixels[i]
-			if not solid_at(_center(q), platforms):
-				draw_rect(Rect2(Vector2(q) * U, Vector2(U, U)), pixels[i + 1])
+			draw_rect(Rect2(Vector2(q) * U, Vector2(U, U)), pixels[i + 1])
 
 
 ## Whether a stuck, resting arrow is driven into a surface rather than lying
@@ -686,13 +686,13 @@ static func solid_at(p: Vector2, platforms: Array) -> bool:
 
 ## Offsets from the tip and colors of every pixel of one arrow direction, as
 ## a flat [offset, color, offset, color…] list, outline first.
-func _arrow_pixels(key: String, index: int) -> Array:
-	var id := "%s/%d" % [key, index]
+func _arrow_pixels(key: String, index: int, steps := DIRS) -> Array:
+	var id := "%s/%d/%d" % [key, steps, index]
 	if _pixels.has(id):
 		return _pixels[id]
 	var colors := _arrow_colors(key)
 	var kind := key.get_slice(":", 0)
-	var shape := _arrow_shape(TAU * index / DIRS, kind == "bomb", kind == "drill")
+	var shape := _arrow_shape(TAU * index / steps, kind == "bomb", kind == "drill")
 	var flat := []
 	var outline := {}
 	for q: Vector2i in shape:

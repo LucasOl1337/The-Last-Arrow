@@ -3,12 +3,12 @@ extends RefCounted
 ## How far a stuck arrow sways around the point where it entered the surface.
 ## Only the drawing moves: the simulation keeps the arrow still, so the duel
 ## over the network never depends on it. Each arrow is a damped spring: a kick
-## sets it swinging a few short cycles and it comes to rest in about half a
-## second, like the arrows of the classic arena archers.
+## sets it quivering and the swing dies down slowly, a little less each
+## cycle, until it rests about a second and a half later.
 
 ## Natural frequency in cycles per second and damping ratio of the spring.
-const FREQUENCY := 11.0
-const DAMPING := 0.13
+const FREQUENCY := 7.0
+const DAMPING := 0.045
 const OMEGA := TAU * FREQUENCY
 ## Peak swing in radians: when the arrow sticks, when another one sticks
 ## close by and when an archer brushes or steps on it.
@@ -18,7 +18,7 @@ const TOUCH := 0.18
 ## Arrows within this distance of a new impact feel it.
 const NEARBY_REACH := 70.0
 ## Below this swing (and its matching speed) the arrow is still again.
-const REST := 0.004
+const REST := 0.01
 const STEP := 1.0 / 240.0
 
 ## Arrow id -> Vector2(angle, angular speed).

@@ -280,11 +280,12 @@ func _sway() -> void:
 		if signf(angle) != signf(last) and last != 0.0:
 			crossings += 1
 		last = angle
-		if t > 0.25 and t < 0.25 + 1.0 / 60.0:
-			quarter = absf(angle)
+		if t > 0.6 and t < 0.8:
+			quarter = maxf(quarter, absf(angle))
 	_expect(peak > Sway.IMPACT * 0.7 and peak <= Sway.IMPACT, "the sway starts near its peak (%.3f)" % peak)
-	_expect(crossings >= 4 and crossings <= 16, "a few short swings (%d crossings)" % crossings)
-	_expect(t < 1.0, "the sway stops within a second (%.2f s)" % t)
+	_expect(crossings >= 10 and crossings <= 40, "it keeps quivering for a while (%d crossings)" % crossings)
+	_expect(quarter > 0.03 and quarter < peak * 0.5, "still visibly swinging, but less, at 0.7 s (%.3f)" % quarter)
+	_expect(t > 1.0 and t < 2.0, "the sway dies down slowly and stops within two seconds (%.2f s)" % t)
 	_expect(not sway.swinging(1) and sway.angle(1) == 0.0, "at rest the arrow is straight again")
 	# A second kick adds to the motion; a gone arrow is forgotten.
 	sway.kick(2, Sway.NEARBY)

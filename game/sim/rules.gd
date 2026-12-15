@@ -73,9 +73,9 @@ const GRAVITY := 160.0
 ## Kept at zero: gravity pulls from the first tick, without a kink in the arc.
 const STRAIGHT := 0.0
 ## A stuck arrow keeps the exact point where its tip met the surface. The
-## drawn head sinks this far past that point along the flight, the same part
-## of every arrow, and the rest stays out. Picked up and drawn from `pos`.
-const ARROW_EMBED := 10.0
+## whole arrow stays drawn, head included: its tip only reaches this far past
+## that point, so it touches the surface without hiding in it.
+const ARROW_EMBED := 2.0
 ## Height of the bow above the soles, standing and crouched. Shots leave and
 ## the aim marker sits at this height instead of the middle of the body.
 const BOW := 48.0

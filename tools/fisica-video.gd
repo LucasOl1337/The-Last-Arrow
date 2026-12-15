@@ -151,7 +151,8 @@ func _stick() -> void:
 			Vector2(-0.55, -1), Vector2(0.75, -1)]:
 		await _play({"shoot": true, "aim": aim.normalized()}, 1)
 		await _idle(Rules.HEROES.mizu.shot + 22)
-	await _idle(60)
+	# Long enough for the last arrow to sway all the way down to rest.
+	await _idle(120)
 	f.ammo = ["normal", "normal", "normal", "normal", "normal", "normal"]
 	await _play({"move": Vector2.RIGHT}, 26)
-	await _idle(60)
+	await _idle(120)
