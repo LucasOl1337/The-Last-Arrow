@@ -191,6 +191,7 @@ func _init(view: Dictionary, map: Maps, events: Array, config: Dictionary) -> vo
 		"campaign_kind": campaign_kind,
 		"dark_world": dark_world_id,
 		"gauntlet": gauntlet_id,
+		"stage_count": stage_count(),
 		"wave": 0, "waves": stage_waves(),
 		"monsters": [], "hazards": [], "revivers": [],
 		"cleared": false, "lives": 0, "stage_name": "",

@@ -35,13 +35,14 @@ const HEROES := preload("res://sim/rules.gd").ROSTER
 const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
-	"kazan": ["Kazan", "Salto da Fênix", "Dispara em chamas na mira, explode brasas e quebra âmbar.", Color("ff9248")],
-	"nyx": ["Nyx", "Fenda Astral", "Teleporta na mira, estilhaça flechas e fere rivais na chegada.", Color("c98bff")],
+	"kazan": ["Kazan", "Salto da Fênix", "Avança em chamas, explode brasas e quebra âmbar.", Color("ff9248")],
+	"nyx": ["Nyx", "Fenda Astral", "Teleporta na mira, estilhaça flechas e fere rivais.", Color("c98bff")],
 }
 const LOCAL_MODES := ["versus", "last", "headhunter", "team_deathmatch", "warlord"]
 const MODES := {
 	"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada",
-	"team_deathmatch": "Equipes", "warlord": "Cálice", "campaign": "Campanha", "trials": "Provas",
+	"team_deathmatch": "Equipes", "warlord": "Cálice", "campaign": "Campanha",
+	"dark_world": "Mundo das Fendas", "trials": "Provas",
 }
 const MODE_INFO := {
 	"versus": "Três flechas por arqueiro. Sobreviva para marcar.",
@@ -88,24 +89,37 @@ const LEVEL_NAMES := {
 static var _card_cache: Dictionary = {}
 
 
-static func backdrop_for(id: String) -> Texture2D:
+static func _theme_id(id: String) -> String:
 	if BACKDROPS.has(id):
-		return BACKDROPS[id]
-	if id in Landscape.PROCEDURAL_THEMES:
-		return Landscape.procedural_backdrop(id)
+		return id
+	if id.begins_with("ice"):
+		return "ice"
+	var mapped: String = Landscape.THEMES.get(id, id)
+	if mapped.begins_with("ice"):
+		return "ice"
+	return mapped
+
+
+static func backdrop_for(id: String) -> Texture2D:
+	var key := _theme_id(id)
+	if BACKDROPS.has(key):
+		return BACKDROPS[key]
+	if key in Landscape.PROCEDURAL_THEMES:
+		return Landscape.procedural_backdrop(key)
 	return BACKDROPS.moss
 
 
 static func card_for(id: String) -> Texture2D:
-	if MAP_CARDS.has(id):
-		return MAP_CARDS[id]
-	if _card_cache.has(id):
-		return _card_cache[id]
-	var bg := backdrop_for(id).get_image()
+	var key := _theme_id(id)
+	if MAP_CARDS.has(key):
+		return MAP_CARDS[key]
+	if _card_cache.has(key):
+		return _card_cache[key]
+	var bg := backdrop_for(key).get_image()
 	var card := bg.duplicate()
-	card.resize(320, 144, Image.INTERPOLATE_NEAREST)
+	card.resize(320, 156, Image.INTERPOLATE_NEAREST)
 	var tex := ImageTexture.create_from_image(card)
-	_card_cache[id] = tex
+	_card_cache[key] = tex
 	return tex
 ## Interface art baked by tools/pixel_ui.py at its final pixel size.
 ## Arena pictures: backdrop and platforms from the game's own art.
@@ -116,6 +130,11 @@ const BACKDROPS := {
 	"falls": preload("res://art/ui/px/map_falls.png"),
 	"roots": preload("res://art/ui/px/map_roots.png"),
 	"ice": preload("res://art/ui/px/map_ice.png"),
+	"forge": preload("res://art/ui/px/map_forge.png"),
+	"court": preload("res://art/ui/px/map_court.png"),
+	"moon": preload("res://art/ui/px/map_moon.png"),
+	"vessel": preload("res://art/ui/px/map_vessel.png"),
+	"abyss": preload("res://art/ui/px/map_abyss.png"),
 }
 ## Whole arena at 480×270, kept under its old name for tools/poses.gd.
 const MAP_IMAGES := BACKDROPS
@@ -127,6 +146,11 @@ const MAP_CARDS := {
 	"falls": preload("res://art/ui/px/card_falls.png"),
 	"roots": preload("res://art/ui/px/card_roots.png"),
 	"ice": preload("res://art/ui/px/card_ice.png"),
+	"forge": preload("res://art/ui/px/card_forge.png"),
+	"court": preload("res://art/ui/px/card_court.png"),
+	"moon": preload("res://art/ui/px/card_moon.png"),
+	"vessel": preload("res://art/ui/px/card_vessel.png"),
+	"abyss": preload("res://art/ui/px/card_abyss.png"),
 }
 const FACES := {
 	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],

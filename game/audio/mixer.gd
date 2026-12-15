@@ -544,7 +544,7 @@ func _track_landings(state: Dictionary) -> void:
 func record(events: Array, state: Dictionary) -> void:
 	if _silent:
 		return
-	_campaign = state.get("mode") == "campaign"
+	_campaign = state.get("mode") in ["campaign", "dark_world"]
 	if _campaign:
 		_track_campaign(state)
 	elif _last_tick >= 0:

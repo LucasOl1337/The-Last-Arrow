@@ -219,7 +219,7 @@ func _round() -> void:
 			slot = (side + team_slots[f.team] * 2) % _map.starts.size()
 			team_slots[f.team] += 1
 		_spawn(f, _map.starts[slot] * Maps.TILE)
-	if _has_variants and Variants.is_active(_variants, "TreasureDraft") and state.mode not in ["campaign", "trials"]:
+	if _has_variants and Variants.is_active(_variants, "TreasureDraft") and state.mode not in ["campaign", "dark_world", "trials"]:
 		var draft_pool := _chest_pool()
 		if not draft_pool.is_empty():
 			for f: Dictionary in state.fighters:
@@ -338,7 +338,7 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var center := feet - Vector2(0, R.HALF.y)
 	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
 	var ammo: Array = []
-	if _has_variants and state.mode not in ["campaign", "trials"]:
+	if _has_variants and state.mode not in ["campaign", "dark_world", "trials"]:
 		var count := Variants.starting_ammo_count(_variants, state.mode, f.id)
 		var kind := Variants.starting_arrow_kind(_variants, f.id, _round_random_arrow)
 		for _i in count:
@@ -353,7 +353,7 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var big_head := _has_variants and Variants.is_active(_variants, "BigHeads", f.id)
 	var hp := 2 if (_has_variants and Variants.is_active(_variants, "GunnStyle")) else 1
 	# Autobalance when variants are active (and not disabled by NoAutobalance).
-	if _has_variants and state.round > 1 and state.mode not in ["campaign", "trials"] \
+	if _has_variants and state.round > 1 and state.mode not in ["campaign", "dark_world", "trials"] \
 			and not Variants.is_active(_variants, "NoAutobalance"):
 		var max_score := 0
 		for other: Dictionary in state.fighters:
@@ -382,7 +382,7 @@ func step(inputs: Array) -> void:
 	if state.phase == "matchover":
 		return
 	state.tick += 1
-	var no_limit: bool = _has_variants and Variants.is_active(_variants, "NoTimeLimit") and state.mode not in ["campaign", "trials"]
+	var no_limit: bool = _has_variants and Variants.is_active(_variants, "NoTimeLimit") and state.mode not in ["campaign", "dark_world", "trials"]
 	if not (no_limit and state.phase == "playing"):
 		_phase_ticks -= 1
 	state.remaining = maxf(0.0, _phase_ticks * DT)

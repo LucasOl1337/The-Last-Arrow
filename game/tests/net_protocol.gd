@@ -30,6 +30,10 @@ func _validation() -> void:
 	_check(Protocol.config({"characters": ["mizu", "invalid"]}).is_empty(), "Personagem inválido")
 	_check(Protocol.config({"target": 6}).is_empty(), "Placar inválido")
 	_check(Protocol.config({"seed": "123"}).is_empty(), "Tipo da semente")
+	for aid: String in Protocol.MAPS:
+		var mroom := Protocol.config({"map": aid, "characters": ["kazan", "nyx"]})
+		_check(not mroom.is_empty() and wire.decode(wire.encode(Protocol.START, 1, mroom)).config.map == aid,
+				"Arena selecionável em rede: %s" % aid)
 	var room := Protocol.config({"seed": 0xffffffff, "map": "canopy"})
 	var start := wire.encode(Protocol.START, 1, room)
 	_check(wire.decode(start).config == room, "Configuração sem perda de precisão")

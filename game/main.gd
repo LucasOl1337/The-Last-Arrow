@@ -3,6 +3,7 @@ extends Node
 const Arena := preload("res://sim/arena.gd")
 const Rules := preload("res://sim/rules.gd")
 const Arsenal := preload("res://sim/arsenal.gd")
+const Bosses := preload("res://sim/bosses.gd")
 const Awards := preload("res://sim/awards.gd")
 const Trials := preload("res://sim/trials.gd")
 const Menu := preload("res://ui/menu.gd")
@@ -99,7 +100,7 @@ func _ready() -> void:
 		for arg in args:
 			if arg.begins_with("--map=") and arg.substr(6) in Menu.MAPS:
 				options.map = arg.substr(6)
-			if arg.begins_with("--mode=") and arg.substr(7) in Menu.Protocol.MODES:
+			if arg.begins_with("--mode=") and arg.substr(7) in Menu.LOCAL_MODES:
 				options.mode = arg.substr(7)
 			if arg.begins_with("--seed="):
 				options.seed = int(arg.substr(7))
@@ -271,6 +272,9 @@ func _command(action: String) -> void:
 				"trial_index": t_idx, "seed": 7000 + t_idx,
 			}
 			_start(t_cfg)
+		"open_trials":
+			_home()
+			menu.open("trials")
 		"host", "join": _connect_room(action)
 		"cancel_network":
 			_home()
@@ -287,8 +291,11 @@ func _command(action: String) -> void:
 		"again":
 			if role == LOCAL:
 				var config := active_config.duplicate(true)
-				if state.mode == "campaign":
-					config.stage = 1 if state.cleared else state.round
+				if state.mode in ["campaign", "dark_world"]:
+					if str(state.get("campaign_kind", "")) == "gauntlet":
+						config.stage = 1
+					else:
+						config.stage = 1 if state.cleared else state.round
 				config.seed = randi()
 				_start(config)
 			else:
@@ -484,7 +491,7 @@ func _physics_process(_dt: float) -> void:
 
 func _consume(events: Array) -> void:
 	replay.record(state, events)
-	if state.mode == "campaign" and state.phase == "roundover" and not events.is_empty():
+	if state.mode == "campaign" and str(state.get("campaign_kind", "classic")) in ["classic", "extended"] and state.phase == "roundover" and not events.is_empty():
 		menu.unlock(state.round + 1, state.hardcore)
 	if not _smoke:
 		_play_events(events, state)
@@ -503,15 +510,18 @@ func _consume(events: Array) -> void:
 				if event.type == "kill":
 					_hitstop = 7
 				elif event.type == "mob_down":
-					_hitstop = maxi(_hitstop, 7 if event.kind == "queen" else 2)
+					_hitstop = maxi(_hitstop, 7 if Bosses.is_boss(str(event.kind)) else 2)
 				elif event.type in ["clash", "catch"]:
 					_hitstop = maxi(3, _hitstop)
 	if state.phase == "matchover":
 		menu.hide()
 		mode = "ending"
 		_end_time = 0.25 if state.mode == "trials" else END_HOLD
-		if not _smoke and not _demo and role == LOCAL and state.mode not in ["campaign", "dark_world", "trials"]:
-			Awards.record_match(state, state.get("awards", []), arena.awards_tracker)
+		if not _smoke and not _demo and role == LOCAL:
+			if state.mode in ["campaign", "dark_world"] and arena._campaign != null:
+				arena._campaign.record_result(state.cleared)
+			elif state.mode != "trials":
+				Awards.record_match(state, state.get("awards", []), arena.awards_tracker)
 		if _smoke:
 			print("TLA_SMOKE ", JSON.stringify({"map":state.map, "mode":state.mode, "winner":state.winner, "rounds":state.round, "ticks":state.tick, "replay":replay.available()}))
 			get_tree().quit(0 if replay.available() else 2)
@@ -519,7 +529,7 @@ func _consume(events: Array) -> void:
 
 func _play_events(events: Array, view: Dictionary) -> void:
 	# A telegraphed attack can start on an otherwise silent simulation tick.
-	if not events.is_empty() or view.get("mode") == "campaign":
+	if not events.is_empty() or view.get("mode") in ["campaign", "dark_world"]:
 		audio.record(events, view)
 	if events.is_empty():
 		return

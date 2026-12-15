@@ -2,6 +2,7 @@ extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
 const Arsenal := preload("res://sim/arsenal.gd")
+const Bosses := preload("res://sim/bosses.gd")
 const Effects := preload("res://render/effects.gd")
 const ArsenalArt := preload("res://render/arsenal_art.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
@@ -124,15 +125,20 @@ func _screen(p: Vector2) -> Vector2:
 	return view * p / PX
 
 
+func _is_coop() -> bool:
+	return state.get("mode", "") in ["campaign", "dark_world"]
+
+
 func _draw() -> void:
 	if state.is_empty():
 		return
 	px_space()
 	_taken.clear()
+	var coop := _is_coop()
 	if replay >= 0:
 		_replay_strip()
 	else:
-		if state.mode == "campaign":
+		if coop:
 			_campaign_clock()
 		elif state.mode == "trials":
 			_trials_clock()
@@ -160,7 +166,7 @@ func _draw() -> void:
 	for c: Dictionary in state.chests:
 		if c.get("open", false):
 			_taken.append(Rect2(_screen(c.pos) - Vector2(5, 5), Vector2(11, 11)))
-	if state.mode == "campaign":
+	if coop:
 		for mob: Dictionary in state.monsters:
 			var radius := ceilf(mob.get("radius", 20.0) / PX) + 2.0
 			_taken.append(Rect2(_screen(mob.pos), Vector2.ZERO).grow(radius))
@@ -169,7 +175,7 @@ func _draw() -> void:
 			_tag(f)
 	if replay >= 0:
 		return
-	if state.mode == "campaign":
+	if coop:
 		_campaign()
 	elif state.mode == "trials":
 		_trials_overlay()
@@ -254,16 +260,28 @@ func _countdown_controls() -> void:
 
 ## Campaign has no individual score. Keep the team reserve and enemy count
 ## on the two sides of the timer, in the same space as the competitive clock.
+func _coop_accent() -> Color:
+	var tier := int(state.get("difficulty_tier", 1 if state.get("hardcore", false) else 0))
+	return MEDAL_COLORS.master if tier >= 2 else (RED if tier == 1 else GOLD)
+
+
 func _campaign_clock() -> void:
 	_taken.append(CLOCK)
 	var alpha := .32 if _busy(CLOCK) else 1.0
-	var accent := RED if state.hardcore else GOLD
+	var tier := int(state.get("difficulty_tier", 1 if state.get("hardcore", false) else 0))
+	var accent := _coop_accent()
 	var seconds := maxi(0, ceili(state.remaining))
 	var clock := "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 	if state.phase != "playing":
-		clock = "HC" if state.hardcore else "--"
+		clock = "LEND" if tier >= 2 else ("HC" if tier == 1 else "--")
 	box(CLOCK, Color(DARK, .95 * alpha), Color(accent, .75 * alpha))
-	tiny("FASE %d   ONDA %d/%d" % [state.round, state.wave, state.waves], 240, 8, Color(accent, alpha), CENTER)
+	var kind: String = str(state.get("campaign_kind", "classic"))
+	var top_txt := "FASE %d   ONDA %d/%d" % [state.round, state.wave, state.waves]
+	if kind == "dark_world":
+		top_txt = "SALA %d/%d" % [state.round, maxi(1, int(state.get("stage_count", 4)))]
+	elif kind == "gauntlet":
+		top_txt = "ONDA %d/%d" % [state.wave, state.waves]
+	tiny(top_txt, 240, 8, Color(accent, alpha), CENTER)
 	bitmap(HEART, Vector2(207, 11), Color(RED if state.lives > 0 else EDGE, alpha))
 	tiny(str(state.lives), 216, 17, Color(TEXT, alpha))
 	bitmap(MASK, Vector2(257, 11), Color(HINT, alpha))
@@ -279,12 +297,32 @@ const TACTICS := [
 	["Pegue o escudo antes da travessia", "Golpes de perto desfazem disparos", "Alinhe os alvos e dispare o raio"],
 	["No gelo, freie antes da borda", "Desvie da carga e contra-ataque", "Ataque a rainha após o mergulho"],
 ]
+const EXTENDED_TACTICS := [
+	"Cuidado com limos que dividem e morcegos bomba",
+	"Sentinelas miram em linha reta: capture as flechas",
+	"Quebre cristais antes que lancem feixes cruzados",
+	"Esquive das escavações e use bombas contra crânios",
+	"Harpias atacam do alto: contra-ataque no mergulho",
+	"Elimine artífices e fantasmas antes que cerquem a arena",
+	"Leia o feixe do Rei Ceifador e ataque ao reaparecer",
+]
 
 
 func _tactic() -> String:
+	var kind: String = str(state.get("campaign_kind", "classic"))
+	if kind == "dark_world":
+		return "Fique sobre o aliado caído para revivê-lo" if state.fighters.size() > 1 else "Leia o padrão do chefe e ataque na abertura"
+	if kind == "gauntlet":
+		return "Sobreviva às 6 ondas e reviva aliados caídos" if state.fighters.size() > 1 else "Sobreviva às 6 ondas controlando o centro"
 	if state.wave == 1 and state.round == 1 and state.fighters.size() > 1:
 		return "Vença a onda para reviver os aliados"
-	return TACTICS[state.round - 1][state.wave - 1]
+	var r_idx: int = state.round - 1
+	var w_idx: int = state.wave - 1
+	if r_idx >= 0 and r_idx < TACTICS.size() and w_idx >= 0 and w_idx < TACTICS[r_idx].size():
+		return TACTICS[r_idx][w_idx]
+	if r_idx >= 5 and r_idx - 5 < EXTENDED_TACTICS.size():
+		return EXTENDED_TACTICS[r_idx - 5]
+	return "Recupere flechas e esquive dos projéteis hostis"
 
 
 # The whole dive lane can fit under a melee scrum. Keep the heading
@@ -307,25 +345,32 @@ func _dive_marker(boss: Dictionary) -> void:
 
 
 func _campaign() -> void:
-	var accent := RED if state.hardcore else GOLD
+	var tier := int(state.get("difficulty_tier", 1 if state.get("hardcore", false) else 0))
+	var accent := _coop_accent()
 	if state.phase == "playing":
+		var active_boss: Dictionary = {}
 		for mob in state.monsters:
 			if mob.kind == "queen" and mob.warn > 0 and mob.pattern_name == "dive":
 				_dive_marker(mob)
+			if active_boss.is_empty() and Bosses.is_boss(str(mob.kind)):
+				active_boss = mob
 		var caption: String = state.stage_name
-		if state.hardcore:
+		if tier >= 2:
+			caption += "   ·   LENDÁRIO"
+		elif state.hardcore:
 			caption += "   ·   HARDCORE"
 		var waiting: bool = state.fighters.any(func(f): return not f.alive and f.respawn <= 0)
+		var reviver_mode: bool = str(state.get("campaign_kind", "classic")) in ["dark_world", "gauntlet"]
 		if waiting:
-			caption += "   ·   Vença a onda para reviver os aliados"
-		elif state.round == 5 and state.wave == state.waves and not state.monsters.is_empty() and state.monsters[0].kind == "queen":
-			var boss: Dictionary = state.monsters[0]
-			caption = "Rainha da Geada   ·   %d / 3" % boss.phase
-			if boss.state == "windup":
+			caption += "   ·   " + ("Aproxime-se do aliado para reviver" if reviver_mode else "Vença a onda para reviver os aliados")
+		elif not active_boss.is_empty():
+			var btitle: String = Bosses.TITLES.get(active_boss.kind, "Chefe")
+			caption = "%s   ·   %d / 3   ·   %d/%d HP" % [btitle, int(active_boss.get("phase", 1)), int(active_boss.hp), int(active_boss.get("max_hp", active_boss.hp))]
+			if active_boss.kind == "queen" and active_boss.state == "windup":
 				caption += "   ·   " + {"fan":"Leque", "ring":"Anel", "brood":"Enxame",
-						"dive":"Mergulho", "spiral":"Espiral"}[boss.pattern_name]
-			elif boss.state == "stun":
-				caption += "   ·   Atordoada"
+						"dive":"Mergulho", "spiral":"Espiral"}.get(active_boss.pattern_name, "")
+			elif active_boss.state == "stun":
+				caption += "   ·   Atordoado"
 		elif not state.hardcore and state.remaining > 76.0 and state.remaining <= 80.0:
 			caption = _tactic()
 		if muted:
@@ -358,12 +403,21 @@ func _campaign_panel(accent: Color) -> void:
 		return
 	var final: bool = state.phase == "matchover"
 	var lost: bool = final and not state.cleared
-	var title: String = state.stage_name if intro else "Fase concluída"
-	var subtitle := "FASE %d / %d    ·    ONDA %d / %d" % [state.round, STAGES, state.wave, state.waves]
+	var kind: String = str(state.get("campaign_kind", "classic"))
+	var total_stages := maxi(1, int(state.get("stage_count", STAGES)))
+	var tier := int(state.get("difficulty_tier", 1 if state.get("hardcore", false) else 0))
+	var title: String = state.stage_name if intro else ("Sala concluída" if kind == "dark_world" else "Fase concluída")
+	var subtitle := "FASE %d / %d    ·    ONDA %d / %d" % [state.round, total_stages, state.wave, state.waves]
+	if kind == "dark_world":
+		subtitle = "MUNDO DAS FENDAS    ·    SALA %d / %d" % [state.round, total_stages]
+	elif kind == "gauntlet":
+		subtitle = "GAUNTLET    ·    ONDA %d / %d" % [state.wave, state.waves]
 	if final:
 		title = "Derrota" if lost else "Vitória"
 		accent = RED if lost else GOLD
-	if state.hardcore:
+	if tier >= 2:
+		subtitle = "LENDÁRIO    ·    " + subtitle
+	elif state.hardcore:
 		subtitle = "HARDCORE    ·    " + subtitle
 	var scale := 2 if measure(title, 2) < 428 else 1
 	var half := maxi(105, ceili(maxi(measure(title, scale), measure(subtitle)) * .5) + 16)
@@ -372,16 +426,19 @@ func _campaign_panel(accent: Color) -> void:
 	box(panel, Color("061b20f5"), accent, 2, Color(accent, .19))
 	write(subtitle, 240, y + 13, accent, 1, CENTER)
 	write(title, 240, y + 33, PALE, scale, CENTER, CLEAR, INK)
-	# A five-gem travel line. Hollow stones are still ahead; the larger
-	# gemstone marks the current stage, even on defeat.
+	# Dynamic travel line scaled cleanly for 1, 4, 5 or 12 stages.
 	var line := y + 42
-	fill(198, line, 85, 1, EDGE)
-	for i in STAGES:
-		var at := Vector2(198 + i * 21, line)
+	var gap := 12 if total_stages > 6 else 21
+	var span := (total_stages - 1) * gap
+	var start_x := 240.0 - span * 0.5
+	if span > 0:
+		fill(start_x, line, span, 1, EDGE)
+	for i in total_stages:
+		var at := Vector2(start_x + i * gap, line)
 		var here: bool = i + 1 == state.round
 		var stone := accent if here else HINT if i < state.round else EDGE
-		gem(at, 5, DARK)
-		gem(at, 4 if here else 3, stone, here or i >= state.round)
+		gem(at, 4 if total_stages > 6 else 5, DARK)
+		gem(at, (3 if here else 2) if total_stages > 6 else (4 if here else 3), stone, here or i >= state.round)
 		if here:
 			gem(at, 1, PALE)
 	if intro:
@@ -397,9 +454,9 @@ func _campaign_panel(accent: Color) -> void:
 		_big(str(count), 240, 161, PALE, 4)
 		write(_tactic(), 240, 183, TEXT, 1, CENTER, INK)
 	else:
-		var footer := "Próxima fase: %d" % (state.round + 1)
+		var footer := ("Próxima sala: %d" if kind == "dark_world" else "Próxima fase: %d") % (state.round + 1)
 		if final:
-			footer = state.stage_name if lost else "Campanha concluída"
+			footer = state.stage_name if lost else ("Mundo das Fendas vencido" if kind == "dark_world" else ("Gauntlet superado" if kind == "gauntlet" else "Campanha concluída"))
 		write(footer, 240, y + 62, accent, 1, CENTER)
 
 
@@ -451,9 +508,9 @@ func _busy(r: Rect2) -> bool:
 	for f in state.fighters:
 		if f.alive and r.grow(10.0 * view.x.x).has_point(_screen(f.pos)):
 			return true
-	if state.mode == "campaign":
+	if _is_coop():
 		for mob in state.monsters:
-			var clearance := 32 if mob.kind == "queen" else 17
+			var clearance := 32 if Bosses.is_boss(str(mob.kind)) else 17
 			if r.grow(clearance).has_point(_screen(mob.pos)):
 				return true
 		for shot in state.get("hazards", []):
@@ -476,12 +533,14 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
 	tiny(HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
-	if state.mode not in ["campaign", "trials"]:
+	if state.mode not in ["campaign", "dark_world", "trials"]:
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
-		var note := "Volta após a onda" if state.mode == "campaign" else "Eliminado"
-		if state.mode == "campaign" and state.phase == "matchover":
-			note = "Fim da campanha"
+		var coop := _is_coop()
+		var reviver_mode: bool = coop and str(state.get("campaign_kind", "classic")) in ["dark_world", "gauntlet"] and state.fighters.size() > 1
+		var note := ("Aproxime p/ reviver" if reviver_mode else "Volta após a onda") if coop else "Eliminado"
+		if coop and state.phase == "matchover":
+			note = "Fim da expedição"
 		elif f.respawn > 0:
 			note = "Volta em %.1f s" % maxf(.1, f.respawn)
 		tiny(note, x + 3, y + 14, Color(TEXT, alpha))

@@ -5,12 +5,16 @@ const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Campaign := preload("res://sim/campaign.gd")
+const DarkWorld := preload("res://sim/dark_world.gd")
 const Rules := preload("res://sim/rules.gd")
 const Variants := preload("res://sim/variants.gd")
 const Awards := preload("res://sim/awards.gd")
 const Trials := preload("res://sim/trials.gd")
 const Protocol := preload("res://net/protocol.gd")
 const PROGRESS := "user://fendas.cfg"
+const EXPEDITIONS := ["fendas", "gauntlet", "dark_world"]
+const EXPEDITION_LABELS := {"fendas": "12 Fendas", "gauntlet": "Gauntlets", "dark_world": "Mundo Fendas"}
+const GAUNTLET_ORDER := ["shadow_horde", "archer_horde"]
 const DIFFICULTY := {"easy":"Fácil", "normal":"Normal", "hard":"Difícil"}
 const LAYOUT_LABEL := {"mouse":"Teclado e mouse", "classic":"Clássico", "platform":"Plataforma"}
 const DEFAULT_MATCH := {
@@ -76,6 +80,10 @@ var archive_tab := 0
 var archive_scroll := 0
 var _archive_cache := {}
 var _trials_cache := {}
+var _dw_progress_cache := {}
+var campaign_expedition := "fendas"
+var campaign_gauntlet_idx := 0
+var campaign_dw_idx := 0
 
 
 func _ready() -> void:
@@ -160,10 +168,11 @@ func _unlocked(hardcore: bool) -> int:
 	if save.load(PROGRESS) != OK:
 		return 1
 	var level: Variant = save.get_value("stages", "hardcore" if hardcore else "normal", 1)
-	return clampi(level, 1, Campaign.NAMES.size()) if level is int else 1
+	return clampi(level, 1, Campaign.TOTAL_STAGES) if level is int else 1
 
 
 func unlock(stage: int, hardcore: bool) -> void:
+	stage = clampi(stage, 1, Campaign.TOTAL_STAGES)
 	if stage <= _unlocked(hardcore):
 		return
 	var save := ConfigFile.new()
@@ -173,15 +182,54 @@ func unlock(stage: int, hardcore: bool) -> void:
 		push_warning("Não foi possível salvar a fase da campanha.")
 
 
+func _is_coop_config() -> bool:
+	return str(config.get("mode", "")) in ["campaign", "dark_world"]
+
+
+func _sync_campaign_config() -> void:
+	var tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
+	config["difficulty_tier"] = tier
+	config["hardcore"] = tier >= 1
+	config.bots = 0
+	config.humans = clampi(int(config.get("humans", 1)), 1, 4)
+	match campaign_expedition:
+		"gauntlet":
+			var gid: String = GAUNTLET_ORDER[clampi(campaign_gauntlet_idx, 0, GAUNTLET_ORDER.size() - 1)]
+			config.mode = "campaign"
+			config.erase("dark_world")
+			config.erase("full_campaign")
+			config["gauntlet"] = gid
+			config.stage = 1
+			config.map = String(Campaign.GAUNTLETS[gid].map)
+		"dark_world":
+			var dw_id: String = DarkWorld.ORDER[clampi(campaign_dw_idx, 0, DarkWorld.ORDER.size() - 1)]
+			var camp := DarkWorld.get_campaign(dw_id)
+			config.mode = "dark_world"
+			config.erase("gauntlet")
+			config.erase("full_campaign")
+			config["dark_world"] = dw_id
+			config.stage = 1
+			config.map = String(camp.rooms[0].map)
+		_:
+			campaign_expedition = "fendas"
+			config.mode = "campaign"
+			config.erase("gauntlet")
+			config.erase("dark_world")
+			config["full_campaign"] = true
+			config.stage = clampi(int(config.get("stage", _unlocked(config.hardcore))), 1, Campaign.TOTAL_STAGES)
+			config.map = Campaign.stage_map_for(config.stage)
+
+
 func _campaign_setup() -> void:
 	_before_campaign = config
 	if _campaign_config.is_empty():
 		_campaign_config = config.duplicate(true)
 		_campaign_config.merge({"humans":maxi(1, config.humans), "bots":0, "mode":"campaign",
-				"hardcore":false}, true)
+				"hardcore":false, "difficulty_tier":0, "full_campaign":true}, true)
 	config = _campaign_config
-	config.stage = _unlocked(config.hardcore)
-	config.map = "rift%d" % config.stage
+	if campaign_expedition == "fendas":
+		config.stage = _unlocked(bool(config.get("hardcore", false)))
+	_sync_campaign_config()
 	open("setup")
 
 
@@ -203,6 +251,7 @@ func open(next: String, hint := "") -> void:
 	if next == "archives":
 		_archive_cache = Awards.load_archive()
 		_trials_cache = Trials.summary()
+		_dw_progress_cache = DarkWorld.load_progress()
 		archive_scroll = 0
 	if next == "trials":
 		_trials_cache = Trials.load_progress()
@@ -228,6 +277,10 @@ func open(next: String, hint := "") -> void:
 	_preview.visible = page == "setup"
 	_pose_start = _clock
 	focus = PAGE_FOCUS.get(next, "back")
+	if next == "trials":
+		var base := (clampi(trial_tier, 1, 3) - 1) * 16
+		var sel := selected_trial if selected_trial >= base and selected_trial < base + 16 else base
+		focus = "tr_%d" % sel
 	if next == "result" and match_state.get("mode", "") == "trials":
 		focus = "next_trial" if int(match_state.get("trial", {}).get("index", 47)) < Trials.CATALOG.size() - 1 else "again"
 	if next == "settings" and (using_pad or combo):
@@ -284,7 +337,9 @@ func _draw() -> void:
 		"lan", "waiting": _network()
 		"confirm": _confirm()
 		"credits": _credits()
-	if using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits", "variants", "trials", "archives"]:
+	if not _keypad and page in ["variants", "trials", "archives"]:
+		_bottom_hint()
+	elif using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits"]:
 		_bottom_hint()
 
 
@@ -383,11 +438,26 @@ func _row(id: String, title: String, value: String, r: Rect2, value_w := 0.0) ->
 
 func _setup() -> void:
 	var left := 23
-	var coop: bool = config.mode == "campaign"
+	var coop := _is_coop_config()
 	if coop:
-		_heading("Campanha  /  As Cinco Fendas", "Fechem as cinco fendas e derrotem a Rainha. De 1 a 4 jogadores locais, sem fogo amigo.")
-		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(left, 58, 178, 15), 100)
-		_row("stage", "Fase %d/5" % config.stage, Campaign.NAMES[config.map], Rect2(left, 76, 178, 15), 110)
+		var tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
+		var diff_title: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[tier]]
+		if campaign_expedition == "dark_world":
+			var dw_id: String = DarkWorld.ORDER[clampi(campaign_dw_idx, 0, DarkWorld.ORDER.size() - 1)]
+			var camp := DarkWorld.get_campaign(dw_id)
+			_heading("Mundo das Fendas", str(camp.subtitle))
+			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
+			_row("stage", "Mundo %d/5" % (campaign_dw_idx + 1), str(camp.title), Rect2(left, 76, 178, 15), 116)
+		elif campaign_expedition == "gauntlet":
+			var gid: String = GAUNTLET_ORDER[clampi(campaign_gauntlet_idx, 0, GAUNTLET_ORDER.size() - 1)]
+			var g: Dictionary = Campaign.GAUNTLETS[gid]
+			_heading("Campanha  /  Gauntlets", str(g.subtitle))
+			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
+			_row("stage", "Horda %d/2" % (campaign_gauntlet_idx + 1), str(g.name), Rect2(left, 76, 178, 15), 116)
+		else:
+			_heading("Campanha  /  As 12 Fendas", "Fechem as 12 fendas, da Ponte ao Rei Ceifador. De 1 a 4 jogadores locais, sem fogo amigo.")
+			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
+			_row("stage", "Fenda %d/12" % config.stage, Campaign.stage_name_for(config.stage), Rect2(left, 76, 178, 15), 116)
 	else:
 		_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
 		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
@@ -395,8 +465,12 @@ func _setup() -> void:
 	_map_preview(Rect2(left, 94, 178, 82))
 	if coop:
 		_row("humans", "Jogadores locais", str(config.humans), Rect2(left, 181, 178, 15), 60)
-		var lives := "Sem vidas extras." if config.hardcore else "%d vidas extras por fase." % (2 + config.humans)
-		paragraph(lives + " Aliados caídos voltam na próxima onda. Vença para liberar a próxima fase.", left, 207, 178, PALE, 10)
+		_row("expedition", "Expedição", EXPEDITION_LABELS[campaign_expedition], Rect2(left, 199, 178, 15), 102)
+		var tier2 := clampi(int(config.get("difficulty_tier", 0)), 0, 2)
+		var lives := "Lendário: sem vidas · chefes ferozes." if tier2 >= 2 else (
+				"Hardcore: sem vidas extras." if tier2 == 1 else "%d vidas extras por fase." % (2 + config.humans))
+		var revive_note := " Reviver aliado ativo." if campaign_expedition in ["dark_world", "gauntlet"] else " Aliados voltam na onda."
+		paragraph(lives + revive_note, left, 224, 178, PALE, 10)
 	elif host_setup:
 		if config.mode != "headhunter":
 			_row("target", "Vitórias", str(config.target), Rect2(left, 181, 178, 15), 60)
@@ -416,7 +490,13 @@ func _setup() -> void:
 	var cx := 208
 	write("ARQUEIROS", cx, 67, GOLD)
 	if coop:
-		write("3 ONDAS POR FASE", 457, 67, MUTED, 1, RIGHT)
+		var coop_hdr := "3 ONDAS POR FENDA"
+		if campaign_expedition == "gauntlet":
+			coop_hdr = "6 ONDAS · REVIVE ATIVO"
+		elif campaign_expedition == "dark_world":
+			var dw_id2: String = DarkWorld.ORDER[clampi(campaign_dw_idx, 0, DarkWorld.ORDER.size() - 1)]
+			coop_hdr = "5 CHEFES · BOSS RUSH" if dw_id2 == "boss_rush" else "4 SALAS · REVIVE ATIVO"
+		write(coop_hdr, 457, 67, MUTED, 1, RIGHT)
 	elif not host_setup and config.bots and config.mode != "headhunter":
 		_row("target", "Vitórias", str(config.target), Rect2(377, 56, 80, 14), 34)
 	elif not host_setup and config.bots and config.mode == "headhunter":
@@ -660,15 +740,24 @@ func _result() -> void:
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
 	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
-	var coop: bool = match_state.mode == "campaign"
+	var coop: bool = match_state.mode in ["campaign", "dark_world"]
 	var is_tdm: bool = match_state.mode == "team_deathmatch"
 	if is_tdm:
 		var wt: int = int(match_state.get("winner_team", -1))
 		title = "Equipe %s venceu!" % TEAM_NAMES[wt] if wt >= 0 and wt < 2 else "Empate"
 	var caption: String
 	if coop:
-		title = "Fendas seladas!" if match_state.cleared else "Fim da expedição"
-		caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, "Hardcore" if match_state.hardcore else "Normal", match_state.wave]
+		var kind: String = str(match_state.get("campaign_kind", "classic"))
+		var tier := clampi(int(match_state.get("difficulty_tier", 1 if bool(match_state.get("hardcore", false)) else 0)), 0, 2)
+		var diff_name: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[tier]]
+		if match_state.cleared:
+			title = "Mundo das Fendas vencido!" if kind == "dark_world" else ("Gauntlet superado!" if kind == "gauntlet" else "Fendas seladas!")
+		else:
+			title = "Fim da expedição"
+		if kind == "dark_world":
+			caption = "%s  /  %s  /  Sala %d" % [match_state.stage_name, diff_name, match_state.round]
+		else:
+			caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, diff_name, match_state.wave]
 	else:
 		caption = MAPS.get(match_state.map, match_state.map) + "    /    " + MODES.get(match_state.mode, match_state.mode)
 	var count: int = match_state.fighters.size()
@@ -787,8 +876,11 @@ func _credits() -> void:
 func _move(step: int) -> void:
 	if items.is_empty():
 		return
-	var current := items.find_custom(func(item): return item.id == focus)
-	_set_focus(items[posmod(current + step, items.size())].id)
+	var nav: Array = items.filter(func(i): return not i.get("mouse_only", false))
+	if nav.is_empty():
+		return
+	var current := nav.find_custom(func(item): return item.id == focus)
+	_set_focus(nav[posmod(current + step, nav.size())].id)
 
 
 func _set_focus(id: String) -> void:
@@ -835,15 +927,30 @@ func _adjust(id: String, direction: int) -> void:
 		match id:
 			"map": config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
 			"mode":
-				if config.mode == "campaign":
-					config.hardcore = not config.hardcore
-					config.stage = _unlocked(config.hardcore)
-					config.map = "rift%d" % config.stage
+				if _is_coop_config():
+					var cur_tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
+					var next_tier := posmod(cur_tier + direction, 3)
+					config["difficulty_tier"] = next_tier
+					config["hardcore"] = next_tier >= 1
+					if campaign_expedition == "fendas":
+						config.stage = _unlocked(config.hardcore)
+					_sync_campaign_config()
 				else:
 					config.mode = _cycle(Protocol.MODES if host_setup else LOCAL_MODES, config.mode, direction)
 			"stage":
-				config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
-				config.map = "rift%d" % config.stage
+				match campaign_expedition:
+					"gauntlet":
+						campaign_gauntlet_idx = posmod(campaign_gauntlet_idx + direction, GAUNTLET_ORDER.size())
+					"dark_world":
+						campaign_dw_idx = posmod(campaign_dw_idx + direction, DarkWorld.ORDER.size())
+					_:
+						config.stage = 1 + posmod(config.stage - 1 + direction, Campaign.TOTAL_STAGES)
+				_sync_campaign_config()
+			"expedition":
+				campaign_expedition = _cycle(EXPEDITIONS, campaign_expedition, direction)
+				if campaign_expedition == "fendas":
+					config.stage = _unlocked(bool(config.get("hardcore", false)))
+				_sync_campaign_config()
 			"difficulty": config.difficulty = _cycle(DIFFICULTY.keys(), config.difficulty, direction)
 			"target": config.target = _cycle([3, 5, 7], config.target, direction)
 			"match_length":
@@ -851,7 +958,7 @@ func _adjust(id: String, direction: int) -> void:
 				config["match_length"] = _cycle(lengths, str(config.get("match_length", "standard")), direction)
 			"humans":
 				var total: int = config.bots + config.humans
-				if config.mode == "campaign":
+				if _is_coop_config():
 					config.humans = 1 + posmod(config.humans - 1 + direction, 4)
 				else:
 					config.humans = posmod(config.humans + direction, 5)
@@ -899,7 +1006,12 @@ func _activate(id: String) -> void:
 	match id:
 		"play": open("setup")
 		"campaign": _campaign_setup()
-		"guide", "settings", "credits", "lan", "test_pad", "variants", "trials", "archives": open(id)
+		"trials":
+			if page == "result":
+				command.emit("open_trials")
+			else:
+				open("trials")
+		"guide", "settings", "credits", "lan", "test_pad", "variants", "archives": open(id)
 		"host": open("setup")
 		"back", "arch_back": _back()
 		"quit": open("confirm")
@@ -1017,11 +1129,13 @@ func handle_event(e: InputEvent) -> void:
 			queue_redraw()
 		if e is InputEventMouseButton and not e.pressed:
 			return
-		for item in items:
+		for idx_i in range(items.size() - 1, -1, -1):
+			var item: Dictionary = items[idx_i]
 			var r: Rect2 = item.rect
 			if not r.has_point(e.position):
 				continue
-			_set_focus(item.id)
+			if not item.get("mouse_only", false):
+				_set_focus(item.id)
 			if e is InputEventMouseButton:
 				if item.cycle:
 					var left: bool = e.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_WHEEL_UP] or (e.button_index == MOUSE_BUTTON_LEFT and e.position.x < item.split)
@@ -1235,7 +1349,11 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				if _keypad:
 					_key("erase")
 				elif page == "setup" and config.mode == "team_deathmatch" and focus.begins_with("p"):
-					_toggle_team(int(focus.substr(1)))
+					var t_slot := _archer_slot(int(focus.substr(1)))
+					if t_slot >= 0:
+						_toggle_team(t_slot)
+				elif page == "variants" and focus.begins_with("v_"):
+					_toggle_focused_variant_player(variant_player_cursor)
 			JOY_BUTTON_Y:
 				if page == "settings":
 					_activate("test_pad")
@@ -1329,6 +1447,7 @@ func _variants_page() -> void:
 			for p in 4:
 				var p_on := Variants.is_active(vcfg, meta.id, p)
 				var pr_box := Rect2(352 + p * 25, r.position.y + 2, 22, 11)
+				items.append({"id": "vp_%d_%d" % [idx, p], "rect": to_units(pr_box), "cycle": false, "mouse_only": true})
 				box(pr_box, Color(SLOT[p], 0.85) if p_on else Color("071518"),
 						PALE if hot and p == variant_player_cursor else (SLOT[p] if p_on else EDGE))
 				tiny("P%d" % (p + 1), pr_box.get_center().x, pr_box.position.y + 8,
@@ -1375,6 +1494,19 @@ func _activate_variant_item(id: String) -> void:
 		var preset_id: String = Variants.PRESETS[pidx].id
 		config["variants"] = Variants.apply_preset(preset_id)
 		queue_redraw()
+		return
+	if id.begins_with("vp_"):
+		var parts := id.split("_")
+		if parts.size() == 3:
+			var idx := int(parts[1])
+			var slot := clampi(int(parts[2]), 0, 3)
+			var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
+			var list: Array = Variants.by_category(cat.id)
+			if idx >= 0 and idx < list.size() and list[idx].per_player:
+				focus = "v_%d" % idx
+				variant_player_cursor = slot
+				config["variants"] = Variants.toggle_player(config.get("variants", {}), list[idx].id, slot)
+				queue_redraw()
 		return
 	if id.begins_with("v_"):
 		var idx := int(id.substr(2))
@@ -1463,6 +1595,7 @@ func _trials_page() -> void:
 		write(Trials.TIER_NAMES[t], r.get_center().x, r.position.y + 10,
 				DARK if hot else (GOLD if active else TEXT), 1, CENTER)
 	var list := Trials.by_tier(trial_tier)
+	var focused_trial: Dictionary = {}
 	for i in list.size():
 		var info: Dictionary = list[i]
 		var col := i / 8
@@ -1471,6 +1604,8 @@ func _trials_page() -> void:
 		var btn_id := "tr_%d" % info.index
 		items.append({"id": btn_id, "rect": to_units(r), "cycle": false})
 		var hot := focus == btn_id
+		if hot:
+			focused_trial = info
 		var rec: Dictionary = records.get(info.id, {})
 		var medal: String = str(rec.get("medal", ""))
 		var best_ms: int = int(rec.get("best_ms", 0))
@@ -1482,6 +1617,12 @@ func _trials_page() -> void:
 		write(info.tower_name, r.position.x + 16, r.position.y + 12, PALE if hot else TEXT)
 		var right_txt := Trials.format_ms(best_ms) if best_ms > 0 else "%d fl" % int(info.arrows)
 		tiny(right_txt, r.end.x - 5, r.position.y + 11, MEDAL_COLORS.get(medal, MUTED) if best_ms > 0 else MUTED, RIGHT)
+	if not focused_trial.is_empty():
+		var ft_txt := "%s  ·  %d flechas  ·  Ouro %.1fs  ·  Diam %.1fs  ·  Mestre %.2fs" % [
+			str(focused_trial.name), int(focused_trial.arrows),
+			float(focused_trial.gold_sec), float(focused_trial.diamond_sec), float(focused_trial.dev_sec),
+		]
+		tiny(ft_txt, 240, 236, PALE, CENTER)
 	_button("back", "Voltar", Rect2(23, 240, 74, 18))
 
 
@@ -1507,6 +1648,16 @@ func _trial_key(action: String) -> bool:
 		command.emit("navigate")
 		queue_redraw()
 		return true
+	if action in ["left", "right"] and focus.begins_with("tr_"):
+		var idx := int(focus.substr(3))
+		var base := (trial_tier - 1) * 16
+		var local := idx - base
+		if local >= 0 and local < 16:
+			var other := local + 8 if local < 8 else local - 8
+			focus = "tr_%d" % (base + other)
+			command.emit("navigate")
+			queue_redraw()
+			return true
 	return false
 
 
@@ -1589,7 +1740,25 @@ func _archives_page() -> void:
 			]
 			var cols: Array[Color] = [PALE, MEDAL_COLORS.bronze, MEDAL_COLORS.gold, MEDAL_COLORS.diamond, MEDAL_COLORS.master]
 			for i in rows.size():
-				write(rows[i], 40, 98 + i * 22, cols[i])
+				write(rows[i], 36, 98 + i * 22, cols[i])
+			var dwp: Dictionary = _dw_progress_cache if not _dw_progress_cache.is_empty() else DarkWorld.load_progress()
+			var dw_cleared := 0
+			for v: Variant in dwp.get("dark_world", {}).values():
+				if v is Dictionary and bool(v.get("cleared", false)):
+					dw_cleared += 1
+			var g_cleared := 0
+			for v: Variant in dwp.get("gauntlets", {}).values():
+				if v is Dictionary and bool(v.get("cleared", false)):
+					g_cleared += 1
+			var coop_lines := [
+				"CAMPANHA & FENDAS",
+				"Fendas (Normal): %d / 12" % _unlocked(false),
+				"Fendas (Hardcore): %d / 12" % _unlocked(true),
+				"Gauntlets vencidos: %d" % g_cleared,
+				"Mundo das Fendas: %d" % dw_cleared,
+			]
+			for i in coop_lines.size():
+				write(coop_lines[i], 256, 98 + i * 22, GOLD if i == 0 else TEXT)
 		3:
 			var hist: Array = data.get("recent_matches", [])
 			if hist.is_empty():

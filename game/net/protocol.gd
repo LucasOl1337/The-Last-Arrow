@@ -25,7 +25,8 @@ const PICKUPS := Arsenal.ALL_PICKUPS
 const CHEST_TYPES := Arsenal.CHEST_TYPES
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
 		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack",
-		"shield_break", "shock", "orb", "prism", "prism_break", "bramble", "flap", "ledge"]
+		"shield_break", "shock", "orb", "prism", "prism_break", "bramble", "flap", "ledge",
+		"empty_shot", "hat_pop"]
 const KINDS := PICKUPS + HEROES + ["melee", "shock"]
 const HAZARD_CAUSES := ["curtain", "lava", "bomb_trap", "squish", "icicle", "spikeball", "fire", "orb"]
 const CAUSES := ["arrow", "bolt", "bomb", "super_bomb", "laser", "bramble", "drill", "feather",
