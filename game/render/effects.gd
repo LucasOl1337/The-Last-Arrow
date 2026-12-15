@@ -7,16 +7,19 @@ const Paint := preload("res://ui/palette.gd")
 const Maps := preload("res://sim/maps.gd")
 const Rules := preload("res://sim/rules.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
+const ArsenalArt := preload("res://render/arsenal_art.gd")
 ## Arena units per screen pixel.
 const U := PixelScreen.UNIT
 const WARD := Color("7effbd")
-const ARROW := {"normal": Color("ffe39a"), "bolt": Color("63efff"), "bomb": Color("ff7750"), "drill": Color("dc9aff")}
+const ARROW := ArsenalArt.ARROW_PALETTE
 const MAX_FLASHES := 56
 const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
 	"melee": .19, "explosion": .41, "echo": .24,
 	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
+	"shock": .36, "orb": .65, "prism": .35, "prism_break": .38, "bramble": .30,
+	"flap": .18, "ledge": .16,
 }
 ## Shards of cracked ice as it gives way.
 const SHARD := Color("bfefff")
@@ -37,10 +40,17 @@ enum { SHAFT_DARK, SHAFT, FLETCH_DARK, FLETCH, HEAD_DARK, HEAD, TIP }
 ## hero color (see _arrow_colors). Heads stay steel grey; bolts keep a cyan head
 ## and bombs a red charge to read apart.
 const ARROW_COLORS := {
-	"normal": [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6b747c"), Color("a4adb4"), Color("eef3f6")],
-	"bolt":   [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("2294c8"), Color("63efff"), Color("eaffff")],
-	"bomb":   [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("861a18"), Color("d83a2e"), Color("ffe28a")],
-	"drill":  [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6d3b9e"), Color("a765da"), Color("f4daff")],
+	"normal":     [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6b747c"), Color("a4adb4"), Color("eef3f6")],
+	"bolt":       [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("2294c8"), Color("63efff"), Color("eaffff")],
+	"bomb":       [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("861a18"), Color("d83a2e"), Color("ffe28a")],
+	"super_bomb": [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("781038"), Color("ff3b6b"), Color("b4ff66")],
+	"laser":      [Color("14586a"), Color("28c2d8"), Color("9f998c"), Color("e2dcd0"), Color("14a6b8"), Color("48fff4"), Color("ffffff")],
+	"bramble":    [Color("3d2948"), Color("6c4a7d"), Color("9f998c"), Color("e2dcd0"), Color("1e6e36"), Color("58e878"), Color("c6ffa8")],
+	"drill":      [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6d3b9e"), Color("a765da"), Color("f4daff")],
+	"feather":    [Color("8f7332"), Color("e2c468"), Color("9f998c"), Color("e2dcd0"), Color("a89844"), Color("fff199"), Color("ffffff")],
+	"trigger":    [Color("4f1e4f"), Color("8f3a8f"), Color("9f998c"), Color("e2dcd0"), Color("7c1a78"), Color("ff66e8"), Color("fff0ff")],
+	"prism":      [Color("326486"), Color("6ec6e8"), Color("9f998c"), Color("e2dcd0"), Color("4e9ce2"), Color("b8f0ff"), Color("ffffff")],
+	"toy":        [Color("6c4420"), Color("b8804a"), Color("9f998c"), Color("e2dcd0"), Color("942020"), Color("ff5c5c"), Color("ffc2c2")],
 }
 const STEEL := Color("eef3ea")
 
@@ -96,6 +106,74 @@ const LOOT := {
 	"shield": [
 		"...kkk...", "kkkwwwkkk", "kwcccccck", "kwccwcdck", "kccwwwddk",
 		".kccwddk.", "..kcddk..", "...kdk...", "....k....",
+	],
+	"super_bomb": [
+		"......kwk", "....kkwk.", "..kkkkkk.", ".kwccccwk", "kwccwwcdk",
+		"kccwwwddk", "kcccddddk", ".kdddddk.", "..kkkkk..",
+	],
+	"laser": [
+		"......kkk", ".....kwwk", "....kwcck", "...kwcck.", "..kwcck..",
+		".kwcck...", "kwwck....", "kcck.....", "kkk......",
+	],
+	"bramble": [
+		"..k...k..", ".kwk.kwk.", "kwcckccwk", ".kccwcck.", "kwcccccwk",
+		".kccdcck.", "..kcdck..", ".kdk.kdk.", "..k...k..",
+	],
+	"feather": [
+		".....kkk.", "....kwwwk", "...kwccwk", "..kwccck.", ".kwccdk..",
+		".kccdk...", "kcdkk....", "kdk......", "kk.......",
+	],
+	"trigger": [
+		"..kkkkk..", ".kwcccwk.", "kwcwwwcwk", "kcwkdkwck", "kcwkkkwck",
+		"kcwkdkwck", "kdcwwwcdk", ".kdddddk.", "..kkkkk..",
+	],
+	"prism": [
+		"....k....", "...kwk...", "..kwcwk..", ".kwccwwk.", "kwccwccdk",
+		".kccwcdk.", "..kcddk..", "...kdk...", "....k....",
+	],
+	"toy": [
+		"...kkk...", "..kwcwk..", ".kwcccwk.", ".kkccckk.", "...kck...",
+		"...kck...", "..kcdck..", "..kdddk..", "...kkk...",
+	],
+	"wings": [
+		"kk.....kk", "kwk...kwk", "kwck.kcwk", "kwwckcwwk", ".kccwcck.",
+		"..kccck..", ".kcd.dck.", "..k...k..", ".........",
+	],
+	"speed_boots": [
+		"..kkkk...", "..kwwk...", "..kcck...", "..kcckk..", ".kwcccdkk",
+		"kwcccccck", "kdddddddk", ".kkkkkkk.", ".........",
+	],
+	"mirror": [
+		"..kkkkk..", ".kwcccwk.", "kwcwwccdk", "kcwwcccdk", "kcwcccdkk",
+		"kcccdcdkk", "kdddddddk", ".kkkkkkk.", ".........",
+	],
+	"time_orb": [
+		"..kkkkk..", ".kwcccwk.", "kwccwccdk", "kcckwccdk", "kcckwwcdk",
+		"kccccdddk", "kdddddddk", ".kkkkkkk.", ".........",
+	],
+	"dark_orb": [
+		"..kkkkk..", ".kddcddk.", "kddccwddk", "kdccwwddk", "kdcwwwddk",
+		"kddccdddk", "kdddddddk", ".kkkkkkk.", ".........",
+	],
+	"lava_orb": [
+		"..kkkkk..", ".kwcccwk.", "kwcwwwcwk", "kccwwwcdk", "kccwccddk",
+		"kccdddddk", "kdddddddk", ".kkkkkkk.", ".........",
+	],
+	"space_orb": [
+		"..kkkkk..", ".kwcccwk.", "kwccwccdk", "kccwccwdk", "kcwccwcdk",
+		"kccwccddk", "kdddddddk", ".kkkkkkk.", ".........",
+	],
+	"chaos_orb": [
+		"..kkkkk..", ".kwwcwwk.", "kwcwwwcwk", "kcwwkwwck", "kwcwwwcwk",
+		"kccwwwcdk", "kddddcddk", ".kkkkkkk.", ".........",
+	],
+	"bomb_trap": [
+		"....kwk..", "...kcck..", "..kkkkk..", ".kwcccwk.", "kwckwkcdk",
+		"kccwwwddk", "kcckckddk", ".kdddddk.", "..kkkkk..",
+	],
+	"gem": [
+		"....k....", "...kwk...", "..kwcwk..", ".kwcccwk.", "kccwwwcdk",
+		".kccdddk.", "..kcddk..", "...kdk...", "....k....",
 	],
 }
 ## Aim marker while a shot is held: a shaded crisp pixel arrow in the player's
@@ -225,6 +303,7 @@ func _draw() -> void:
 			_loot(c.pos, c.kind)
 		else:
 			_chest(c.pos)
+			ArsenalArt.draw_chest_badge(self, c, _clock)
 	for f in _state.fighters:
 		if not f.alive:
 			continue
@@ -232,6 +311,7 @@ func _draw() -> void:
 			_telegraph(f)
 		if f.get("shield", false):
 			_ward(f.pos)
+		ArsenalArt.draw_fighter_gear(self, f, _clock, motion)
 		if f.get("charging", false) or f.action == "aim":
 			_aim_marker(f)
 		if motion and _state.phase == "playing":
@@ -246,6 +326,8 @@ func _draw() -> void:
 					_ring(f.pos + shift, 41.0, 2, Paint.SLOT[f.id], 0.0, PI, 6, _clock * 3.0)
 	for arrow in _state.arrows:
 		_arrow(arrow)
+		ArsenalArt.draw_arrow_extras(self, arrow, _clock, motion)
+	ArsenalArt.draw_world(self, _state, _clock, motion)
 	for entry in _rings:
 		_effect(entry.ev, entry.age / entry.life, entry.age)
 
@@ -470,7 +552,7 @@ func _chest(p: Vector2) -> void:
 func _loot(p: Vector2, kind: String) -> void:
 	if not LOOT.has(kind):
 		return
-	var c: Color = WARD if kind == "shield" else ARROW[kind]
+	var c: Color = ArsenalArt.color_for(kind)
 	var colors := {"k": OUTLINE, "w": Color.WHITE, "c": c, "d": c.lerp(OUTLINE, .48)}
 	var glint := motion and fposmod(_clock * .85 + p.x * .03, 1.0) < .12
 	for shift in _wrap(p, 26.0):
@@ -677,7 +759,7 @@ func _sheet(key: String) -> ImageTexture:
 	var image := Image.create(CELL * COLUMNS, CELL * DIRS / COLUMNS, false, Image.FORMAT_RGBA8)
 	for i in DIRS:
 		var origin := Vector2i(i % COLUMNS, i / COLUMNS) * CELL + Vector2i(HALF_CELL, HALF_CELL)
-		var shape := _arrow_shape(TAU * i / DIRS, kind == "bomb", kind == "drill")
+		var shape := _arrow_shape(TAU * i / DIRS, kind)
 		for q: Vector2i in shape:
 			for side in SIDES:
 				if not shape.has(q + side):
@@ -691,7 +773,9 @@ func _sheet(key: String) -> ImageTexture:
 
 ## Shaded 2-px shaft, swept feathered fletching, beveled broadhead (or bomb/drill head),
 ## tip at (0, 0).
-static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
+static func _arrow_shape(angle: float, kind := "normal") -> Dictionary:
+	var bomb := kind in ["bomb", "super_bomb"]
+	var drill := kind == "drill"
 	var d := Vector2.from_angle(angle)
 	var n := d.orthogonal()
 	var at := func(along: float, side: float) -> Vector2i:
@@ -703,14 +787,15 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 	for q in _line_cells(at.call(-ARROW_LENGTH, -0.35), Vector2i.ZERO):
 		cells[q] = SHAFT
 	# Swept twin-vane feathered fletching with shaded inner spine.
+	var vane_span := 4.4 if kind == "feather" else 3.6
 	for side: float in [-1.0, 1.0]:
 		var tone := FLETCH if side < 0.0 else FLETCH_DARK
 		for k in range(3):
 			var back := -ARROW_LENGTH - 2.0 + k * 2.0
 			var front := -ARROW_LENGTH + 3.5 + k * 1.4
-			for q in _line_cells(at.call(back, side * (3.6 - k * 0.45)), at.call(front, side * 0.6)):
+			for q in _line_cells(at.call(back, side * (vane_span - k * 0.45)), at.call(front, side * 0.6)):
 				cells[q] = tone if k < 2 else FLETCH
-		for q in _line_cells(at.call(-ARROW_LENGTH - 1.5, side * 3.8), at.call(-ARROW_LENGTH + 4.5, side * 1.1)):
+		for q in _line_cells(at.call(-ARROW_LENGTH - 1.5, side * (vane_span + 0.2)), at.call(-ARROW_LENGTH + 4.5, side * 1.1)):
 			cells[q] = FLETCH
 	if drill:
 		# Tapered spiral bit with two bright diagonal flutes on the 960x540 grid.
@@ -725,22 +810,59 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 		cells[Vector2i.ZERO] = TIP
 		cells[at.call(-1.0, 0.0)] = TIP
 	elif bomb:
-		# Round explosive charge behind a bright spark tip, shaded for depth.
-		var core := d * -4.2
-		for y in range(-9, 10):
-			for x in range(-9, 10):
+		# Round explosive charge (larger for SuperBomb) behind a bright spark tip.
+		var core := d * (-4.8 if kind == "super_bomb" else -4.2)
+		var rad := 4.2 if kind == "super_bomb" else 3.35
+		for y in range(-10, 11):
+			for x in range(-10, 11):
 				var v := Vector2(x, y) - core
 				var dist := v.length()
-				if dist <= 3.35:
+				if dist <= rad:
 					var lit := v.dot(Vector2(-0.7, -0.7))
-					if dist <= 1.4 and lit > 0.25:
+					if dist <= 1.5 and lit > 0.25:
 						cells[Vector2i(x, y)] = TIP
 					elif lit < -1.1:
 						cells[Vector2i(x, y)] = HEAD_DARK
 					else:
 						cells[Vector2i(x, y)] = HEAD
-		# Bright lit fuse spark right at the arrow tip.
 		cells[at.call(-0.8, 0.0)] = HEAD
+		cells[Vector2i.ZERO] = TIP
+	elif kind == "toy":
+		# Flat red rubber suction cup tip.
+		for q in _line_cells(at.call(-2.0, -3.5), at.call(-2.0, 3.5)):
+			cells[q] = HEAD
+		for q in _line_cells(at.call(-1.0, -3.0), at.call(-1.0, 3.0)):
+			cells[q] = TIP
+		cells[Vector2i.ZERO] = TIP
+	elif kind == "prism":
+		# Diamond crystal quartz arrowhead.
+		for along in range(-7, 1):
+			var w := 3.6 - absf(float(along + 3.5)) * 0.9
+			for q in _line_cells(at.call(along, -w), at.call(along, w)):
+				cells[q] = TIP if along >= -2 else (HEAD if Vector2(q).dot(n) <= 0.0 else HEAD_DARK)
+		cells[Vector2i.ZERO] = TIP
+	elif kind == "trigger":
+		# Arcane eye-rune head.
+		for q in _line_cells(at.call(-6.0, -2.5), at.call(-1.0, 2.5)):
+			cells[q] = HEAD
+		for q in _line_cells(at.call(-6.0, 2.5), at.call(-1.0, -2.5)):
+			cells[q] = HEAD_DARK
+		cells[at.call(-3.5, 0.0)] = TIP
+		cells[Vector2i.ZERO] = TIP
+	elif kind == "bramble":
+		# Thorny barbed vine head.
+		for side: float in [-1.0, 1.0]:
+			for q in _line_cells(at.call(-7.5, side * 3.8), at.call(-2.0, side * 0.6)):
+				cells[q] = HEAD if side < 0 else HEAD_DARK
+			cells[at.call(-4.5, side * 3.5)] = TIP
+		cells[Vector2i.ZERO] = TIP
+		cells[at.call(-1.0, 0.0)] = TIP
+	elif kind == "laser":
+		# Sleek prismatic emitter lance.
+		for q in _line_cells(at.call(-9.0, -1.5), Vector2i.ZERO):
+			cells[q] = TIP
+		for q in _line_cells(at.call(-9.0, 1.5), Vector2i.ZERO):
+			cells[q] = HEAD
 		cells[Vector2i.ZERO] = TIP
 	else:
 		# Swept barbed broadhead with bright lit upper bevel and shaded lower bevel.
@@ -880,6 +1002,8 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			c = Paint.HERO[e.kind][3]
 		elif ARROW.has(e.kind):
 			c = ARROW[e.kind]
+		elif ArsenalArt.ITEM_COLORS.has(e.kind):
+			c = ArsenalArt.ITEM_COLORS[e.kind]
 	var fade := 1.0 - t
 	var k := 1 - fade * fade
 	var p: Vector2 = e.pos
@@ -981,6 +1105,11 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 					_ring(q, maxf(U, size * (.27 + .73 * k)), 2 + roundi(4.0 * fade), _tone(c, fade), angle)
 					if fade > .35:
 						_ring(q, maxf(U, size * (.22 + .58 * k)), 2, c.lerp(Paint.PALE, .6), angle)
+					if kind == "super_bomb":
+						var reach := 360.0 * k
+						var w := maxi(2, roundi(14.0 * fade))
+						_beam(q - Vector2(reach, 0), q + Vector2(reach, 0), w, _tone(c, fade))
+						_beam(q - Vector2(0, reach), q + Vector2(0, reach), w, _tone(c, fade))
 					if kind == "storm" and fade > .3:
 						for j in 7:
 							var seed := floori(age * 15.0) * 7 + j

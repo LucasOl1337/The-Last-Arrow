@@ -261,7 +261,7 @@ func _aim_and_ammo() -> void:
 	f = a.state.fighters[0]
 	f.ammo = ["bomb"]
 	a.step([{"shoot": true, "aim": Vector2.DOWN}])
-	e = _wait_for(a, "kill", 5)
+	e = _wait_for(a, "kill", 115)
 	_expect(e.get("cause") == "bomb" and not f.alive and f.kills == 0, "bomb splash and self-hit")
 
 

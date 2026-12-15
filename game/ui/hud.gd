@@ -1,13 +1,17 @@
 extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
+const Arsenal := preload("res://sim/arsenal.gd")
 const Effects := preload("res://render/effects.gd")
+const ArsenalArt := preload("res://render/arsenal_art.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
 ## Specials go first in the quiver, so the notice says what the next shot does.
-const LOOT_NAMES := {"normal":"+2 FLECHAS", "bolt":"PRÓXIMO TIRO: RAIO", "bomb":"PRÓXIMO TIRO: BOMBA",
-		"drill":"PRÓXIMO TIRO: BROCA", "shield":"ESCUDO"}
+const LOOT_NAMES := Arsenal.LOOT_NOTICES
 const BROCA := [".#.", "###", ".##", "##.", ".#."]
 const SHIELD := [".###.", "#####", "##.##", ".###.", "..#.."]
+const WINGS_ICON := ["#...#", "##.##", ".###.", "..#.."]
+const BOOTS_ICON := ["..#.", "..##", ".###", "####"]
+const MIRROR_ICON := [".##.", "#..#", "#..#", ".##."]
 const HEART := [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
 const MASK := ["#.....#", "#######", "#######", "#..#..#", ".#####.", "..#.#.."]
 ## The seals' wing motif is mirrored around the countdown medallion.
@@ -17,14 +21,22 @@ const WING := [
 	"...........####.#", ".......####..###.", "..........####...", ".............##..",
 ]
 const STAGES := 5
-const FINISH := {
-	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "drill":"Broca", "stomp":"Pisada", "melee":"Corpo a corpo",
-	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga",
-	"kazan":"Salto da Fênix", "nyx":"Fenda Astral",
-	"curtain":"Cortina",
-}
+const FINISH := Arsenal.CAUSE_NAMES_PT
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
+const SUPER_BOMB := ["#.#", "###", "###", ".#."]
+const LASER_ICON := [".#.", ".#.", ".#.", ".#.", ".#."]
+const BRAMBLE_ICON := ["#.#", ".#.", "###", "#.#"]
+const BOLT_ICON := ["..#", ".##", "##.", "#.."]
+const FEATHER_ICON := ["..#", ".##", ".#.", "#.."]
+const TRIGGER_ICON := [".#.", "#.#", "###", ".#."]
+const PRISM_ICON := [".#.", "###", "###", ".#."]
+const TOY_ICON := ["###", ".#.", ".#.", ".#."]
+const ARROW_ICONS := {
+	"normal": ARROW, "bomb": BOMB, "super_bomb": SUPER_BOMB, "laser": LASER_ICON,
+	"bramble": BRAMBLE_ICON, "drill": BROCA, "bolt": BOLT_ICON, "feather": FEATHER_ICON,
+	"trigger": TRIGGER_ICON, "prism": PRISM_ICON, "toy": TOY_ICON,
+}
 const POINTER := ["###", ".#."]
 ## A lean top bar: four 17 px cards and the clock, clear of the upper platforms.
 const CARD := Vector2(98, 17)
@@ -74,9 +86,9 @@ func notify_player(text: String) -> void:
 func record(events: Array) -> void:
 	for e in events:
 		match e.type:
-			"catch", "chest_open", "pickup", "boost":
+			"catch", "chest_open", "pickup", "boost", "orb":
 				var desc := "CAPTUROU"
-				if e.type == "chest_open" or e.type == "pickup":
+				if e.type == "chest_open" or e.type == "pickup" or e.type == "orb":
 					if e.get("physical", false) or (e.type == "pickup" and not e.get("chest", false)):
 						continue
 					desc = LOOT_NAMES.get(e.get("kind"), "")
@@ -84,8 +96,9 @@ func record(events: Array) -> void:
 						continue
 				elif e.type == "boost":
 					desc = "IMPULSO"
-				var hold := 1.6 if e.type in ["chest_open", "pickup"] and e.get("kind") not in ["normal", "shield"] else .60
-				_notices[e.actor] = {"text":desc, "until":_time + hold}
+				var hold := 1.6 if e.type in ["chest_open", "pickup", "orb"] and e.get("kind") not in ["normal", "shield"] else .60
+				if e.actor >= 0:
+					_notices[e.actor] = {"text":desc, "until":_time + hold}
 			"kill":
 				_last = {"kind": FINISH.get(e.cause, "Abate"), "target": e.target, "actor": e.actor, "until": _time + 1.6}
 
@@ -163,6 +176,17 @@ func _draw() -> void:
 			caption += "   ·   " + LEVEL_NAMES[state.level]
 		if Rules.curtain(state.mode, state.phase, state.remaining) > 0:
 			caption = "A cortina está fechando"
+		var orbs: Dictionary = state.get("orbs", {})
+		if orbs.get("chaos", false):
+			caption = "ORBE DO CAOS ATIVO"
+		elif orbs.get("lava_phase", "idle") != "idle":
+			caption = "Maré de Magma subindo"
+		elif orbs.get("dark", 0.0) > 0.0:
+			caption = "Orbe das Trevas"
+		elif orbs.get("time", 0.0) > 0.0:
+			caption = "Orbe do Tempo · 0,5×"
+		elif orbs.get("space", 0.0) > 0.0:
+			caption = "Orbe do Vazio"
 		if not _last.is_empty() and _last.until > _time:
 			var target: String = HERO[state.fighters[_last.target].hero][0]
 			caption = "%s   /   %s" % [_last.kind, target + " caiu"]
@@ -413,8 +437,18 @@ func _score(f: Dictionary, r: Rect2) -> void:
 			note = "Volta em %.1f s" % maxf(.1, f.respawn)
 		tiny(note, x + 3, y + 14, Color(TEXT, alpha))
 		return
+	var gear_x := x + 57
 	if f.get("shield", false):
-		inked(SHIELD, Vector2(x + 57, y + 9), Color(Effects.WARD, alpha), Color(INK, alpha))
+		inked(SHIELD, Vector2(gear_x, y + 9), Color(Effects.WARD, alpha), Color(INK, alpha))
+		gear_x += 7
+	if f.get("wings", false):
+		inked(WINGS_ICON, Vector2(gear_x, y + 10), Color(ArsenalArt.ITEM_COLORS.wings, alpha), Color(INK, alpha))
+		gear_x += 7
+	if f.get("speed_boots", false):
+		inked(BOOTS_ICON, Vector2(gear_x, y + 10), Color(ArsenalArt.ITEM_COLORS.speed_boots, alpha), Color(INK, alpha))
+		gear_x += 6
+	if f.get("mirror", false):
+		inked(MIRROR_ICON, Vector2(gear_x, y + 10), Color(ArsenalArt.ITEM_COLORS.mirror, alpha), Color(INK, alpha))
 	if f.ammo.is_empty():
 		tiny("SEM FLECHAS", x + 3, y + 14, Color(RED, alpha))
 	# Same reading as the arrows in the arena: owner colour with a dark rim.
@@ -422,7 +456,7 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var own: Color = c.lerp(PALE, .24)
 	for kind: String in f.ammo:
 		var color := Color(own if kind == "normal" else Effects.ARROW.get(kind, own), alpha)
-		var icon := BOMB if kind == "bomb" else BROCA if kind == "drill" else ARROW
+		var icon: Array = ARROW_ICONS.get(kind, ARROW)
 		inked(icon, Vector2(at, y + 14 - icon.size()), color, Color(INK, alpha))
 		at += 4
 	# Dash recharge runs along the bottom edge.

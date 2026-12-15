@@ -7,6 +7,7 @@ const Art = preload("res://art/cast_px/atlas.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
+const ArsenalArt = preload("res://render/arsenal_art.gd")
 const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
@@ -158,6 +159,9 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 				frame = mini(count - 2, int(t * 16.0)) if action == "jump" else count - 1
 		"crouch":
 			frame = mini(clips.crouch.size() - 1, int(t * 16.0))
+		"ledge":
+			key = "jump"
+			frame = 0
 		"aim":
 			frame = mini(clips.aim.size() - 1, int(t * 28.0))
 			if id == "storm" and t > 0.23:
@@ -193,6 +197,8 @@ func _fighter(f: Dictionary) -> void:
 	var action: String = f.action if f.alive else "death"
 	# Fallen archers fade in four flat steps.
 	var alpha := 1.0 if f.alive else ceilf((1.0 - smoothstep(0.72, 1.1, age)) * 4.0) / 4.0
+	if f.alive and f.get("mirror", false):
+		alpha *= clampf(f.get("cloak_alpha", 0.20), 0.15, 1.0)
 	if alpha <= 0.0:
 		return
 	var t := _elapsed(f, action, age)
@@ -240,6 +246,8 @@ func _fighter(f: Dictionary) -> void:
 		# Mizu and Storm dash frames already include their motion trails.
 		if action == "ult":
 			_aura(at, f, t, accent)
+		if f.alive and f.get("wings", false):
+			ArsenalArt.draw_wings(self, feet, f.half, f.facing, f.grounded, _clock, alpha)
 		_sprite(tex, frame, at, flip, squash, rim, fade)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.

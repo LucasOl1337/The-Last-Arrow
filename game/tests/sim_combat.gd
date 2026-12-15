@@ -88,7 +88,8 @@ func _projectiles() -> void:
 		a._runtime[0].fire = true
 		a._combat.step()
 		a._runtime[0].fire = false
-		for i in 13:
+		var steps := 115 if kind == "bomb" else 13
+		for i in steps:
 			a._combat.step()
 		_check(first.hp == 1 and first.flash > 0.0 and f.alive, kind + ": one damage, no self-hit")
 		_check(second.hp == (1 if kind in ["bomb", "bolt"] else 2), kind + ": splash or pierce")
@@ -222,7 +223,7 @@ func _terrain() -> void:
 	for i in 8:
 		a._combat.step()
 	_check(not a._map.solid(Vector2(125, 425)) and _count(a, "crack") == 1, "drill breaks only the touched fragile tile")
-	_check(drill.stuck and drill.pos.x >= 100 and drill.pos.x < 106 and a._map.solid(Vector2(95, 425)), "drill stops at stone")
+	_check(drill.get("drilling", false) and not drill.stuck and a._map.solid(Vector2(95, 425)), "drill enters drilling state through stone")
 	var loose := a._combat._arrow(0, "normal", Vector2(775, 397), Vector2.ZERO)
 	loose.stuck = true
 	var loot := {"pos": Vector2(775, 378), "kind": "shield"}
