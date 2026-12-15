@@ -9,13 +9,14 @@ const Rules := preload("res://sim/rules.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
 ## Arena units per screen pixel.
 const U := PixelScreen.UNIT
-const ARROW := {"normal": Color("ffe39a"), "bolt": Color("63efff"), "bomb": Color("ff7750")}
+const WARD := Color("7effbd")
+const ARROW := {"normal": Color("ffe39a"), "bolt": Color("63efff"), "bomb": Color("ff7750"), "drill": Color("dc9aff")}
 const MAX_FLASHES := 56
 const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
 	"melee": .19, "explosion": .41, "echo": .24, "thread": .32,
-	"crack": .62,
+	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
 }
 ## Shards of cracked ice as it gives way.
 const SHARD := Color("bfefff")
@@ -39,6 +40,7 @@ const ARROW_COLORS := {
 	"normal": [Color("8a5a32"), Color("d8d2c4"), Color("9aa1a6"), Color("d4d9dc")],
 	"bolt": [Color("8a5a32"), Color("d8d2c4"), Color("63efff"), Color("eaffff")],
 	"bomb": [Color("8a5a32"), Color("d8d2c4"), Color("c8302a"), Color("ffd783")],
+	"drill": [Color("8a5a32"), Color("d8d2c4"), Color("a765da"), Color("f4daff")],
 }
 const STEEL := Color("eef3ea")
 
@@ -61,6 +63,30 @@ const CHEST := [
 	"kOLOOODOOOLDk",
 	"kkkkkkkkkkkkk",
 ]
+## Revealed treasures, centered on the pickup position. The dark silhouette
+## and highlights are shared; the midtones come from the ammunition palette.
+const LOOT := {
+	"normal": [
+		"..k...k..", ".kwk.kwk.", "kwcwkwcwk", "kkckkkckk", ".kck.kck.",
+		".kck.kck.", "kcdckcdck", "kdkkkdkkk", "kk..kk...",
+	],
+	"bolt": [
+		"....kkkk.", "...kwcck.", "..kwcck..", ".kwcckkk.", "kwwccccck",
+		".kkkccdk.", "..kccdk..", ".kcdkk...", ".kkk.....",
+	],
+	"bomb": [
+		"......kwk", "....kkck.", "...kddk..", "..kkkkk..", ".kwcccck.",
+		"kwcccccdk", "kccccdddk", ".kdddddk.", "..kkkkk..",
+	],
+	"drill": [
+		"....k....", "...kwk...", "..kwcck..", "..kcdwk..", ".kdwwcck.",
+		"kwccccddk", "kdddwwwck", ".kkcdckk.", "...kkk...",
+	],
+	"shield": [
+		"...kkk...", "kkkwwwkkk", "kwcccccck", "kwccwcdck", "kccwwwddk",
+		".kccwddk.", "..kcddk..", "...kdk...", "....k....",
+	],
+}
 ## Aim marker while a shot is held: one solid arrow in the player's colour, snapped to
 ## the eight directions. Right and up-right; the rest are quarter turns of these.
 const AIM_RIGHT := [
@@ -165,12 +191,17 @@ func _draw() -> void:
 	if motion:
 		_lights()
 	for c in _state.chests:
-		_chest(c.pos, c.kind)
+		if c.get("open", false):
+			_loot(c.pos, c.kind)
+		else:
+			_chest(c.pos)
 	for f in _state.fighters:
 		if not f.alive:
 			continue
 		if f.action == "ult":
 			_telegraph(f)
+		if f.get("shield", false):
+			_ward(f.pos)
 		if f.get("charging", false) or f.action == "aim":
 			_aim_marker(f)
 		if f.invuln > 0.0 and f.action != "dash" and _state.phase == "playing":
@@ -379,11 +410,40 @@ func _lights() -> void:
 		_px(q, c if strength > .3 else dim)
 
 
-func _chest(p: Vector2, _kind: String) -> void:
+func _chest(p: Vector2) -> void:
 	# Every kind shares one closed chest standing on the floor below the
 	# simulation point. Nothing around it reveals the contents.
 	var o := _cell(p + Vector2(0, 22.0)) + Vector2i(-CHEST[0].length() / 2, -CHEST.size())
 	_sprite(CHEST, CHEST_INK, o)
+
+
+func _loot(p: Vector2, kind: String) -> void:
+	if not LOOT.has(kind):
+		return
+	var c: Color = WARD if kind == "shield" else ARROW[kind]
+	var colors := {"k": OUTLINE, "w": Color.WHITE, "c": c, "d": c.lerp(OUTLINE, .48)}
+	var glint := motion and fposmod(_clock * .85 + p.x * .03, 1.0) < .12
+	for shift in _wrap(p, 26.0):
+		var origin := _cell(p + shift)
+		_sprite(LOOT[kind], colors, origin - Vector2i(4, 4))
+		if glint:
+			_spark(_center(origin + Vector2i(5, -5)), c, 1)
+
+
+## A pair of faceted guards, leaving the fighter and the aim lane clear.
+## Unlike the circular spawn protection, this stays until the shield breaks.
+func _ward(p: Vector2) -> void:
+	var light := motion and fposmod(_clock, 1.4) < .25
+	for shift in _wrap(p, 48.0):
+		var o := _cell(p + shift)
+		for side: int in [-1, 1]:
+			var edge := o + Vector2i(side * 10, 0)
+			_px(edge - Vector2i(1, 4), OUTLINE, 3, 8)
+			_px(edge - Vector2i(0, 4), WARD, 1, 8)
+			for i in 3:
+				_px(edge + Vector2i(-side * (i + 1), 4 + i), WARD)
+				_px(edge - Vector2i(side * (i + 1), 5 + i), WARD)
+			_spark(_center(edge), WARD, 2 if light else 1, Color.WHITE)
 
 
 static func aim_step(f: Dictionary) -> int:
@@ -452,11 +512,17 @@ func _arrow(a: Dictionary) -> void:
 	for shift in _wrap(a.pos, 82.0):
 		var p: Vector2 = a.pos + shift
 		var tip := _cell(p)
-		if a.stuck and a.kind != "normal":
+		if a.stuck and a.kind != "normal" and ARROW.has(a.kind):
 			# Special arrows on the ground glint now and then.
 			var phase := fposmod(_clock * .9 + a.id * .37, 1.0)
 			if phase < .12:
 				_spark(_center(tip) - Vector2.from_angle(a.angle) * 6.0 * U, ARROW[a.kind], 1)
+		elif motion and not a.stuck and a.kind == "drill":
+			var axis := Vector2.from_angle(a.angle)
+			var turn := floori(_clock * 18.0) % 2
+			for side: int in [-1, 1]:
+				var helix := axis.orthogonal() * side * 2.0 - axis * (6 + turn * side)
+				_px(tip + Vector2i(helix.round()), ARROW.drill)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
 
@@ -466,9 +532,10 @@ func _arrow(a: Dictionary) -> void:
 ## arrow takes the new hero's color when thrown again, and keeps it once stuck.
 func arrow_key(a: Dictionary) -> String:
 	var owner: int = a.get("owner", -1)
+	var kind: String = a.kind if ARROW_COLORS.has(a.kind) else "normal"
 	if owner < 0 or owner >= _state.get("fighters", []).size():
-		return a.kind
-	return "%s:%s" % [a.kind, _state.fighters[owner].hero]
+		return kind
+	return "%s:%s" % [kind, _state.fighters[owner].hero]
 
 
 ## Only the fletching wears the hero color. Shaft and head keep the colors of
@@ -476,7 +543,7 @@ func arrow_key(a: Dictionary) -> String:
 ## color, or an arrow with no owner, keeps the kind's own fletching.
 func _arrow_colors(key: String) -> Array:
 	var parts := key.split(":")
-	var colors: Array = ARROW_COLORS[parts[0]].duplicate()
+	var colors: Array = ARROW_COLORS.get(parts[0], ARROW_COLORS.normal).duplicate()
 	if parts.size() > 1 and Paint.HERO.has(parts[1]):
 		colors[FLETCH] = Paint.HERO[parts[1]][3]
 	return colors
@@ -487,10 +554,11 @@ func _sheet(key: String) -> ImageTexture:
 	if _sheets.has(key):
 		return _sheets[key]
 	var colors := _arrow_colors(key)
+	var kind := key.get_slice(":", 0)
 	var image := Image.create(CELL * COLUMNS, CELL * DIRS / COLUMNS, false, Image.FORMAT_RGBA8)
 	for i in DIRS:
 		var origin := Vector2i(i % COLUMNS, i / COLUMNS) * CELL + Vector2i(HALF_CELL, HALF_CELL)
-		var shape := _arrow_shape(TAU * i / DIRS, key == "bomb")
+		var shape := _arrow_shape(TAU * i / DIRS, kind == "bomb", kind == "drill")
 		for q: Vector2i in shape:
 			for side in SIDES:
 				if not shape.has(q + side):
@@ -503,7 +571,7 @@ func _sheet(key: String) -> ImageTexture:
 
 
 ## Pixel lines for the shaft and the swept fletching, a filled head, tip at (0, 0).
-static func _arrow_shape(angle: float, bomb: bool) -> Dictionary:
+static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
 	var d := Vector2.from_angle(angle)
 	var n := d.orthogonal()
 	var at := func(along: float, side: float) -> Vector2i:
@@ -514,7 +582,16 @@ static func _arrow_shape(angle: float, bomb: bool) -> Dictionary:
 	for side: float in [-1.0, 1.0]:
 		for q in _line_cells(at.call(-ARROW_LENGTH - 1.0, side * 2.0), at.call(-ARROW_LENGTH + 2.0, 0.0)):
 			cells[q] = FLETCH
-	if bomb:
+	if drill:
+		# Two bright diagonal flutes on a long tapered bit.
+		for i in range(1, 6):
+			var width := 1 if i < 4 else 2
+			for q in _line_cells(at.call(-i, -width), at.call(-i, width)):
+				cells[q] = HEAD
+		for i in [2, 4]:
+			for q in _line_cells(at.call(-i, -1), at.call(-i - 1, 1)):
+				cells[q] = TIP
+	elif bomb:
 		# A round charge behind a short spike replaces the head.
 		var core: Vector2i = at.call(-2.0, 0.0)
 		for y in range(-1, 2):
@@ -646,8 +723,13 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 	var c: Color = Paint.SLOT[e.actor] if e.actor >= 0 and e.actor < 4 else Paint.GOLD
 	if e.type == "kill":
 		c = Paint.SLOT[e.target]
-	elif e.type == "chest_spawn":
-		pass  # Chests look alike until opened. Their sparks never reveal the contents.
+	elif e.type in ["mob_hit", "mob_down"]:
+		# Monster kinds are not ammunition. Identify the player by the sparks.
+		c = c.lerp(Paint.PALE, .25)
+	elif e.type == "chest_spawn" or e.get("physical", false):
+		c = Paint.GOLD
+	elif e.get("kind") == "shield":
+		c = WARD
 	elif e.has("kind"):
 		if Paint.HERO.has(e.kind):
 			c = Paint.HERO[e.kind][3]
@@ -661,6 +743,40 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 	var rise := 0.0
 	var flash := age < FLASH
 	match e.type:
+		"mob_hit", "mob_down":
+			var down: bool = e.type == "mob_down"
+			if flash:
+				_spark(p, c, 4 if down else 2, Color.WHITE)
+			if not down:
+				# A short crossed cut, without a label or full-screen shake.
+				var cut := Vector2(1, -1) * (1.0 + 2.0 * k) * U
+				_line(p - cut, p + cut, _tone(c, fade))
+				return
+			var boss: bool = e.kind == "queen"
+			var enamel: Color = {"ram":Color("ff9348"), "wisp":Color("ff5860"),
+					"seer":Color("d483ff"), "queen":Paint.GOLD}[e.kind]
+			size = 132.0 if boss else (64.0 if e.kind == "ram" else 50.0)
+			amount = 23 if boss else 9
+			rise = -32.0 if e.kind == "ram" else 37.0
+			if motion:
+				for shift in _wrap(p, size):
+					var center := p + shift
+					if fade > .38:
+						_ring(center, (k + .14) * size, 2 if flash else 1, _tone(enamel, fade),
+								0, PI, 6 if boss else 3, t + e.actor)
+					for i in (12 if boss else 4):
+						var ray := Vector2.from_angle(i * TAU / (12 if boss else 4) + .65)
+						var at := center + ray * size * k
+						var tip := at + ray.rotated(t * 4) * (8 if boss else 4) * U * fade
+						_line(at, tip, _tone(enamel, fade))
+						_px(_cell(at), _tone(Paint.PALE, fade))
+			c = enamel.lerp(c, .32)
+		"shield_break":
+			c = WARD
+			size = 52.0
+			amount = 9
+			if fade > .3:
+				_ring(p, 31.0 + k * 18.0, 1, Paint.PALE if flash else WARD, 0, PI, 8, t * .5)
 		"thread":
 			_thread(p, e.point, e.radius, t, true, age)
 			return
@@ -714,7 +830,7 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			_ring(p, 3.0 + 31.0 * k, 1, _tone(c, fade))
 			c = Paint.PALE
 		"chest_open", "chest_spawn":
-			amount = 17
+			amount = 5 if e.get("physical", false) else 17
 			size = 49.0
 			if age < FLASH * 2.0:
 				_spark(p, c, 4)

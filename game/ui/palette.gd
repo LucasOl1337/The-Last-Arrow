@@ -31,7 +31,7 @@ const HERO := {
 	"akane": ["Akane", "Selo de Fogo", "Marca o alvo e detona o selo em seguida.", Color("ff8970")],
 	"tsuki": ["Tsuki", "Fio Lunar", "Corta em linha reta e recupera flechas.", Color("e2b3ff")],
 }
-const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada"}
+const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
 	"versus": "Três flechas por arqueiro. Sobreviva para marcar.",
 	"last": "Uma flecha por arqueiro. Sem baús. Recupere cada disparo.",
@@ -40,6 +40,7 @@ const MODE_INFO := {
 const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas", "ice": "Fortaleza de Gelo",
+	"rift1": "Ponte da Fenda",
 }
 ## Layouts of an arena with several, named in the scoreboard caption.
 const LEVEL_NAMES := {

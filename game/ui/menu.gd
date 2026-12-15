@@ -4,6 +4,9 @@ const Players := preload("res://controls/players.gd")
 const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
 const Preferences := preload("res://ui/preferences.gd")
+const Campaign := preload("res://sim/campaign.gd")
+const Protocol := preload("res://net/protocol.gd")
+const PROGRESS := "user://fendas.cfg"
 const DIFFICULTY := {"easy":"Fácil", "normal":"Normal", "hard":"Difícil"}
 const LAYOUT_LABEL := {"mouse":"Teclado e mouse", "classic":"Clássico", "platform":"Plataforma"}
 const DEFAULT_MATCH := {
@@ -47,6 +50,9 @@ var _entry_time := 0.0
 var _last_motion := Vector2(-100, -100)
 var _select_all_ip := false
 var _distribution := {}
+var _before_campaign := {}
+var _campaign_config := {}
+var _map_before_net := ""
 var _total_before_net := Vector2i(1, 1)
 var _preview: Cast
 var _preview_time := -1.0
@@ -133,6 +139,36 @@ func _refresh_pads() -> void:
 	queue_redraw()
 
 
+func _unlocked(hardcore: bool) -> int:
+	var save := ConfigFile.new()
+	if save.load(PROGRESS) != OK:
+		return 1
+	var level: Variant = save.get_value("stages", "hardcore" if hardcore else "normal", 1)
+	return clampi(level, 1, Campaign.NAMES.size()) if level is int else 1
+
+
+func unlock(stage: int, hardcore: bool) -> void:
+	if stage <= _unlocked(hardcore):
+		return
+	var save := ConfigFile.new()
+	save.load(PROGRESS)
+	save.set_value("stages", "hardcore" if hardcore else "normal", stage)
+	if save.save(PROGRESS) != OK:
+		push_warning("Não foi possível salvar a fase da campanha.")
+
+
+func _campaign_setup() -> void:
+	_before_campaign = config
+	if _campaign_config.is_empty():
+		_campaign_config = config.duplicate(true)
+		_campaign_config.merge({"humans":maxi(1, config.humans), "bots":0, "mode":"campaign",
+				"hardcore":false}, true)
+	config = _campaign_config
+	config.stage = _unlocked(config.hardcore)
+	config.map = "rift%d" % config.stage
+	open("setup")
+
+
 func open(next: String, hint := "") -> void:
 	_stop_repeat()
 	var leaving_test := page == "test_pad"
@@ -144,11 +180,18 @@ func open(next: String, hint := "") -> void:
 	if next in ["guide", "settings", "credits"]:
 		if page in ["pause", "title", "setup"]:
 			previous = page
+	if next == "title" and not _before_campaign.is_empty():
+		config = _before_campaign
+		_before_campaign = {}
 	if next in ["title", "lan"] and host_setup:
+		config.map = _map_before_net
 		config.humans = _total_before_net.x
 		config.bots = _total_before_net.y
 		host_setup = false
 	if next == "setup" and page == "lan" and not host_setup:
+		_map_before_net = config.map
+		if config.map not in Protocol.MAPS:
+			config.map = "moss"
 		_total_before_net = Vector2i(config.humans, config.bots)
 		config.humans = 2
 		config.bots = 0
@@ -190,7 +233,7 @@ func _draw() -> void:
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
 	else:
-		draw_texture(BACKDROPS[config.map], Vector2.ZERO, Color(.5, .6, .57))
+		draw_texture(BACKDROPS[Campaign.THEMES.get(config.map, config.map)], Vector2.ZERO, Color(.5, .6, .57))
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
@@ -228,15 +271,15 @@ func _title() -> void:
 	var mark := Vector2(147, 10 + lift)
 	draw_texture(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
 	draw_texture(LOGO, mark)
-	var frame := Rect2(166, 116, 148, 120)
+	var frame := Rect2(166, 111, 148, 134)
 	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
 	box(frame, Color("071b1cec"), Color("5283798c"), 2)
-	divider(240, 124, 44)
-	for i in 5:
-		var id: String = ["play", "lan", "guide", "settings", "quit"][i]
-		var value: String = ["Jogar", "Duelo em rede", "Como jogar", "Opções", "Sair"][i]
-		_button(id, value, Rect2(176, 131 + i * 18, 128, 16), i == 0, true)
-	divider(240, 227, 44)
+	divider(240, 118, 44)
+	for i in 6:
+		var id: String = ["play", "campaign", "lan", "guide", "settings", "quit"][i]
+		var value: String = ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Opções", "Sair"][i]
+		_button(id, value, Rect2(176, 124 + i * 18, 128, 16), i == 0, true)
+	divider(240, 237, 44)
 	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
 			Color("c0d4c9"), 1, LEFT, INK)
 	_bottom_hint(false)
@@ -306,12 +349,22 @@ func _row(id: String, title: String, value: String, r: Rect2, value_w := 0.0) ->
 
 
 func _setup() -> void:
-	_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
 	var left := 23
-	_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
-	_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 100)
+	var coop: bool = config.mode == "campaign"
+	if coop:
+		_heading("Campanha  /  As Cinco Fendas", "Fechem as cinco fendas e derrotem a Rainha. De 1 a 4 jogadores locais, sem fogo amigo.")
+		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(left, 58, 178, 15), 100)
+		_row("stage", "Fase %d/5" % config.stage, Campaign.NAMES[config.map], Rect2(left, 76, 178, 15), 110)
+	else:
+		_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
+		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
+		_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 100)
 	_map_preview(Rect2(left, 94, 178, 82))
-	if host_setup:
+	if coop:
+		_row("humans", "Jogadores locais", str(config.humans), Rect2(left, 181, 178, 15), 60)
+		var lives := "Sem vidas extras." if config.hardcore else "%d vidas extras por fase." % (2 + config.humans)
+		paragraph(lives + " Aliados caídos voltam na próxima onda. Vença para liberar a próxima fase.", left, 207, 178, PALE, 10)
+	elif host_setup:
 		if config.mode != "headhunter":
 			_row("target", "Vitórias", str(config.target), Rect2(left, 181, 178, 15), 60)
 		paragraph("Você joga como P1 e o convidado como P2. A sala abre na rede local ao confirmar.",
@@ -326,7 +379,9 @@ func _setup() -> void:
 	var count: int = config.humans + config.bots
 	var cx := 208
 	write("ARQUEIROS", cx, 67, GOLD)
-	if not host_setup and config.bots and config.mode != "headhunter":
+	if coop:
+		write("3 ONDAS POR FASE", 457, 67, MUTED, 1, RIGHT)
+	elif not host_setup and config.bots and config.mode != "headhunter":
 		_row("target", "Vitórias", str(config.target), Rect2(377, 56, 80, 14), 34)
 	elif config.mode == "headhunter":
 		write("2 MINUTOS", 457, 67, MUTED, 1, RIGHT)
@@ -428,6 +483,18 @@ func _present_archers() -> void:
 
 ## Thumbnail of the chosen arena, baked from the game's backdrop and platforms.
 func _map_preview(r: Rect2) -> void:
+	if config.map in Campaign.NAMES:
+		var origin := r.get_center() - Vector2(80, 36)
+		box(r, DARK, EDGE)
+		draw_texture_rect(BACKDROPS[Campaign.THEMES[config.map]], Rect2(origin, Vector2(160, 72)), false, Color(.63, .75, .8))
+		var rows: Array = Campaign.Maps.LAYOUTS[config.map]
+		for y in rows.size():
+			for x in rows[y].length():
+				var tile: String = rows[y][x]
+				if tile in Campaign.Maps.KINDS:
+					var ink := HINT if tile == "#" else GOLD if tile == "x" else PALE
+					fill(origin.x + x * 5, origin.y + y * 4, 5, 3, ink)
+		return
 	var image: Texture2D = MAP_CARDS[config.map]
 	var at := (r.get_center() - image.get_size() * .5).floor()
 	box(r, DARK, Color("72948780"))
@@ -532,10 +599,17 @@ func _result() -> void:
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
 	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
+	var coop: bool = match_state.mode == "campaign"
+	var caption: String
+	if coop:
+		title = "Fendas seladas!" if match_state.cleared else "Fim da expedição"
+		caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, "Hardcore" if match_state.hardcore else "Normal", match_state.wave]
+	else:
+		caption = MAPS[match_state.map] + "    /    " + MODES[match_state.mode]
 	var count: int = match_state.fighters.size()
 	var height := 117 + 19 * count
 	var top := 128 - roundf(height * .5)
-	_dialog(title, MAPS[match_state.map] + "    /    " + MODES[match_state.mode], top, height, 316)
+	_dialog(title, caption, top, height, 316)
 	for j in 4:
 		write(["Pontos", "Abates", "Capturas", "Pisões"][j], 242 + j * 41, top + 66, GOLD, 1, CENTER)
 	for i in count:
@@ -549,7 +623,8 @@ func _result() -> void:
 			var stat := str(match_state.fighters[i][["score", "kills", "catches", "stomps"][j]])
 			write(stat, 242 + j * 41, y + 13, GOLD if j == 0 else TEXT, 1, CENTER)
 	var buttons_y := top + 76 + 19 * count
-	_button("again", "Revanche", Rect2(110, buttons_y, 120, 19), true)
+	var again := ("Jogar de novo" if match_state.cleared else "Repetir fase") if coop else "Revanche"
+	_button("again", again, Rect2(110, buttons_y, 120, 19), true)
 	if can_replay:
 		_button("replay", "Rever último lance", Rect2(238, buttons_y, 132, 19))
 	_button("home", "Voltar ao menu", Rect2(175, buttons_y + 23, 130, 17), false, true)
@@ -617,6 +692,18 @@ func _cycle(choices: Array, value: Variant, step: int) -> Variant:
 	return choices[posmod(choices.find(value) + step, choices.size())]
 
 
+# Human cards belong to their local pad, not to whoever moved the shared focus.
+# Keyboard/mouse, bots and the network host still use the selected card.
+func _archer_slot(requested: int) -> int:
+	if host_setup or not using_pad or requested >= config.humans:
+		return requested
+	var slot := Players.slot_for_pad(_distribution.pads, last_pad)
+	if slot < 0:
+		status = "Controle sem jogador."
+		queue_redraw()
+	return slot
+
+
 func _adjust(id: String, direction: int) -> void:
 	command.emit("navigate")
 	if page == "settings":
@@ -635,20 +722,35 @@ func _adjust(id: String, direction: int) -> void:
 		command.emit("preferences")
 	elif page == "setup":
 		match id:
-			"map": config.map = _cycle(MAPS.keys(), config.map, direction)
-			"mode": config.mode = _cycle(MODES.keys(), config.mode, direction)
+			"map": config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
+			"mode":
+				if config.mode == "campaign":
+					config.hardcore = not config.hardcore
+					config.stage = _unlocked(config.hardcore)
+					config.map = "rift%d" % config.stage
+				else:
+					config.mode = _cycle(Protocol.MODES, config.mode, direction)
+			"stage":
+				config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
+				config.map = "rift%d" % config.stage
 			"difficulty": config.difficulty = _cycle(DIFFICULTY.keys(), config.difficulty, direction)
 			"target": config.target = _cycle([3, 5, 7], config.target, direction)
 			"humans":
 				var total: int = config.bots + config.humans
-				config.humans = posmod(config.humans + direction, 5)
-				config.bots = maxi(0, total - config.humans)
+				if config.mode == "campaign":
+					config.humans = 1 + posmod(config.humans - 1 + direction, 4)
+				else:
+					config.humans = posmod(config.humans + direction, 5)
+					config.bots = maxi(0, total - config.humans)
 				_refresh_pads()
 			"bots":
 				var low := maxi(0, 2 - config.humans)
 				config.bots = low + posmod(config.bots - low + direction, 5 - config.humans - low)
 			_:
-				var slot := int(id.substr(1))
+				var slot := _archer_slot(int(id.substr(1)))
+				if slot < 0:
+					return
+				focus = "p%d" % slot
 				config.characters[slot] = _cycle(HEROES, config.characters[slot], direction)
 				_pose_start = _clock
 		status = ""
@@ -671,6 +773,7 @@ func _activate(id: String) -> void:
 	command.emit("accept")
 	match id:
 		"play": open("setup")
+		"campaign": _campaign_setup()
 		"guide", "settings", "credits", "lan", "test_pad": open(id)
 		"host": open("setup")
 		"back": _back()
@@ -989,6 +1092,12 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				if page == "settings":
 					_activate("test_pad")
 			JOY_BUTTON_START: _key("quick")
-			JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER:
+			JOY_BUTTON_LEFT_SHOULDER:
 				if page == "setup":
-					_set_focus("mode" if e.button_index == JOY_BUTTON_LEFT_SHOULDER else "p0")
+					_set_focus("mode")
+			JOY_BUTTON_RIGHT_SHOULDER:
+				if page == "setup":
+					var slot := _archer_slot(0)
+					if slot >= 0:
+						status = ""
+						_set_focus("p%d" % slot)

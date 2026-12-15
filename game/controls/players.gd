@@ -218,8 +218,12 @@ func current_distribution() -> Dictionary:
 	return _describe(_devices.duplicate(), _pads_only)
 
 
+static func slot_for_pad(pads: Array, device_id: int) -> int:
+	return pads.find(device_id) if device_id >= 0 else -1
+
+
 func pad_slot(device_id: int) -> int:
-	return _devices.find(device_id) if device_id >= 0 else -1
+	return slot_for_pad(_devices, device_id)
 
 
 func set_layout(layout: String, pad_layout := "classic") -> void:
