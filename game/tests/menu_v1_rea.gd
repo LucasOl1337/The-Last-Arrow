@@ -164,6 +164,9 @@ func _test_versus_setup_and_variants() -> void:
 	var seen_maps := {}
 	for _i in Palette.MAPS.size():
 		seen_maps[menu.config.map] = true
+		var illustration := menu.scenery_for(menu.config.map)
+		_check(illustration != Palette.backdrop_for(menu.config.map) and illustration != Palette.card_for(menu.config.map),
+				"A ilustração não usa a arena montada: " + menu.config.map)
 		menu._adjust("map", 1)
 		await _frame()
 	_check(seen_maps.size() == 12, "Todas as 11 arenas + rift1 ciclam no menu (%d)" % seen_maps.size())

@@ -298,7 +298,7 @@ func _draw() -> void:
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
 	else:
-		art(backdrop_for(Campaign.THEMES.get(config.map, config.map)), Vector2.ZERO, Color(.5, .6, .57))
+		_scenery(Rect2(Vector2.ZERO, GRID), Color(.5, .6, .57))
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
@@ -600,10 +600,23 @@ func _present_archers() -> void:
 
 
 ## Only the background painting, never a playable layout or its thumbnail.
+static func scenery_for(id: String) -> Texture2D:
+	var key: String = Landscape.THEMES.get(id, id)
+	if key.begins_with("ice"):
+		return Landscape.ICE.get(key, Landscape.ICE.ice_hall)[0]
+	return Landscape.BACKDROPS.get(key, Landscape.BACKDROPS.moss)
+
+
+func _scenery(r: Rect2, tint := Color.WHITE) -> void:
+	var tex := scenery_for(config.map)
+	var size := Vector2(416, 234) if tex == Landscape.BACKDROPS.totem else Vector2(672, 378)
+	var origin := Vector2((tex.get_width() - size.x) * .5, 40)
+	draw_texture_rect_region(tex, r, Rect2(origin, size), tint)
+
+
 func _landmark(r: Rect2) -> void:
-	var theme: String = Campaign.THEMES.get(config.map, config.map)
 	box(r.grow(1), INK, GOLD)
-	draw_texture_rect(backdrop_for(theme), r, false)
+	_scenery(r)
 
 
 func _arena_page() -> void:
