@@ -147,7 +147,7 @@ func _movement() -> void:
 	a.step([JUMP])
 	_expect(_event(a, "boost").is_empty() and _event(a, "jump").is_empty(), "no second jump")
 	a.step([DASH])
-	_expect(_event(a, "dash").is_empty() and f.vel.y > -315.0, "cooldown and variable jump height")
+	_expect(_event(a, "dash").is_empty() and f.vel.y >= -R.JUMP_CUT, "cooldown and variable jump height")
 	a = _arena()
 	f = a.state.fighters[0]
 	f.pos = Vector2(650, 675)
@@ -173,7 +173,9 @@ func _movement() -> void:
 	f.grounded = false
 	f.vel.y = 450.0
 	_run(a, 2, [RIGHT])
-	_expect(f.vel.y <= 155 and f.pos.x == 233, "wall collision and slide")
+	_expect(f.vel.y < 450.0 and f.pos.x == 233, "wall collision brakes the fall")
+	_run(a, 5, [RIGHT])
+	_expect(f.vel.y <= R.WALL_SLIDE and f.pos.x == 233, "wall slide")
 	a.step([JUMP])
 	_expect(f.vel.x < 0.0 and f.vel.y < -750.0, "wall jump")
 	a = _arena()
@@ -224,9 +226,10 @@ func _aim_and_ammo() -> void:
 		f.grounded = false
 		a.step([SHOT])
 		var arrow: Dictionary = a.state.arrows[0]
-		var expected: Vector2 = Vector2.RIGHT * R.SPEED + f.vel * R.HEROES[hero].inherit
-		# A fresh arrow flies straight for R.STRAIGHT before gravity pulls it.
-		_expect(arrow.vel.is_equal_approx(expected), hero + ": full vector inheritance")
+		# Gravity already pulls the arrow on the tick it leaves the bow.
+		var expected: Vector2 = Vector2.RIGHT * R.SPEED + (f.vel * R.HEROES[hero].inherit).limit_length(R.INHERIT_CAP) \
+				+ Vector2(0, R.arrow_gravity("normal", R.DT) * R.DT)
+		_expect(arrow.vel.is_equal_approx(expected), hero + ": capped vector inheritance")
 		_expect(is_equal_approx(_event(a, "shoot").pos.y, R.bow_point(f).y), hero + ": shot leaves at bow height")
 		a.step([SHOT])
 		_expect(f.ammo.size() == 2, hero + ": shot cooldown")
@@ -348,7 +351,11 @@ func _abilities() -> void:
 	a.state.fighters[0].pos = Vector2(300, 768)
 	a.state.fighters[1].pos = Vector2(300, 630)
 	a.step([ULT])
-	_run(a, R.HEROES.storm.impact - 1)
+	# Hold the rival in place, inside the stone, so it cannot fall on Storm.
+	for i in R.HEROES.storm.impact - 1:
+		a.state.fighters[1].pos = Vector2(300, 630)
+		a.state.fighters[1].vel = Vector2.ZERO
+		a.step([])
 	a.state.fighters[1].pos = Vector2(300, 630)
 	a.state.fighters[1].vel = Vector2.ZERO
 	a.step([])
@@ -728,8 +735,8 @@ func _ice_fortress() -> void:
 	_expect(cave.state.broken != 0 and cave._map.cells[crack.y * Maps.COLS + crack.x] == 0, "ice: the cell is gone")
 	_expect(cave.state.platforms != whole and cave.state.platforms == Maps.platforms("ice_cave", cave.state.broken),
 			"ice: guests rebuild the broken geometry")
-	_run(cave, 30)
-	_expect(archer.pos.y > 800.0, "ice: the archer falls through")
+	_run(cave, 20)
+	_expect(Maps.delta(Vector2(750, 768), archer.pos).y > 32.0, "ice: the archer falls through")
 	cave._round()
 	_expect(cave.state.broken == 0 and cave._map.cells[crack.y * Maps.COLS + crack.x] == Maps.CRACK,
 			"ice: cracks return next round")

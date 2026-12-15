@@ -156,16 +156,37 @@ func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -
 
 
 func _lead(f: Dictionary, rival: Dictionary, d: Vector2) -> Vector2:
-	var t := d.length() / R.SPEED
-	var weight: float = R.HEROES[f.hero].inherit
 	var gravity := R.BOLT_GRAVITY if f.ammo[0] == "bolt" else R.GRAVITY
-	var lead: Vector2 = d + (rival.vel * 0.69 - f.vel * weight) * (t + tune.draw * R.DT * 0.35)
-	lead.y -= gravity * t * t * 0.5
+	# The bow lets go after the draw: by then an airborne shooter has moved
+	# and fallen a little, which also changes what the shot carries.
+	var lag: float = tune.draw * R.DT
+	var own: Vector2 = f.vel
+	var moved: Vector2 = f.vel * lag
+	if not f.grounded:
+		var weight: float = R.HEROES[f.hero].gravity
+		moved.y += weight * lag * lag * 0.5
+		own.y = minf(own.y + weight * lag, R.MAX_FALL)
+	var carried: Vector2 = (own * R.HEROES[f.hero].inherit).limit_length(R.INHERIT_CAP)
+	d -= moved * 0.5
+	var t := d.length() / R.SPEED
+	var lead := d
+	# Two refinements of the flight time. An airborne rival is expected to
+	# follow its own arc; the shooter's carried movement and the arrow's drop
+	# are aimed away.
+	for i in 2:
+		var ahead: float = t + tune.draw * R.DT * 0.35
+		var travel: Vector2 = rival.vel * ahead
+		if not rival.grounded:
+			var fall: float = R.HEROES[rival.hero].gravity
+			travel.y = minf(rival.vel.y * ahead + fall * ahead * ahead * 0.5, R.MAX_FALL * ahead)
+		lead = d + travel * 0.69 - carried * t
+		lead.y -= gravity * t * t * 0.5
+		t = lead.length() / R.SPEED
 	return lead.normalized().rotated(rng.randf_range(-tune.error, tune.error))
 
 
 func _safe_bomb(f: Dictionary, dir: Vector2) -> bool:
-	var velocity: Vector2 = dir * R.SPEED + f.vel * R.HEROES[f.hero].inherit
+	var velocity: Vector2 = dir * R.SPEED + R.carried(f)
 	var p: Vector2 = f.pos + dir * 12.0
 	for i in 22:
 		velocity.y += R.GRAVITY * R.DT
@@ -333,7 +354,7 @@ func _curtain(world: Dictionary) -> float:
 
 ## Distance an archer drifts while turning back from this speed: in the air,
 ## or on slippery ice when `grip` is the ice braking.
-static func _glide(speed: float, grip := 2550.0) -> float:
+static func _glide(speed: float, grip := R.AIR_ACCEL) -> float:
 	return speed * speed / (2.0 * grip)
 
 
@@ -382,7 +403,8 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		# Dodge along a lane that ends clear of the curtain, upwards if none does.
 		var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
 		var speed: float = absf(dir.x) * stats.dash
-		var travel := speed * R.DASH * R.DT + _glide(speed)
+		# A dodge ends at no more than the run speed, then eases off in the air.
+		var travel := speed * R.DASH * R.DT + _glide(minf(speed, stats.run), R.AIR_DRAG)
 		if not _clear(x + signf(dir.x) * travel, f.half.x):
 			if _clear(x - signf(dir.x) * travel, f.half.x):
 				input.move = Vector2(-dir.x, dir.y)

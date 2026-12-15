@@ -28,7 +28,10 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var dash: bool = input.get("dash", false)
 	var action: String = f.action
 	f.directional = input.get("directional", false)
+	var ending: bool = m.dash == 1 and not m.boost
 	_tick_timers(f, m, stats)
+	if ending:
+		_end_dash(f, stats, move)
 	var locked: bool = m.melee > 0 or m.ult >= 0
 	# Keep the bow in its release pose even if the sticks return to centre
 	# during recovery. A new attack still reads its own direction immediately.
@@ -46,8 +49,8 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		f.facing = int(signf(f.aim.x))
 
 	_stretch_dash(f, m, input)
-	m.coyote = 12 if f.grounded else maxi(0, m.coyote - 1)
-	m.buffer = 12 if jump and not locked else maxi(0, m.buffer - 1)
+	m.coyote = R.COYOTE if f.grounded else maxi(0, m.coyote - 1)
+	m.buffer = R.BUFFER if jump and not locked else maxi(0, m.buffer - 1)
 	_set_height(f, input.get("crouch", false) and f.grounded and not jump and not dash
 			and not locked and m.dash == 0 and not input.get("ult", false))
 	m.previous = f.pos
@@ -156,6 +159,19 @@ func _stretch_dash(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		m.dash_long = extra
 
 
+## A dodge ends on its last tick at a fixed speed: running on in the held
+## direction, or stopped when nothing (or the other way) is held. The end
+## point repeats exactly and the next command answers without a slide. A dodge
+## upward keeps a little lift and one downward keeps falling.
+func _end_dash(f: Dictionary, stats: Dictionary, move: Vector2) -> void:
+	var run: float = stats.run
+	if is_zero_approx(move.x) or signf(move.x) != signf(f.vel.x):
+		f.vel.x = 0.0
+	else:
+		f.vel.x = clampf(f.vel.x, -run, run)
+	f.vel.y = clampf(f.vel.y, -run, run)
+
+
 func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 	m.ult = 0
 	m.buffer = 0
@@ -174,26 +190,43 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
 		var goal := signf(move.x) * speed
-		var acceleration := 4750.0 if f.grounded else 2550.0
+		var acceleration: float
 		if f.grounded and grid.on_ice(f.pos, f.half):
 			# Slippery ice: speed builds slowly and lingers when braking or turning.
 			var gathering := goal != 0.0 and signf(goal) == signf(f.vel.x) and absf(goal) > absf(f.vel.x)
 			acceleration = R.ICE_PUSH if gathering or is_zero_approx(f.vel.x) else R.ICE_GRIP
+		elif f.grounded:
+			# Stone grips: full speed in a few ticks, a stop in two and a
+			# reversal that never spends a tick moving the old way.
+			var same := goal != 0.0 and signf(goal) == signf(f.vel.x)
+			if goal != 0.0 and not same and f.vel.x != 0.0:
+				f.vel.x = 0.0
+			if same and absf(f.vel.x) > speed:
+				acceleration = R.OVERSPEED_DRAG
+			elif goal == 0.0:
+				acceleration = maxf(speed, absf(f.vel.x)) / (R.STOP_TICKS * R.DT)
+			else:
+				acceleration = speed / (R.RUN_TICKS * R.DT)
+		else:
+			acceleration = R.AIR_DRAG if goal == 0.0 else R.AIR_ACCEL
 		f.vel.x = move_toward(f.vel.x, goal, acceleration * R.DT)
 	if m.buffer > 0 and (m.coyote > 0 or m.wall != 0) and m.ult < 0 and f.half == R.HALF:
 		if not f.grounded and m.wall != 0:
-			f.vel.x = -m.wall * 510.0
+			f.vel.x = -m.wall * R.WALL_KICK
 			m.steer_lock = 16
 			m.air_dash = true
 		_jump(f, m, stats, false)
 	if m.jump_cut and not held and not launch:
-		f.vel.y = maxf(f.vel.y, -315.0)
+		f.vel.y = maxf(f.vel.y, -R.JUMP_CUT)
 		m.jump_cut = false
 	var fast := move.y > 0.42
-	var acceleration_y: float = stats.gravity * (2.1 if fast else 1.0)
-	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, 1280.0 if fast else 925.0)
-	if m.wall != 0 and signf(move.x) == m.wall and not fast:
-		f.vel.y = minf(f.vel.y, 155.0)
+	var acceleration_y: float = stats.gravity * (R.FAST_GRAVITY if fast else 1.0)
+	if held and not fast and absf(f.vel.y) < R.JUMP_HANG:
+		# A held jump floats a moment at the top of the arc.
+		acceleration_y *= 0.5
+	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, R.FAST_FALL if fast else R.MAX_FALL)
+	if m.wall != 0 and signf(move.x) == m.wall and not fast and f.vel.y > R.WALL_SLIDE:
+		f.vel.y = maxf(R.WALL_SLIDE, f.vel.y - R.WALL_BRAKE * R.DT)
 
 
 func _jump(f: Dictionary, m: Dictionary, stats: Dictionary, boosted: bool) -> void:
