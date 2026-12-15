@@ -219,8 +219,12 @@ func setup_stage(fighter: Dictionary) -> void:
 		for k in mini(need, grid.safe_feet.size()):
 			var idx := (k * 7 + trial_index * 3) % grid.safe_feet.size()
 			var ap: Vector2 = grid.safe_feet[idx] - Vector2(0, 12.0)
-			if Maps.delta(ap, fighter.pos).length_squared() < 2500.0:
-				ap = grid.safe_feet[(idx + 3) % grid.safe_feet.size()] - Vector2(0, 12.0)
+			if Maps.delta(ap, fighter.pos).length_squared() < 2500.0 or grid.solid(ap):
+				for step_off in range(1, grid.safe_feet.size()):
+					var cand_ap: Vector2 = grid.safe_feet[(idx + step_off * 3) % grid.safe_feet.size()] - Vector2(0, 12.0)
+					if not grid.solid(cand_ap) and Maps.delta(cand_ap, fighter.pos).length_squared() >= 2500.0:
+						ap = cand_ap
+						break
 			state.arrows.append({
 				"id": 900 + k, "owner": 0, "kind": "normal",
 				"pos": Maps.wrap_pos(ap), "vel": Vector2.ZERO, "angle": 0.0,
@@ -284,10 +288,25 @@ func _open_target_spots(avoid: Vector2, rng: RandomNumberGenerator) -> Array[Vec
 func _patrol_end(origin: Vector2, rng: RandomNumberGenerator) -> Vector2:
 	var dirs := [Vector2(180, 0), Vector2(-180, 0), Vector2(0, -150), Vector2(0, 150)]
 	var start_idx := rng.randi_range(0, dirs.size() - 1)
+	var margin := TARGET_RADIUS + 26.0
+	var half := Vector2(TARGET_RADIUS, TARGET_RADIUS)
 	for k in dirs.size():
 		var d: Vector2 = dirs[(start_idx + k) % dirs.size()]
-		var candidate := Maps.wrap_pos(origin + d)
-		if not grid.blocked(candidate, Vector2(TARGET_RADIUS, TARGET_RADIUS)) and grid.clear_line(origin, candidate):
+		var candidate := origin + d
+		# Never wrap across arena edges: moving targets lerp linearly in world space.
+		if candidate.x < margin or candidate.x > Maps.WIDTH - margin \
+				or candidate.y < margin or candidate.y > Maps.HEIGHT - margin:
+			continue
+		if grid.blocked(candidate, half) or not grid.clear_line(origin, candidate):
+			continue
+		# Validate full target footprint along the entire patrol segment.
+		var clear_path := true
+		for s in range(1, 16):
+			var pt := origin.lerp(candidate, float(s) / 16.0)
+			if grid.solid(pt) or grid.blocked(pt, half):
+				clear_path = false
+				break
+		if clear_path:
 			return candidate
 	return origin
 
@@ -428,11 +447,11 @@ static func record_result(trial_id: String, time_ms: int, medal: String, path :=
 	return data
 
 
-static func summary(path := TRIALS_FILE) -> Dictionary:
-	var data := load_progress(path)
+static func summary_from(data: Dictionary) -> Dictionary:
 	var counts := {"completed": 0, "total": CATALOG.size(), "bronze": 0, "gold": 0, "diamond": 0, "master": 0}
+	var records: Dictionary = data.get("records", {})
 	for c: Dictionary in CATALOG:
-		var rec: Dictionary = data.records.get(c.id, {})
+		var rec: Dictionary = records.get(c.id, {})
 		var medal := str(rec.get("medal", ""))
 		if not medal.is_empty():
 			counts.completed += 1
@@ -441,3 +460,7 @@ static func summary(path := TRIALS_FILE) -> Dictionary:
 			if MEDAL_RANK.get(medal, 0) >= MEDAL_RANK.diamond: counts.diamond += 1
 			if MEDAL_RANK.get(medal, 0) >= MEDAL_RANK.master: counts.master += 1
 	return counts
+
+
+static func summary(path := TRIALS_FILE) -> Dictionary:
+	return summary_from(load_progress(path))

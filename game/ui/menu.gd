@@ -447,7 +447,7 @@ func _setup() -> void:
 			var camp := DarkWorld.get_campaign(dw_id)
 			_heading("Mundo das Fendas", str(camp.subtitle))
 			_row("mode", "Desafio", diff_title, Rect2(left, 58, 178, 15), 96)
-			_row("stage", "Mundo %d/5" % (campaign_dw_idx + 1), str(camp.title), Rect2(left, 76, 178, 15), 116)
+			_row("stage", "Ato %d/5" % (campaign_dw_idx + 1), str(camp.title), Rect2(left, 76, 178, 15), 130)
 		elif campaign_expedition == "gauntlet":
 			var gid: String = GAUNTLET_ORDER[clampi(campaign_gauntlet_idx, 0, GAUNTLET_ORDER.size() - 1)]
 			var g: Dictionary = Campaign.GAUNTLETS[gid]
@@ -1580,9 +1580,9 @@ func _variant_key(action: String) -> bool:
 func _trials_page() -> void:
 	var prog: Dictionary = _trials_cache if not _trials_cache.is_empty() else Trials.load_progress()
 	var records: Dictionary = prog.get("records", {})
-	var sum := Trials.summary()
+	var sum := Trials.summary_from(prog)
 	_heading("Provas de Precisão (%d/48)" % int(sum.completed),
-			"Destrua todos os alvos no menor tempo. Medalhas: B:%d · O:%d · D:%d · M:%d" % [
+			"Destrua os alvos rápido. Medalhas: B:%d · O:%d · D:%d · M:%d" % [
 				int(sum.bronze), int(sum.gold), int(sum.diamond), int(sum.master)])
 	for t: int in [1, 2, 3]:
 		var r := Rect2(23 + (t - 1) * 146, 56, 140, 14)
@@ -1665,7 +1665,7 @@ func _archives_page() -> void:
 	var data: Dictionary = _archive_cache if not _archive_cache.is_empty() else Awards.load_archive()
 	var tsum: Dictionary = _trials_cache if not _trials_cache.is_empty() else Trials.summary()
 	var unlocked_cnt: int = data.get("awards_unlocked", {}).size()
-	_heading("Arquivos", "Estatísticas acumuladas, 72 prêmios pós-partida, 48 Provas e histórico.")
+	_heading("Arquivos", "Estatísticas gerais, 72 prêmios, 48 Provas e histórico.")
 	var tab_names := ["Resumo", "Prêmios (%d/72)" % unlocked_cnt, "Provas (%d/48)" % int(tsum.completed), "Histórico"]
 	for i in tab_names.size():
 		var r := Rect2(23 + i * 109, 56, 105, 14)

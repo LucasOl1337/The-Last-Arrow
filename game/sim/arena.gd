@@ -440,7 +440,7 @@ func step(inputs: Array) -> void:
 					and (intent.get("shoot", false) or intent.get("shoot_held", false)):
 				_combat.detonate_corpse(f)
 		orders.append(intent)
-	var no_hazards := _has_variants and Variants.is_active(_variants, "NoHazards")
+	var no_hazards: bool = (_has_variants and Variants.is_active(_variants, "NoHazards")) or state.mode == "trials"
 	if not no_hazards:
 		_gimmicks.step_pre_motion(state, _combat)
 	for f: Dictionary in state.fighters:
@@ -469,6 +469,10 @@ func step(inputs: Array) -> void:
 	elif _trials:
 		if trials_done:
 			_finish(true)
+		elif not state.fighters[0].alive:
+			# Never softlock a trial if the archer falls: cleanly restart the attempt.
+			state.round = maxi(0, state.round - 1)
+			_phase("roundover", 36)
 	else:
 		awards_tracker.observe(state, events, _runtime)
 		_score()

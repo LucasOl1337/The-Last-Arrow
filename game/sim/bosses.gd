@@ -91,21 +91,30 @@ static func init_boss(m: Dictionary, grid: Maps, difficulty := 0) -> void:
 			]
 		"root_hydra":
 			m.pos = Vector2(Maps.WIDTH * 0.5, Maps.HEIGHT * 0.24)
-			m.eyes = [
+			var raw_eyes := [
 				{"id": 0, "pos": Vector2(120.0, Maps.HEIGHT * 0.44), "state": "open", "timer": 4.2, "radius": 26.0},
 				{"id": 1, "pos": Vector2(Maps.WIDTH - 120.0, Maps.HEIGHT * 0.44), "state": "closed", "timer": 2.4, "radius": 26.0},
 				{"id": 2, "pos": Vector2(Maps.WIDTH * 0.5, 132.0), "state": "opening", "timer": 1.2, "radius": 28.0},
 			]
+			for eye: Dictionary in raw_eyes:
+				eye.pos = _find_open_boss_spot(grid, eye.pos, Vector2(22.0, 22.0))
+			m.eyes = raw_eyes
 			m.tentacles = []
 			m.bottom_miasma_y = Maps.HEIGHT + 40.0
 			m.vulnerable = true
 		"stone_colossus":
-			m.pos = Vector2(Maps.WIDTH * 0.5, 195.0)
+			var home := _colossus_home(grid)
+			m.home_pos = home
+			m.pos = home
 			m.eye_open = true
+			var fist_y := clampf(home.y + 115.0, 220.0, Maps.HEIGHT - 160.0)
+			if grid.blocked(Vector2(Maps.WIDTH * 0.30, fist_y), Vector2(36.0, 28.0)) \
+					or grid.blocked(Vector2(Maps.WIDTH * 0.70, fist_y), Vector2(36.0, 28.0)):
+				fist_y = clampf(home.y - 95.0, 175.0, Maps.HEIGHT - 180.0)
 			m.fists = [
-				{"side": -1, "pos": Vector2(Maps.WIDTH * 0.30, 340.0), "home": Vector2(Maps.WIDTH * 0.30, 340.0),
+				{"side": -1, "pos": Vector2(Maps.WIDTH * 0.30, fist_y), "home": Vector2(Maps.WIDTH * 0.30, fist_y),
 						"vel": Vector2.ZERO, "half": Vector2(38.0, 30.0), "state": "hover", "timer": 1.2, "warn": 0.0, "lock": Vector2.ZERO},
-				{"side": 1, "pos": Vector2(Maps.WIDTH * 0.70, 340.0), "home": Vector2(Maps.WIDTH * 0.70, 340.0),
+				{"side": 1, "pos": Vector2(Maps.WIDTH * 0.70, fist_y), "home": Vector2(Maps.WIDTH * 0.70, fist_y),
 						"vel": Vector2.ZERO, "half": Vector2(38.0, 30.0), "state": "hover", "timer": 2.1, "warn": 0.0, "lock": Vector2.ZERO},
 			]
 			m.cyclops_platforms = [
@@ -119,6 +128,36 @@ static func _make_shield_orbs(count: int) -> Array:
 	for i in count:
 		orbs.append({"angle": i * TAU / maxf(1.0, float(count)), "hp": 1, "radius": 14.0})
 	return orbs
+
+
+static func _find_open_boss_spot(grid: Maps, desired: Vector2, half: Vector2) -> Vector2:
+	if not grid.blocked(desired, half) and not grid.solid(desired):
+		return desired
+	for ring in range(1, 10):
+		for k in 12:
+			var cand := desired + Vector2.RIGHT.rotated(k * TAU / 12.0) * (ring * 28.0)
+			if cand.x < 80.0 or cand.x > Maps.WIDTH - 80.0 or cand.y < 80.0 or cand.y > Maps.HEIGHT - 80.0:
+				continue
+			if not grid.blocked(cand, half) and not grid.solid(cand):
+				return cand
+	return desired
+
+
+static func _colossus_home(grid: Maps) -> Vector2:
+	# Ensure the Stone Colossus eye orbit (x = 800 +/- 110, y +/- 16) stays 100% clear of solid pillars
+	# (e.g., ice_hall has a central vertical pillar from y=0..500, while y=540..620 is the wide open chamber).
+	var half := Vector2(34.0, 30.0)
+	var candidate_ys := [195.0, 545.0, 575.0, 480.0, 320.0, 260.0, 620.0]
+	for cy: float in candidate_ys:
+		var lane_ok := true
+		for ox: float in [-110.0, -55.0, 0.0, 55.0, 110.0]:
+			var pt := Vector2(Maps.WIDTH * 0.5 + ox, cy)
+			if grid.solid(pt) or grid.blocked(pt, half):
+				lane_ok = false
+				break
+		if lane_ok:
+			return Vector2(Maps.WIDTH * 0.5, cy)
+	return _find_open_boss_spot(grid, Vector2(Maps.WIDTH * 0.5, 545.0), half)
 
 
 static func _reaper_sites(grid: Maps) -> Array:
@@ -135,7 +174,14 @@ static func _reaper_sites(grid: Maps) -> Array:
 		if not grid.blocked(p, Vector2.ONE * 24.0):
 			sites.append(p)
 	if sites.is_empty():
-		sites.append(Vector2(Maps.WIDTH * 0.5, Maps.HEIGHT * 0.3))
+		for foot: Vector2 in grid.safe_feet:
+			var sp := foot - Vector2(0.0, 40.0)
+			if not grid.blocked(sp, Vector2.ONE * 24.0):
+				sites.append(sp)
+				if sites.size() >= 4:
+					break
+	if sites.is_empty():
+		sites.append(_find_open_boss_spot(grid, Vector2(Maps.WIDTH * 0.5, Maps.HEIGHT * 0.3), Vector2.ONE * 24.0))
 	return sites
 
 
@@ -726,9 +772,11 @@ static func _step_stone_colossus(m: Dictionary, target: Dictionary, swarm) -> vo
 			if target.is_empty():
 				return
 			m.aim = swarm._look(m, target)
-			# Subtle hovering of the giant head/eye at top of chamber.
-			m.pos.x = Maps.WIDTH * 0.5 + sin(m.age * 0.55) * 110.0
-			m.pos.y = 195.0 + cos(m.age * 1.1) * 16.0
+			# Subtle hovering of the giant head/eye inside its open chamber.
+			var home: Vector2 = m.get("home_pos", Vector2(Maps.WIDTH * 0.5, 195.0))
+			var desired_pos := Vector2(home.x + sin(m.age * 0.55) * 110.0, home.y + cos(m.age * 1.1) * 16.0)
+			if not swarm.grid.solid(desired_pos) and not swarm.grid.blocked(desired_pos, Vector2(28.0, 24.0)):
+				m.pos = desired_pos
 			m.eye_open = true
 			m.vulnerable = m.spawn <= 0.0
 			if m.cd <= 0.0 and m.spawn <= 0.0 and swarm._token():
