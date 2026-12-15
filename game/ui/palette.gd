@@ -307,12 +307,12 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> voi
 const PS_COLORS := {"a": Color("80bbff"), "b": Color("ff8076"), "x": Color("ffa3db"), "y": Color("62efd4")}
 const XB_COLORS := {"a": Color("92e97d"), "b": Color("ff786b"), "x": Color("67bdff"), "y": Color("ffdb5c")}
 const PS_SHAPES := {
-	"a": ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
-	"b": [".###.", "#...#", "#...#", "#...#", ".###."],
-	"x": ["#####", "#...#", "#...#", "#...#", "#####"],
-	"y": ["..#..", ".#.#.", ".#.#.", "#...#", "#####"],
+	"a": ["##.....##", ".##...##.", "..##.##..", "...###...", "....#....", "...###...", "..##.##..", ".##...##.", "##.....##"],
+	"b": ["...###...", ".##...##.", ".#.....#.", "#.......#", "#.......#", "#.......#", ".#.....#.", ".##...##.", "...###..."],
+	"x": ["#########", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#########"],
+	"y": ["....#....", "...###...", "...#.#...", "..##.##..", "..#...#..", ".##...##.", ".#.....#.", "##.....##", "#########"],
 }
-const DPAD := ["..#..", "..#..", "#####", "..#..", "..#.."]
+const DPAD := ["...###...", "...###...", "...###...", "#########", "#########", "#########", "...###...", "...###...", "...###..."]
 const MENU := ["#####", ".....", "#####", ".....", "#####"]
 const SHARE := ["#.#.#", "#.#.#", ".###.", "..#.."]
 const VIEW_ICON := ["###..", "#.###", "###.#", "..#.#", "..###"]
@@ -343,11 +343,11 @@ func pad_glyph(key: String, c: Vector2, family: String, alpha := 1.0) -> void:
 	if key in PS_COLORS:
 		var tint := Color(PS_COLORS[key] if ps else XB_COLORS[key], alpha)
 		if ps:
-			bitmap(PS_SHAPES[key], c - Vector2(2, 2), tint)
+			bitmap(PS_SHAPES[key], c - Vector2(4, 4), tint)
 		else:
 			write(key.to_upper(), c.x + 1, c.y + 4, tint, 1, CENTER)
 	elif key == "dpad":
-		bitmap(DPAD, c - Vector2(2, 2), fg)
+		bitmap(DPAD, c - Vector2(4, 4), fg)
 	elif key == "menu":
 		bitmap(MENU, c - Vector2(2, 2), fg)
 	elif key == "select":

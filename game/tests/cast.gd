@@ -103,7 +103,7 @@ func _check_palette(hero: String, image: Image, bounds: Rect2i) -> void:
 
 # One texel must cover whole device pixels in the arena, the menus and the pad test.
 func _check_grid() -> void:
-	for setup: Array in [[PixelScreen.WORLD, 1.0, 1.0], [PixelScreen.UI, 1.0, 1.0], [PixelScreen.UI, 2.0, 2.0]]:
+	for setup: Array in [[PixelScreen.WORLD, 1.0, 1.0], [PixelScreen.UI, 1.0, 2.0], [PixelScreen.UI, 2.0, 4.0]]:
 		var view := PixelScreen.make(root, setup[0], true)
 		var probe := Cast.new()
 		probe.scale = Vector2.ONE * setup[1]
