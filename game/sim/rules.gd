@@ -34,6 +34,8 @@ const ULT_CD := 10.0
 const ECHO_DELAY := 60
 const ECHO_TRAVEL := 26
 const LUNGE := 15
+const KAZAN_SURGE := 16
+const NYX_VORTEX := 24
 const SPEED := 1260.0
 const GRAVITY := 425.0
 ## A fresh arrow flies straight this long before gravity starts to pull it,
@@ -74,9 +76,10 @@ const CHEST_HALF := 43.3 * 0.5
 const ICE_PUSH := 1700.0
 const ICE_GRIP := 760.0
 const CRACK_FUSE := 36
-const ROSTER := ["mizu", "storm"]
+const ROSTER := ["mizu", "storm", "kazan", "nyx"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
+## Kazan surges through the air with phoenix fire; Nyx blinks through space.
 ## Reach in the slower attacks compensates for their longer recovery.
 const HEROES := {
 	"mizu": {
@@ -88,6 +91,16 @@ const HEROES := {
 		"run": 342.0, "jump": 860.0, "gravity": 1760.0, "dash": 865.0, "inherit": 0.45,
 		"shot": 24, "melee": 50, "melee_cd": 0.68, "reach": 98.0,
 		"ult": 54, "impact": 29, "radius": 155.0, "range": 0.0,
+	},
+	"kazan": {
+		"run": 415.0, "jump": 875.0, "gravity": 1560.0, "dash": 985.0, "inherit": 0.78,
+		"shot": 20, "melee": 26, "melee_cd": 0.42, "reach": 84.0,
+		"ult": 46, "impact": 10, "radius": 104.0, "range": 220.0,
+	},
+	"nyx": {
+		"run": 435.0, "jump": 845.0, "gravity": 1410.0, "dash": 1030.0, "inherit": 0.85,
+		"shot": 17, "melee": 21, "melee_cd": 0.34, "reach": 78.0,
+		"ult": 44, "impact": 10, "radius": 78.0, "range": 240.0,
 	},
 }
 

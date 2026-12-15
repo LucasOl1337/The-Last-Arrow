@@ -786,11 +786,50 @@ static func _wrap(p: Vector2, margin: float) -> Array[Vector2]:
 func _telegraph(f: Dictionary) -> void:
 	var stats: Dictionary = Rules.HEROES[f.hero]
 	var fraction: float = float(f.anim) * Rules.HZ / stats.impact
-	if fraction >= 1 or f.hero == "mizu":
+	if f.hero == "mizu":
 		return
-	var center: Vector2 = f.pos
 	var c: Color = Paint.HERO[f.hero][3]
 	var light := c.lerp(Paint.PALE, .45)
+	if f.hero == "kazan":
+		if fraction < 1.0:
+			var center: Vector2 = f.pos
+			var target: Vector2 = f.get("ult_point", center + f.aim * stats.range)
+			for offset in _wrap(center, stats.radius):
+				var p: Vector2 = center + offset
+				_ring(p, stats.radius * (0.45 + 0.35 * fraction), 2, c)
+				_ring(p, stats.radius * 0.78 * (1.0 - fraction * 0.6), 2, light)
+				_line(p, p + Maps.delta(center, target), light, 2)
+				_spark(p + Maps.delta(center, target), c, 3 + floori(fraction * 3.0))
+		elif motion and float(f.anim) * Rules.HZ < stats.impact + Rules.KAZAN_SURGE:
+			# Blazing incandescent trail and rising embers during phoenix flight!
+			var aim_v: Vector2 = f.aim
+			var back := -aim_v
+			var side := back.orthogonal()
+			for offset in _wrap(f.pos, 68.0):
+				var p: Vector2 = f.pos + offset
+				for i in 6:
+					var spread := (_noise(floori(_clock * 30.0) * 13 + i) - 0.5) * 26.0
+					var trail_p := p + back * (10.0 + i * 11.0) + side * spread
+					var col := Paint.PALE if i < 2 else (c if i < 4 else Color("c22c22"))
+					_px(_cell(trail_p), col, 3 if i < 2 else 2, 3 if i < 2 else 2)
+		return
+	if f.hero == "nyx":
+		if fraction >= 1.0:
+			return
+		var origin: Vector2 = f.pos
+		var dest: Vector2 = f.get("ult_point", origin)
+		var delta := Maps.delta(origin, dest)
+		for offset in _wrap(origin, stats.radius):
+			var p: Vector2 = origin + offset
+			var q: Vector2 = p + delta
+			_line(p, q, light, 2)
+			_astral_diamond(p, 16.0 + fraction * 18.0, c, light)
+			_ring(q, stats.radius * (0.35 + 0.65 * fraction), 2, c, 0.0, PI, 8, _clock * 5.0)
+			_spark(q, Color("52dede"), 3 + floori(fraction * 4.0), Color.WHITE)
+		return
+	if fraction >= 1:
+		return
+	var center: Vector2 = f.pos
 	var angle: float = f.aim.angle()
 	for offset in _wrap(center, stats.radius):
 		var p: Vector2 = center + offset
@@ -810,6 +849,19 @@ func _telegraph(f: Dictionary) -> void:
 				_bolt(p + at * .80, p + at * 1.07, seed, light, 2.8)
 		_ring(p, stats.radius, 2, c, angle)
 		_ring(p, stats.radius * (1 - fraction), 2, light, angle)
+
+
+func _astral_diamond(center: Vector2, radius: float, outer: Color, inner: Color) -> void:
+	var top := center + Vector2(0, -radius)
+	var bot := center + Vector2(0, radius)
+	var left := center + Vector2(-radius * 0.72, 0)
+	var right := center + Vector2(radius * 0.72, 0)
+	_line(top, right, outer)
+	_line(right, bot, outer)
+	_line(bot, left, outer)
+	_line(left, top, outer)
+	_line(center + Vector2(0, -radius * 0.55), center + Vector2(0, radius * 0.55), inner)
+	_line(center + Vector2(-radius * 0.4, 0), center + Vector2(radius * 0.4, 0), inner)
 
 
 func _effect(e: Dictionary, t: float, age: float) -> void:
@@ -881,21 +933,59 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			var kind: String = e.get("kind", "")
 			var angle: float = e.get("dir", Vector2.RIGHT).angle()
 			size = float(e.get("radius", 77.0))
-			amount = 22
+			amount = 24 if kind in ["kazan", "nyx"] else 22
+			if kind == "kazan":
+				rise = 72.0
 			for shift in _wrap(p, size):
 				var q := p + shift
 				if flash:
-					_disc(q, size * (.45 if e.type == "explosion" else .2), Paint.PALE)
-					_spark(q, Paint.PALE, 12 if e.type == "kill" else 6, Color.WHITE)
+					if kind == "nyx":
+						_astral_diamond(q, size * 0.55, Color("52dede"), Color.WHITE)
+						_spark(q, Color("c98bff"), 10, Color.WHITE)
+						if e.has("point"):
+							var orig: Vector2 = q + Maps.delta(p, e.point)
+							_beam(orig, q, 3, Color("f0eef8"))
+							_astral_diamond(orig, size * 0.42, Color("c98bff"), Color.WHITE)
+					else:
+						_disc(q, size * (.45 if e.type == "explosion" else .2), Paint.PALE)
+						_spark(q, Paint.PALE, 12 if e.type == "kill" else 6, Color.WHITE)
 					continue
-				_ring(q, maxf(U, size * (.27 + .73 * k)), 2 + roundi(4.0 * fade), _tone(c, fade), angle)
-				if fade > .35:
-					_ring(q, maxf(U, size * (.22 + .58 * k)), 2, c.lerp(Paint.PALE, .6), angle)
-				if kind == "storm" and fade > .3:
-					for j in 7:
-						var seed := floori(age * 15.0) * 7 + j
-						var ray := Vector2.from_angle(j * TAU / 7.0 + _noise(seed) * .8)
-						_bolt(q + ray * size * .14, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 3.6)
+				if kind == "kazan":
+					# Expanding layered pixel fire rings + rising solar flame licks!
+					_ring(q, maxf(U, size * (.25 + .75 * k)), 3 + roundi(4.0 * fade), _tone(Color("c22c22"), fade))
+					_ring(q, maxf(U, size * (.20 + .68 * k)), 2 + roundi(3.0 * fade), _tone(Color("f26024"), fade))
+					if fade > .28:
+						_ring(q, maxf(U, size * (.15 + .52 * k)), 2, Color("ffe26a"), 0.0, PI, 8, t * 3.0)
+					if fade > .35:
+						for j in 8:
+							var ray := Vector2.from_angle(j * TAU / 8.0 + t * 0.8)
+							var base := q + ray * size * (0.28 + 0.52 * k)
+							var tip := base + ray * 16.0 * fade + Vector2(0, -24.0 * t)
+							_line(base, tip, Color("ffe26a") if j % 2 == 0 else Color("f26024"))
+				elif kind == "nyx":
+					# Twin lunar vortex distortion rings + geometric crystal rift + starlight tether!
+					var teal := Color("52dede")
+					var ivory := Color("f0eef8")
+					_ring(q, maxf(U, size * (.30 + .70 * k)), 2 + roundi(3.0 * fade), _tone(c, fade), t * 3.2, PI * 0.72)
+					_ring(q, maxf(U, size * (.22 + .58 * k)), 2, _tone(teal, fade), t * 3.2 + PI, PI * 0.65)
+					if fade > .30:
+						_astral_diamond(q, size * (0.35 + 0.42 * k), _tone(ivory, fade), _tone(teal, fade))
+					if e.has("point"):
+						var orig: Vector2 = q + Maps.delta(p, e.point)
+						if fade > .40:
+							_line(orig, q, _tone(ivory, fade), 1 if fade > .65 else 2)
+						_ring(orig, maxf(U, size * 0.72 * (.85 - .35 * k)), 2, _tone(c, fade), -t * 4.0, PI, 6, t * 2.0)
+						if fade > .35:
+							_spark(orig, teal, 4, Color.WHITE)
+				else:
+					_ring(q, maxf(U, size * (.27 + .73 * k)), 2 + roundi(4.0 * fade), _tone(c, fade), angle)
+					if fade > .35:
+						_ring(q, maxf(U, size * (.22 + .58 * k)), 2, c.lerp(Paint.PALE, .6), angle)
+					if kind == "storm" and fade > .3:
+						for j in 7:
+							var seed := floori(age * 15.0) * 7 + j
+							var ray := Vector2.from_angle(j * TAU / 7.0 + _noise(seed) * .8)
+							_bolt(q + ray * size * .14, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 3.6)
 			if flash:
 				return
 		"melee", "echo":

@@ -10,12 +10,15 @@ const PixelScreen = preload("res://render/pixel_screen.gd")
 const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
+	"kazan": preload("res://art/cast_px/kazan.png"),
+	"nyx": preload("res://art/cast_px/nyx.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kazan": 1, "nyx": 1}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
 	"mizu": Color("84baff"), "storm": Color("65ecff"),
+	"kazan": Color("ff9248"), "nyx": Color("c98bff"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -141,7 +144,7 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
 		"run":
-			key = "walk" if id == "mizu" or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
+			key = "walk" if id != "storm" or absf(f.vel.x) < 200.0 else "running"
 			# Use the authored speed. Multiplying elapsed time by the instantaneous
 			# velocity would skip and reverse frames on every change of direction.
 			var stride: float = R.HEROES[id].run / 172.0
@@ -224,6 +227,14 @@ func _fighter(f: Dictionary) -> void:
 	# the outline 2 px thick. Players are told apart by the HUD and name tags.
 	var rim := Color.TRANSPARENT
 	var wall_shift := Vector2(wall * 2.0 * _texel, 0.0)
+	if action == "ult" and id == "nyx" and f.has("ult_point"):
+		var split: float = float(R.HEROES.nyx.impact) / float(R.HEROES.nyx.ult)
+		if t >= split and t < 0.72:
+			var ghost_alpha: float = ceilf((1.0 - (t - split) / (0.72 - split)) * 3.0) / 3.0 * 0.65
+			var ghost_frame: Array = Art.CLIPS.nyx["ult_left" if left else "ult"][0]
+			for ghost_feet: Vector2 in _wraps(f.ult_point + Vector2(0, f.half.y)):
+				_sprite(tex, ghost_frame, _snap(ghost_feet), flip, squash,
+						Color(accent, ghost_alpha), Color(0.75, 0.56, 1.0, ghost_alpha * 0.75))
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet) + wall_shift
 		# Mizu and Storm dash frames already include their motion trails.

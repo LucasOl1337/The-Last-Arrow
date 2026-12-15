@@ -4,7 +4,7 @@
 
 **0.9.2 • Linux x86-64 • Godot 4.7.2**
 
-Dois arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
+Quatro arqueiros, até quatro participantes por arena e poucas flechas. Cada disparo que erra vira uma oportunidade para alguém. Pegue a flecha cravada, capture uma em voo com a esquiva, ou use o poder do seu personagem para virar o duelo.
 
 ![Mizu e Storm Dragon usam seus poderes em uma partida com quatro arqueiros no Templo do Totem](docs/partida.png)
 
@@ -52,8 +52,10 @@ A arena continua pela borda oposta. Segure o pulo para subir mais, salte na pare
 | --- | --- | --- |
 | Mizu | Corte do Eco | Avança e deixa uma sombra que repete o corte. |
 | Storm Dragon | Descarga | Libera eletricidade em volta do corpo. |
+| Kazan | Salto da Fênix | Dispara em chamas em 8 direções, explode brasas na partida e chegada, incendeia flechas hostis e quebra blocos frágeis. |
+| Nyx | Fenda Astral | Teleporta na direção da mira atravessando flechas e paredes finas, deixando um vórtice lunar que desacelera/estilhaça flechas e fere rivais na chegada. |
 
-Com três ou quatro participantes os arqueiros se repetem. Cada um mantém a cor do seu jogador.
+Com quatro arqueiros distintos, cada participante pode escolher um herói diferente ou repetir qualquer arqueiro; cada um mantém a cor do seu jogador.
 
 No jogo local, a Ponte da Fenda também está disponível para disputas. As arenas de duelo em rede são Ruínas do Musgo, Templo do Totem, Copas Altas, Cachoeira Sagrada, Raízes Antigas e Fortaleza de Gelo.
 
@@ -61,7 +63,7 @@ A Fortaleza de Gelo tem sete cenários: Salão congelado, Caverna de geleira, Ca
 
 ## Controle e Combo
 
-No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem do seu controle. Partindo de Mizu, toque uma vez para a esquerda para escolher **Storm Dragon**. Comece com **Options / Menu**.
+No **Combo**, escolha **The Last Arrow**. A partida abre em tela cheia e usa só os controles. No título, confirme com o controle de P1. Em **Montar partida**, **R1 / RB** leva ao personagem do seu controle. Use esquerda e direita para alternar entre **Mizu**, **Storm Dragon**, **Kazan** e **Nyx**. Comece com **Options / Menu**.
 
 | Ação | PlayStation | Xbox |
 | --- | --- | --- |

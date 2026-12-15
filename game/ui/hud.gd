@@ -20,6 +20,7 @@ const STAGES := 5
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "drill":"Broca", "stomp":"Pisada", "melee":"Corpo a corpo",
 	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga",
+	"kazan":"Salto da Fênix", "nyx":"Fenda Astral",
 	"curtain":"Cortina",
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]

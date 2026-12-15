@@ -181,12 +181,16 @@ func _close_combat() -> void:
 		if m.ult == 0 and f.hero == "mizu":
 			state.echoes.append({"pos": f.pos, "owner": f.id, "aim": f.aim,
 					"delay": R.ECHO_DELAY * R.DT, "age": 0.0})
-		elif m.ult == stats.impact and f.hero != "mizu":
+		elif m.ult == stats.impact and f.hero == "storm":
 			_release(f, stats)
+		elif f.hero == "kazan" and m.ult >= stats.impact:
+			_kazan_ult(f, m, stats)
+		elif f.hero == "nyx" and m.ult >= stats.impact:
+			_nyx_ult(f, m, stats)
 
 		var blade := _blade_reach(f, m, stats)
 		var campaign: bool = _pve()
-		if campaign and blade == 0.0:
+		if campaign and blade == 0.0 and m.ult < 0:
 			m.erase("struck")
 		if blade == 0.0 and f.vel.y <= 65.0:
 			continue
@@ -240,7 +244,80 @@ func _release(f: Dictionary, stats: Dictionary) -> void:
 			_sever(a, f)
 
 
-func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:
+func _kazan_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
+	# Salto da Fênix: departure ember nova, flaming directional surge that burns
+	# close threats/arrows, and an arrival/wall-impact solar nova that breaks amber.
+	if m.ult == stats.impact:
+		_kazan_nova(f, m, stats.radius * 0.78)
+	elif m.ult < stats.impact + R.KAZAN_SURGE and not m.kazan_burst:
+		if m.kazan_wall:
+			m.kazan_burst = true
+			_kazan_nova(f, m, stats.radius)
+			return
+		var campaign: bool = _pve()
+		for target: Dictionary in _targets():
+			if not _targetable(target, f.id):
+				continue
+			var r: float = 54.0 + (target.radius if campaign else 0.0)
+			if Maps.delta(f.pos, target.pos).length_squared() <= r * r and grid.clear_line(f.pos, target.pos):
+				_hit(target, f.id, "kazan", m)
+		if not campaign:
+			_incinerate_arrows(f, f.pos, 58.0)
+	elif m.ult == stats.impact + R.KAZAN_SURGE and not m.kazan_burst:
+		m.kazan_burst = true
+		_kazan_nova(f, m, stats.radius)
+
+
+func _kazan_nova(f: Dictionary, m: Dictionary, radius: float) -> void:
+	_blast(f.pos, f.id, "kazan", radius, m)
+	if not _pve():
+		_incinerate_arrows(f, f.pos, radius)
+
+
+func _incinerate_arrows(f: Dictionary, center: Vector2, radius: float) -> void:
+	for a: Dictionary in state.arrows:
+		if not a.stuck and a.owner != f.id and Maps.delta(center, a.pos).length() <= radius and grid.clear_line(center, a.pos):
+			_sever(a, f)
+
+
+func _nyx_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
+	# Fenda Astral: blink arrival eclipse pulse + origin/arrival lunar vortices
+	# that slow and shatter hostile arrows.
+	var origin: Vector2 = f.ult_point
+	var dest: Vector2 = m.nyx_dest
+	if m.ult == stats.impact:
+		events.append({"type": "explosion", "pos": dest, "point": origin,
+				"actor": f.id, "kind": "nyx", "radius": stats.radius})
+		for target: Dictionary in _targets():
+			if not _targetable(target, f.id):
+				continue
+			var hit_dest: bool = Maps.delta(dest, target.pos).length_squared() <= stats.radius * stats.radius \
+					and grid.clear_line(dest, target.pos)
+			var hit_orig: bool = Maps.delta(origin, target.pos).length_squared() <= 60.0 * 60.0 \
+					and grid.clear_line(origin, target.pos)
+			if hit_dest or hit_orig:
+				_hit(target, f.id, "nyx", m)
+		if not _pve():
+			for a: Dictionary in state.arrows:
+				if a.stuck or a.owner == f.id:
+					continue
+				if Maps.delta(dest, a.pos).length() <= stats.radius or Maps.delta(origin, a.pos).length() <= stats.radius * 0.85:
+					_sever(a, f)
+	elif m.ult <= stats.impact + R.NYX_VORTEX and not _pve():
+		for a: Dictionary in state.arrows:
+			if a.stuck or a.owner == f.id:
+				continue
+			var d_dest := Maps.delta(dest, a.pos).length()
+			var d_orig := Maps.delta(origin, a.pos).length()
+			var near := minf(d_dest, d_orig)
+			if near <= stats.radius * 0.55:
+				_sever(a, f)
+			elif near <= stats.radius * 0.90:
+				a.vel *= 0.84
+				a.angle = a.vel.angle()
+
+
+func _blast(center: Vector2, actor: int, kind: String, radius: float, attack: Dictionary = {}) -> void:
 	events.append({"type": "explosion", "pos": center, "actor": actor, "kind": kind, "radius": radius})
 	for target: Dictionary in _targets():
 		# Only arena bombs can damage the shooter.
@@ -248,9 +325,9 @@ func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:
 		if not _targetable(target, owner):
 			continue
 		if Maps.delta(center, target.pos).length_squared() <= radius * radius and grid.clear_line(center, target.pos):
-			_hit(target, actor, kind)
+			_hit(target, actor, kind, attack)
 	# Cover absorbs this blast even when the blast destroys it.
-	if kind == "bomb":
+	if kind in ["bomb", "kazan"]:
 		_break_tiles(center, radius, actor)
 
 

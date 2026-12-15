@@ -114,7 +114,7 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	var stats: Dictionary = R.HEROES[f.hero]
 	var visible := grid.clear_line(f.pos, rival.pos) and not _across_curtain(world, f.pos, rival.pos)
 	var special := Vector2.ZERO
-	if elapsed >= next_ult and f.ult_cd <= 0.0 and visible:
+	if elapsed >= next_ult and f.ult_cd <= 0.0 and (visible or f.hero == "nyx"):
 		special = _special(f, rival, d, stats)
 	if not special.is_zero_approx():
 		input.aim = special
@@ -140,17 +140,31 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 
 
 func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -> Vector2:
-	# Storm discharges around itself: fire only when the opponent should
-	# still be inside the blast at impact. Mizu lunges along a straight lane.
+	# Storm discharges around itself; Mizu lunges along a straight lane;
+	# Kazan dives/surges into fiery nova range; Nyx blinks onto rivals (even across thin walls) or escapes close threats.
+	var dist := d.length()
 	if f.hero == "storm":
 		var t: float = stats.impact * R.DT
 		var travel: Vector2 = rival.vel * t * 0.72
 		if not rival.grounded:
 			travel.y += R.HEROES[rival.hero].gravity * t * t * 0.33
 		var future := Maps.delta(f.pos, grid.trace(rival.pos, travel))
-		if d.length() < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
+		if dist < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
 			return d.normalized()
-	elif d.length() < stats.range + 12.0:
+	elif f.hero == "kazan":
+		if dist > 20.0 and dist < stats.range + stats.radius * 0.65:
+			return d.normalized()
+	elif f.hero == "nyx":
+		if dist < 56.0:
+			# Close-range escape blink away from threat while leaving a lunar vortex!
+			var away := (-d).normalized() if dist > 1.0 else Vector2(-f.facing, -0.5).normalized()
+			return away
+		if dist >= stats.range - stats.radius * 0.85 and dist <= stats.range + stats.radius * 0.80:
+			var heading := d.normalized()
+			var dest := Maps.wrap_pos(f.pos + heading * stats.range)
+			if not grid.blocked(dest, f.half) and Maps.delta(dest, rival.pos).length() <= stats.radius * 0.92:
+				return heading
+	elif dist < stats.range + 12.0:
 		return d.normalized()
 	return Vector2.ZERO
 
@@ -222,7 +236,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 226.0, "mizu": 290.0}[f.hero] + preferred
+		var stance: float = {"storm": 226.0, "mizu": 290.0, "kazan": 248.0, "nyx": 310.0}[f.hero] + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))
@@ -402,7 +416,7 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			push = -inward
 		if push * inward < 0.0 and room < 280.0:
 			input.jump = false
-	if input.get("ult", false) and f.hero == "mizu":
+	if input.get("ult", false) and f.hero in ["mizu", "kazan", "nyx"]:
 		var lunge: float = R.direction(input, "aim").x * stats.range
 		if lunge * inward < 0.0 and absf(lunge) > room - 20.0:
 			input.erase("ult")

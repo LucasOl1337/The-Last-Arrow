@@ -94,7 +94,9 @@ static func blend(a: Dictionary, b: Dictionary, t: float, latest := false) -> Di
 		var dst: Dictionary = other.fighters[src.id]
 		var f := src.duplicate()
 		if src.alive == dst.alive:
-			f.pos = Maps.wrap_pos(src.pos + Maps.delta(src.pos, dst.pos) * alpha)
+			var jump := Maps.delta(src.pos, dst.pos)
+			if not (src.get("hero", "") == "nyx" and jump.length_squared() > 110.0 * 110.0):
+				f.pos = Maps.wrap_pos(src.pos + jump * alpha)
 			if src.action == dst.action:
 				f.anim = lerpf(src.anim, dst.anim, alpha)
 		view.fighters.append(f)

@@ -95,6 +95,14 @@ const SFX_BANKS := {
 		preload("res://audio/clips/sfx/mizu_ult_1.ogg"),
 		preload("res://audio/clips/sfx/mizu_ult_2.ogg"),
 	],
+	"kazan_ult": [
+		preload("res://audio/clips/sfx/kazan_ult_1.ogg"),
+		preload("res://audio/clips/sfx/kazan_ult_2.ogg"),
+	],
+	"nyx_ult": [
+		preload("res://audio/clips/sfx/nyx_ult_1.ogg"),
+		preload("res://audio/clips/sfx/nyx_ult_2.ogg"),
+	],
 	"kill": [
 		preload("res://audio/clips/sfx/kill_1.ogg"),
 		preload("res://audio/clips/sfx/kill_2.ogg"),
@@ -131,17 +139,18 @@ const SFX_BANKS := {
 }
 # Legacy aliases kept for direct callers and hero-specific tuning.
 const ALIASES := {
-	"mizu_shoot": "shoot", "storm_shoot": "shoot",
-	"mizu_dash": "dash", "storm_dash": "dash",
-	"mizu_melee": "melee", "storm_melee": "melee",
-	"mizu": "mizu_ult", "impact": "impact_stone",
+	"mizu_shoot": "shoot", "storm_shoot": "shoot", "kazan_shoot": "shoot", "nyx_shoot": "shoot",
+	"mizu_dash": "dash", "storm_dash": "dash", "kazan_dash": "dash", "nyx_dash": "dash",
+	"mizu_melee": "melee", "storm_melee": "melee", "kazan_melee": "melee", "nyx_melee": "melee",
+	"mizu": "mizu_ult", "kazan": "kazan_ult", "nyx": "nyx_ult", "impact": "impact_stone",
 }
 # All sfx/*.ogg peak at -1 dBFS; per-cue trim balances combat clarity against music.
 const GAIN := {
-	"shoot": -13.5, "mizu_shoot": -13.5, "storm_shoot": -13.0,
-	"dash": -14.5, "mizu_dash": -14.5, "storm_dash": -14.5,
-	"melee": -13.0, "mizu_melee": -13.0, "storm_melee": -13.5,
+	"shoot": -13.5, "mizu_shoot": -13.5, "storm_shoot": -13.0, "kazan_shoot": -13.0, "nyx_shoot": -13.5,
+	"dash": -14.5, "mizu_dash": -14.5, "storm_dash": -14.5, "kazan_dash": -14.0, "nyx_dash": -14.5,
+	"melee": -13.0, "mizu_melee": -13.0, "storm_melee": -13.5, "kazan_melee": -12.5, "nyx_melee": -13.0,
 	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0,
+	"kazan_ult": -11.5, "kazan": -11.5, "nyx_ult": -11.5, "nyx": -11.5,
 	"jump": -17.0, "boost": -14.0,
 	"land_stone": -21.0, "land_wood": -20.5, "land_ice": -20.0,
 	"impact": -17.0, "impact_stone": -17.0, "impact_wood": -16.5, "impact_ice": -16.0,
@@ -161,6 +170,7 @@ const JITTER := {
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
 	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
+	"kazan_ult": true, "kazan": true, "nyx_ult": true, "nyx": true,
 	"round": true, "victory": true, "start": true, "ally_fall": true,
 }
 # Compact procedural cues kept for campaign-only mechanics without dedicated samples.
@@ -565,14 +575,18 @@ func record(events: Array, state: Dictionary) -> void:
 				else:
 					play(e.type, 1.0, -3.0 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
-				var family := "storm" if hero == "storm" else "mizu"
-				var hero_pitch := 0.94 if family == "storm" else 1.04
+				var family := hero if hero in ["mizu", "storm", "kazan", "nyx"] else "mizu"
+				var hero_pitch: float = {"mizu": 1.04, "storm": 0.94, "kazan": 0.98, "nyx": 1.09}[family]
 				play(family + "_" + e.type, hero_pitch)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
-			"ult": play("storm_ult" if hero == "storm" else "mizu_ult")
+			"ult":
+				var ult_cue := hero + "_ult" if hero in ["mizu", "storm", "kazan", "nyx"] else "mizu_ult"
+				play(ult_cue)
 			"explosion":
-				if e.kind != "storm":
+				if e.kind == "kazan":
+					play(e.type, 1.12, -2.5)
+				elif e.kind not in ["storm", "nyx"]:
 					play(e.type, 1.05, -2.0)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)

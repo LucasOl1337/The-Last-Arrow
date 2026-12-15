@@ -17,7 +17,20 @@ static func fresh() -> Dictionary:
 		"wall": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
 		"dash": 0, "dash_age": 0, "dash_long": 0, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
+		"kazan_burst": false, "kazan_wall": false, "nyx_dest": Vector2.ZERO,
 	}
+
+
+## Collision-safe blink target along `dir` up to `max_range`. Steps back from
+## max range so Nyx can phase cleanly across thin walls without ever entering solid.
+func blink_target(origin: Vector2, dir: Vector2, max_range: float, half: Vector2) -> Vector2:
+	var heading := dir.normalized() if not dir.is_zero_approx() else Vector2.RIGHT
+	var steps := maxi(1, ceili(max_range / 6.0))
+	for i in range(steps, -1, -1):
+		var candidate := Maps.wrap_pos(origin + heading * (max_range * float(i) / float(steps)))
+		if not grid.blocked(candidate, half):
+			return candidate
+	return origin
 
 
 func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
@@ -79,15 +92,46 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 
 	if m.ult >= 0 and f.hero == "mizu" and m.ult < stats.impact + R.LUNGE:
 		f.vel = f.aim * (stats.range / (R.LUNGE * R.DT)) if m.ult >= stats.impact else Vector2.ZERO
+	elif m.ult >= 0 and f.hero == "kazan" and m.ult < stats.impact + R.KAZAN_SURGE and not m.kazan_wall:
+		if m.ult < stats.impact:
+			f.vel *= 0.72
+		else:
+			if m.ult == stats.impact:
+				f.invuln = maxf(f.invuln, 0.14)
+			f.vel = f.aim * (stats.range / (R.KAZAN_SURGE * R.DT))
+			f.grounded = false
+	elif m.ult >= 0 and f.hero == "nyx" and m.ult <= stats.impact:
+		if m.ult < stats.impact:
+			f.vel *= 0.70
+			f.ult_point = blink_target(f.pos, f.aim, stats.range, f.half)
+		else:
+			var origin: Vector2 = f.pos
+			var dest := blink_target(origin, f.aim, stats.range, f.half)
+			f.pos = dest
+			f.ult_point = origin
+			m.nyx_dest = dest
+			f.vel = f.aim * 180.0
+			f.grounded = false
+			m.air_dash = true
+			f.invuln = maxf(f.invuln, 0.12)
 	elif m.dash <= 0 or m.boost:
 		if f.hero == "mizu" and m.ult == stats.impact + R.LUNGE:
 			f.vel = Vector2.ZERO
+		elif f.hero == "kazan" and m.ult == stats.impact + R.KAZAN_SURGE:
+			f.vel *= 0.32
+			m.air_dash = true
 		# With a single stick, draw and turn in place on the ground. With
 		# the right stick engaged the left one remains free to strafe.
 		var plant: bool = input.get("plant", false) and input.get("shoot_held", false) \
 				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.boost
 		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, input.get("jump_held", false), launch)
-	_integrate(f, m)
+	if not (m.ult == stats.impact and f.hero == "nyx"):
+		_integrate(f, m)
+		if m.ult >= stats.impact and m.ult < stats.impact + R.KAZAN_SURGE and f.hero == "kazan" and not m.kazan_wall:
+			if (absf(f.aim.x) > 0.2 and is_zero_approx(f.vel.x)) or (absf(f.aim.y) > 0.2 and is_zero_approx(f.vel.y)):
+				m.kazan_wall = true
+				f.vel *= 0.32
+				m.air_dash = true
 	if m.ult >= 0 and f.hero == "storm":
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
@@ -160,9 +204,13 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 	m.ult = 0
 	m.buffer = 0
 	m.jump_cut = false
+	m.kazan_burst = false
+	m.kazan_wall = false
+	m.nyx_dest = f.pos
+	m.erase("struck")
 	f.charging = false
 	f.ult_cd = R.ULT_CD
-	f.ult_point = grid.trace(f.pos, f.aim * stats.range)
+	f.ult_point = blink_target(f.pos, f.aim, stats.range, f.half) if f.hero == "nyx" else grid.trace(f.pos, f.aim * stats.range)
 	events.append({"type": "ult", "actor": f.id, "pos": f.pos, "dir": f.aim, "kind": f.hero,
 			"point": f.ult_point, "radius": stats.radius, "delay": stats.impact * R.DT})
 

@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4106
+const VERSION := 0x544c4107
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -182,7 +182,7 @@ func _event(e: Dictionary) -> Dictionary:
 	if event.type in ["chest_open", "chest_spawn", "shoot", "impact", "pickup", "catch"] \
 			and event.get("kind") not in ARROWS:
 		_valid = false
-	if event.type == "explosion" and event.get("kind") not in ["bomb", "storm"]:
+	if event.type == "explosion" and event.get("kind") not in ["bomb", "storm", "kazan", "nyx"]:
 		_valid = false
 	# Only the closing curtain kills without an attacker.
 	if event.actor == -1 and event.type not in ["chest_spawn", "round", "victory", "crack"] \

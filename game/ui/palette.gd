@@ -29,6 +29,8 @@ const HEROES := preload("res://sim/rules.gd").ROSTER
 const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
+	"kazan": ["Kazan", "Salto da Fênix", "Dispara em chamas na mira, explode brasas e quebra âmbar.", Color("ff9248")],
+	"nyx": ["Nyx", "Fenda Astral", "Teleporta na mira, estilhaça flechas e fere rivais na chegada.", Color("c98bff")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
@@ -71,6 +73,8 @@ const MAP_CARDS := {
 const FACES := {
 	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],
 	"storm": [preload("res://art/ui/px/storm_card.png"), preload("res://art/ui/px/storm_row.png")],
+	"kazan": [preload("res://art/ui/px/kazan_card.png"), preload("res://art/ui/px/kazan_row.png")],
+	"nyx": [preload("res://art/ui/px/nyx_card.png"), preload("res://art/ui/px/nyx_row.png")],
 }
 const LOGO := preload("res://art/ui/px/logo.png")
 const LOGO_SMALL := preload("res://art/ui/px/logo_small.png")
