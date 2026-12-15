@@ -10,58 +10,32 @@ extends Node2D
 const PixelScreen := preload("res://render/pixel_screen.gd")
 const GRID := preload("res://sim/maps.gd")
 const BACKDROPS := {
-	"moss": preload("res://art/hd/bg_px/moss.png"),
-	"totem": preload("res://art/hd/bg_px/totem.png"),
-	"canopy": preload("res://art/hd/bg_px/canopy.png"),
-	"falls": preload("res://art/hd/bg_px/falls.png"),
-	"roots": preload("res://art/hd/bg_px/roots.png"),
-	"forge": preload("res://art/hd/bg_px/forge.png"),
-	"court": preload("res://art/hd/bg_px/court.png"),
-	"moon": preload("res://art/hd/bg_px/moon.png"),
-	"vessel": preload("res://art/hd/bg_px/vessel.png"),
-	"abyss": preload("res://art/hd/bg_px/abyss.png"),
+	"moss": preload("res://art/bg_px/moss.png"),
+	"totem": preload("res://art/bg_px/totem.png"),
+	"canopy": preload("res://art/bg_px/canopy.png"),
+	"falls": preload("res://art/bg_px/falls.png"),
+	"roots": preload("res://art/bg_px/roots.png"),
 }
 const ICE := {
-	"ice_hall": [preload("res://art/hd/ice/ice_hall_bg.png"), preload("res://art/hd/ice/ice_hall_blocks.png"), null],
-	"ice_cave": [preload("res://art/hd/ice/ice_cave_bg.png"), preload("res://art/hd/ice/ice_cave_blocks.png"),
-			preload("res://art/hd/ice/ice_cave_cracks.png")],
-	"ice_chapel": [preload("res://art/hd/ice/ice_chapel_bg.png"), preload("res://art/hd/ice/ice_chapel_blocks.png"), null],
-	"ice_wall": [preload("res://art/hd/ice/ice_wall_bg.png"), preload("res://art/hd/ice/ice_wall_blocks.png"), null],
-	"ice_mine": [preload("res://art/hd/ice/ice_mine_bg.png"), preload("res://art/hd/ice/ice_mine_blocks.png"),
-			preload("res://art/hd/ice/ice_mine_cracks.png")],
-	"ice_night": [preload("res://art/hd/ice/ice_night_bg.png"), preload("res://art/hd/ice/ice_night_blocks.png"), null],
-	"ice_storm": [preload("res://art/hd/ice/ice_storm_bg.png"), preload("res://art/hd/ice/ice_storm_blocks.png"), null],
+	"ice_hall": [preload("res://art/ice/ice_hall_bg.png"), preload("res://art/ice/ice_hall_blocks.png"), null],
+	"ice_cave": [preload("res://art/ice/ice_cave_bg.png"), preload("res://art/ice/ice_cave_blocks.png"),
+			preload("res://art/ice/ice_cave_cracks.png")],
+	"ice_chapel": [preload("res://art/ice/ice_chapel_bg.png"), preload("res://art/ice/ice_chapel_blocks.png"), null],
+	"ice_wall": [preload("res://art/ice/ice_wall_bg.png"), preload("res://art/ice/ice_wall_blocks.png"), null],
+	"ice_mine": [preload("res://art/ice/ice_mine_bg.png"), preload("res://art/ice/ice_mine_blocks.png"),
+			preload("res://art/ice/ice_mine_cracks.png")],
+	"ice_night": [preload("res://art/ice/ice_night_bg.png"), preload("res://art/ice/ice_night_blocks.png"), null],
+	"ice_storm": [preload("res://art/ice/ice_storm_bg.png"), preload("res://art/ice/ice_storm_blocks.png"), null],
 }
 # Imported as Image: tiles, tufts, hangings and props, laid out as below.
 const ATLASES := {
-	"moss": preload("res://art/hd/tex/moss.png"),
-	"totem": preload("res://art/hd/tex/totem.png"),
-	"canopy": preload("res://art/hd/tex/canopy.png"),
-	"falls": preload("res://art/hd/tex/falls.png"),
-	"roots": preload("res://art/hd/tex/roots.png"),
-	"forge": preload("res://art/hd/tex/forge.png"),
-	"court": preload("res://art/hd/tex/court.png"),
-	"moon": preload("res://art/hd/tex/moon.png"),
-	"vessel": preload("res://art/hd/tex/vessel.png"),
-	"abyss": preload("res://art/hd/tex/abyss.png"),
+	"moss": preload("res://art/tex/moss.png"),
+	"totem": preload("res://art/tex/totem.png"),
+	"canopy": preload("res://art/tex/canopy.png"),
+	"falls": preload("res://art/tex/falls.png"),
+	"roots": preload("res://art/tex/roots.png"),
 }
-const THEMES := {
-	"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall",
-	"moss_grove": "moss", "moss_shrine": "moss", "moss_vault": "moss",
-	"totem_altar": "totem", "totem_pillars": "totem", "totem_sanctum": "totem",
-	"canopy_breeze": "canopy", "canopy_nest": "canopy", "canopy_gale": "canopy",
-	"falls_basin": "falls", "falls_sluice": "falls", "falls_cascade": "falls",
-	"roots_hollow": "roots", "roots_briar": "roots", "roots_depths": "roots",
-	"forge_anvil": "forge", "forge_foundry": "forge", "forge_smelter": "forge", "forge_crucible": "forge",
-	"court_nave": "court", "court_bellfry": "court", "court_cloister": "court", "court_throne": "court",
-	"moon_orrery": "moon", "moon_prism": "moon", "moon_zenith": "moon", "moon_eclipse": "moon",
-	"vessel_deck": "vessel", "vessel_mast": "vessel", "vessel_hold": "vessel", "vessel_gale": "vessel",
-	"abyss": "abyss",
-}
-const PROCEDURAL_THEMES := ["forge", "court", "moon", "vessel", "abyss"]
-static var _proc_bg_cache: Dictionary = {}
-static var _proc_atlas_cache: Dictionary = {}
-const D := PixelScreen.DENSITY
+const THEMES := {"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall"}
 const T := 30
 ## Wrapped pixels around the world, so camera shake never shows an edge.
 const MARGIN := 6
@@ -96,7 +70,6 @@ var _frame := 0
 var _painted: Texture2D
 var _cracks: Texture2D
 var _broken := 0
-var _custom_sig := 0
 
 
 func _init() -> void:
@@ -104,35 +77,24 @@ func _init() -> void:
 	_bg.show_behind_parent = true
 	_bg.centered = false
 	_bg.position = Vector2.ONE * -MARGIN * PixelScreen.UNIT
-	_bg.scale = Vector2.ONE * PixelScreen.UNIT / PixelScreen.DENSITY
+	_bg.scale = Vector2.ONE * PixelScreen.UNIT
 	add_child(_bg)
 
 
 ## Show a layout, given by its own id or by its arena. `broken` hides the
 ## cracked cells already gone, as in the simulation state.
-func arrange(id: String, broken := 0, custom_cells: Array = []) -> void:
-	var is_custom := not custom_cells.is_empty()
-	if not is_custom:
-		id = GRID.levels(id)[0] if GRID.ARENAS.has(id) or (not GRID.LAYOUTS.has(id) and id != "abyss") else id
-	var sig := hash(custom_cells) if is_custom else 0
-	if arena_id == id and _custom_sig == sig:
+func arrange(id: String, broken := 0) -> void:
+	id = GRID.levels(id)[0] if GRID.ARENAS.has(id) or not GRID.LAYOUTS.has(id) else id
+	if arena_id == id:
 		if broken != _broken:
 			_broken = broken
-			if not is_custom:
-				blocks = GRID.platforms(id, broken)
+			blocks = GRID.platforms(id, broken)
 			queue_redraw()
 		return
 	arena_id = id
-	_custom_sig = sig
 	_theme = THEMES.get(id, id)
 	_grid = GRID.new(id)
-	if is_custom and custom_cells.size() == GRID.COLS * GRID.ROWS:
-		var packed := PackedByteArray()
-		packed.resize(custom_cells.size())
-		for i in custom_cells.size():
-			packed[i] = int(custom_cells[i])
-		_grid.load_custom(id, packed, GRID.STARTS.get(id, GRID.STARTS.abyss))
-	blocks = _grid.blocks if is_custom else (GRID.platforms(id, broken) if broken else _grid.blocks)
+	blocks = GRID.platforms(id, broken) if broken else _grid.blocks
 	_broken = broken
 	_lamps.clear()
 	if ICE.has(id):
@@ -145,23 +107,12 @@ func arrange(id: String, broken := 0, custom_cells: Array = []) -> void:
 		return
 	_painted = null
 	_cracks = null
-	if BACKDROPS.has(_theme):
-		_bg.texture = BACKDROPS[_theme]
-	elif _theme in PROCEDURAL_THEMES:
-		_bg.texture = procedural_backdrop(_theme)
-	else:
-		_bg.texture = ICE[_theme][0] if ICE.has(_theme) else BACKDROPS.get(_theme, BACKDROPS.moss)
+	_bg.texture = ICE[_theme][0] if ICE.has(_theme) else BACKDROPS[_theme]
 	_bg.material = _water if _theme == "falls" else null
 	_water.set_shader_parameter("flow_time", 0.0)
 	if not _grid.fragile.is_empty():
 		_masonry = ImageTexture.create_from_image(_blast_tile())
-	var sheet: Image
-	if ATLASES.has(_theme):
-		sheet = ATLASES[_theme]
-	elif _theme in PROCEDURAL_THEMES:
-		sheet = _procedural_atlas(_theme)
-	else:
-		sheet = ATLASES["falls" if ICE.has(_theme) else "moss"]
+	var sheet: Image = ATLASES["falls" if ICE.has(_theme) else _theme]
 	if sheet.get_format() != Image.FORMAT_RGBA8:
 		sheet = sheet.duplicate()
 		sheet.convert(Image.FORMAT_RGBA8)
@@ -189,7 +140,7 @@ func _draw() -> void:
 		return
 	if _layer == null:
 		return
-	draw_texture_rect(_layer, Rect2(Vector2.ONE * -MARGIN * unit, Vector2(_layer.get_size()) * unit / PixelScreen.DENSITY), false)
+	draw_texture_rect(_layer, Rect2(Vector2.ONE * -MARGIN * unit, Vector2(_layer.get_size()) * unit), false)
 	# Keep the breakable tiles off the baked layer: replay can seek in either
 	# direction without changing a single decorative pixel on the other tiles.
 	for i in _grid.fragile.size():
@@ -199,7 +150,7 @@ func _draw() -> void:
 	for i in _lamps.size():
 		var slot := 1 + LAMP + posmod(_frame + i * 3, FLAMES)
 		draw_texture_rect_region(_sheet, Rect2(Vector2(_lamps[i]) * unit, Vector2(T, PROP_H) * unit),
-				Rect2(slot * T * D, PROP_Y * D, T * D, PROP_H * D))
+				Rect2(slot * T, PROP_Y, T, PROP_H))
 
 
 func _draw_painted(unit: float) -> void:
@@ -216,8 +167,7 @@ func _draw_painted(unit: float) -> void:
 		# The cell with its snow cap above and its icicles below.
 		var region := Rect2(Vector2(_grid.fragile[i]) * T - Vector2(0, T), Vector2(T, 3 * T))
 		region = region.intersection(Rect2(Vector2.ZERO, world))
-		draw_texture_rect_region(_cracks, Rect2(region.position * unit, region.size * unit),
-				Rect2(region.position * D, region.size * D))
+		draw_texture_rect_region(_cracks, Rect2(region.position * unit, region.size * unit), region)
 
 
 func _solid(x: int, y: int) -> bool:
@@ -228,14 +178,13 @@ func _solid(x: int, y: int) -> bool:
 # Stitch the atlas onto the 960x540 grid: shadows, autotiled blocks by their
 # four neighbours (wrapping like the simulation), then growth and props.
 func _bake(sheet: Image) -> Image:
-	var image := Image.create_empty(GRID.COLS * T * D, GRID.ROWS * T * D, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(GRID.COLS * T, GRID.ROWS * T, false, Image.FORMAT_RGBA8)
 	# Four flat steps of shadow under every open bottom.
 	var shade := Image.create_empty(T, 4, false, Image.FORMAT_RGBA8)
 	shade.fill_rect(Rect2i(0, 0, T, 1), Color(SHADE, SHADE.a))
 	shade.fill_rect(Rect2i(0, 1, T, 1), Color(SHADE, SHADE.a * .75))
 	shade.fill_rect(Rect2i(0, 2, T, 1), Color(SHADE, SHADE.a * .45))
 	shade.fill_rect(Rect2i(0, 3, T, 1), Color(SHADE, SHADE.a * .22))
-	shade.resize(T * D, 4 * D, Image.INTERPOLATE_NEAREST)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(arena_id)
 	_lamps.clear()
@@ -309,11 +258,6 @@ func _blast_tile() -> Image:
 	return tile
 
 
-# Positions stay in logical texels for both generated and painted tiles.
-func _fill(image: Image, rect: Rect2i, color: Color) -> void:
-	image.fill_rect(Rect2i(rect.position * D, rect.size * D), color)
-
-
 # A continuous landing line, short end brackets and one arrow per span
 # (two for long spans). Keep the space below clear for shots and pickups.
 func _walkway(image: Image, cells: Rect2i) -> void:
@@ -325,21 +269,21 @@ func _walkway(image: Image, cells: Rect2i) -> void:
 	match _theme:
 		"totem", "canopy": metal = Color("388966")
 		"falls", "ice_wall": metal = Color("137782")
-	_fill(image, Rect2i(at.x, at.y, width, 8), ink)
-	_fill(image, Rect2i(at.x + 2, at.y, width - 4, 2), edge)
-	_fill(image, Rect2i(at.x + 2, at.y + 2, width - 4, 4), metal)
+	image.fill_rect(Rect2i(at.x, at.y, width, 8), ink)
+	image.fill_rect(Rect2i(at.x + 2, at.y, width - 4, 2), edge)
+	image.fill_rect(Rect2i(at.x + 2, at.y + 2, width - 4, 4), metal)
 	for x in [at.x, at.x + width - 8]:
-		_fill(image, Rect2i(x, at.y + 2, 8, 10), ink)
-		_fill(image, Rect2i(x + 2, at.y + 2, 4, 8), metal)
-		_fill(image, Rect2i(x + 2, at.y + 2, 4, 4), edge)
+		image.fill_rect(Rect2i(x, at.y + 2, 8, 10), ink)
+		image.fill_rect(Rect2i(x + 2, at.y + 2, 4, 8), metal)
+		image.fill_rect(Rect2i(x + 2, at.y + 2, 4, 4), edge)
 	var marks := 2 if cells.size.x >= 5 else 1
 	for i in marks:
 		var mid := at.x + width * (2 * i + 1) / (2 * marks)
 		for d in 4:
 			for side in [-1, 1]:
 				var x: int = mid + d * 2 * side
-				_fill(image, Rect2i(x, at.y + 4 + d * 2, 2, 8), ink)
-				_fill(image, Rect2i(x, at.y + 6 + d * 2, 2, 4), Color("70f5cc"))
+				image.fill_rect(Rect2i(x, at.y + 4 + d * 2, 2, 8), ink)
+				image.fill_rect(Rect2i(x, at.y + 6 + d * 2, 2, 4), Color("70f5cc"))
 
 
 # Use the falls' blue stonework under snow, with distinct glassy ice lanes.
@@ -349,235 +293,33 @@ func _frost(image: Image, cells: Rect2i) -> void:
 		var tile := _grid.cells[y * GRID.COLS + x]
 		var at := Vector2i(x, y) * T
 		if tile == GRID.ICE:
-			_fill(image, Rect2i(at.x, at.y, T, T - 2), Color("27537c"))
-			_fill(image, Rect2i(at.x, at.y, T, 22), Color("368aba"))
-			_fill(image, Rect2i(at.x, at.y, T, 14), Color("56c4e8"))
-			_fill(image, Rect2i(at.x, at.y, T, 4), Color("b9efff"))
-			_fill(image, Rect2i(at.x, at.y, T, 2), Color("e1ffff"))
+			image.fill_rect(Rect2i(at.x, at.y, T, T - 2), Color("27537c"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 22), Color("368aba"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 14), Color("56c4e8"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 4), Color("b9efff"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 2), Color("e1ffff"))
 			# Paired reflections skip alternate tiles so the skating run reads as one sheet.
 			if (x - cells.position.x) % 2 == 1:
 				for i in 14:
-					_fill(image, Rect2i(at.x + 16 - i, at.y + i + 4, 6, 1), Color("95e7ff"))
-					_fill(image, Rect2i(at.x + 26 - i, at.y + i + 4, 2, 1), Color("95e7ff"))
+					image.fill_rect(Rect2i(at.x + 16 - i, at.y + i + 4, 6, 1), Color("95e7ff"))
+					image.fill_rect(Rect2i(at.x + 26 - i, at.y + i + 4, 2, 1), Color("95e7ff"))
 		elif tile == GRID.STONE:
-			_fill(image, Rect2i(at.x, at.y, T, 4), Color("99c4dd"))
-			_fill(image, Rect2i(at.x + (x % 3) * 2, at.y - 2, 20, 4), Color("efffff"))
-			_fill(image, Rect2i(at.x + 8, at.y + T, 2, 4 + (x % 4) * 2), Color("7ab0d3"))
+			image.fill_rect(Rect2i(at.x, at.y, T, 4), Color("99c4dd"))
+			image.fill_rect(Rect2i(at.x + (x % 3) * 2, at.y - 2, 20, 4), Color("efffff"))
+			image.fill_rect(Rect2i(at.x + 8, at.y + T, 2, 4 + (x % 4) * 2), Color("7ab0d3"))
 
 
 # Alpha-blend a region, repeating it across the vertical seam.
 func _stamp(image: Image, source: Image, region: Rect2i, at: Vector2i) -> void:
 	for dy in [-image.get_height(), 0, image.get_height()]:
-		image.blend_rect(source, Rect2i(region.position * D, region.size * D), at * D + Vector2i(0, dy))
+		image.blend_rect(source, region, at + Vector2i(0, dy))
 
 
 # Surround the world with MARGIN wrapped pixels, matching the backdrop size.
 func _wrap(world: Image) -> Image:
 	var size := world.get_size()
-	var image := Image.create_empty(size.x + 2 * MARGIN * D, size.y + 2 * MARGIN * D, false, Image.FORMAT_RGBA8)
+	var image := Image.create_empty(size.x + 2 * MARGIN, size.y + 2 * MARGIN, false, Image.FORMAT_RGBA8)
 	for dy in [-size.y, 0, size.y]:
 		for dx in [-size.x, 0, size.x]:
-			image.blit_rect(world, Rect2i(Vector2i.ZERO, size), Vector2i(MARGIN * D + dx, MARGIN * D + dy))
+			image.blit_rect(world, Rect2i(Vector2i.ZERO, size), Vector2i(MARGIN + dx, MARGIN + dy))
 	return image
-
-
-# =============================================================================
-# Procedural 960x540 Pixel-Art Backdrops & 30x30 Beveled Atlases for New Arenas
-# =============================================================================
-
-static func _theme_palette(theme: String) -> Dictionary:
-	match theme:
-		"forge":
-			return {
-				"sky": [Color("140a10"), Color("2a1116"), Color("4a1a18"), Color("782b1c")],
-				"accent": Color("ff8c2e"), "glow": Color("ffe082"),
-				"stone": [Color("181016"), Color("332329"), Color("543b3e"), Color("7a5855"), Color("a87e6e")],
-				"tuft": Color("e06626"), "hang": Color("473136"),
-			}
-		"court":
-			return {
-				"sky": [Color("090814"), Color("141126"), Color("221c3d"), Color("332954")],
-				"accent": Color("b8445e"), "glow": Color("f0c478"),
-				"stone": [Color("110f1c"), Color("272338"), Color("413b59"), Color("625b80"), Color("8f88ad")],
-				"tuft": Color("7d314c"), "hang": Color("2a243d"),
-			}
-		"moon":
-			return {
-				"sky": [Color("060a1c"), Color("0c1536"), Color("162757"), Color("243f7a")],
-				"accent": Color("6cd4ff"), "glow": Color("e6faff"),
-				"stone": [Color("0f172e"), Color("243559"), Color("405882"), Color("6c89b5"), Color("b2cceb")],
-				"tuft": Color("7ee0ff"), "hang": Color("324870"),
-			}
-		"vessel":
-			return {
-				"sky": [Color("08161f"), Color("102936"), Color("1a404f"), Color("2b5c69")],
-				"accent": Color("5de0c4"), "glow": Color("d9fff2"),
-				"stone": [Color("1a120e"), Color("3d291c"), Color("66442c"), Color("8f6340"), Color("c29563")],
-				"tuft": Color("4aa892"), "hang": Color("4a3220"),
-			}
-		_: # abyss
-			return {
-				"sky": [Color("0b0614"), Color("1a0d2e"), Color("2e144a"), Color("4c1f6e")],
-				"accent": Color("e056ff"), "glow": Color("ffd875"),
-				"stone": [Color("11081c"), Color("29163d"), Color("472763"), Color("6f4194"), Color("ab78d4")],
-				"tuft": Color("cc5ce6"), "hang": Color("361d4f"),
-			}
-
-
-static func procedural_backdrop(theme: String) -> ImageTexture:
-	if _proc_bg_cache.has(theme):
-		return _proc_bg_cache[theme]
-	var w := GRID.COLS * T + 2 * MARGIN
-	var h := GRID.ROWS * T + 2 * MARGIN
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	var pal := _theme_palette(theme)
-	var sky: Array = pal.sky
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("bg_" + theme)
-
-	# 4-band pixel sky with ordered 2x2 Bayer dithering at transitions
-	for y in h:
-		var t := float(y) / float(h) * float(sky.size() - 1)
-		var idx := mini(int(t), sky.size() - 2)
-		var frac := t - float(idx)
-		var c0: Color = sky[idx]
-		var c1: Color = sky[idx + 1]
-		if frac < 0.25:
-			img.fill_rect(Rect2i(0, y, w, 1), c0)
-		elif frac > 0.75:
-			img.fill_rect(Rect2i(0, y, w, 1), c1)
-		else:
-			img.fill_rect(Rect2i(0, y, w, 1), c0)
-			for x in range(y % 2, w, 2):
-				img.set_pixel(x, y, c1)
-
-	# Architectural silhouettes in deep muted tones
-	var arch_dark: Color = pal.stone[0]
-	var arch_mid: Color = pal.stone[1]
-	var accent: Color = pal.accent
-	var glow: Color = pal.glow
-	match theme:
-		"forge":
-			# Distant furnace arches, hanging chains, giant gears and glowing vents
-			for gx in [160, 486, 812]:
-				img.fill_rect(Rect2i(gx - 42, 160, 84, 392), arch_dark)
-				img.fill_rect(Rect2i(gx - 34, 170, 68, 382), arch_mid)
-				img.fill_rect(Rect2i(gx - 22, 340, 44, 140), Color(accent, 0.35))
-				img.fill_rect(Rect2i(gx - 12, 380, 24, 100), Color(glow, 0.45))
-			# Gear silhouettes
-			for gpos: Vector2i in [Vector2i(290, 220), Vector2i(680, 240)]:
-				for dy in range(-48, 49):
-					for dx in range(-48, 49):
-						var r2 := dx * dx + dy * dy
-						if r2 <= 48 * 48 and r2 >= 26 * 26:
-							img.set_pixel(clampi(gpos.x + dx, 0, w - 1), clampi(gpos.y + dy, 0, h - 1), arch_mid)
-		"court":
-			# Gothic cathedral pillars and stained-glass rose windows
-			for px in [120, 320, 652, 852]:
-				img.fill_rect(Rect2i(px - 18, 40, 36, 512), arch_dark)
-				img.fill_rect(Rect2i(px - 12, 40, 10, 512), arch_mid)
-			# Central gothic window with warm candlelight tint
-			img.fill_rect(Rect2i(436, 110, 100, 250), arch_dark)
-			img.fill_rect(Rect2i(446, 124, 80, 226), Color(accent, 0.28))
-			img.fill_rect(Rect2i(482, 124, 8, 226), arch_dark)
-			img.fill_rect(Rect2i(446, 226, 80, 8), arch_dark)
-		"moon":
-			# Starfield, crescent moon and celestial observatory rings
-			for i in 140:
-				var sx := rng.randi_range(6, w - 7)
-				var sy := rng.randi_range(6, h - 80)
-				img.set_pixel(sx, sy, glow if i % 5 == 0 else accent)
-			var mc := Vector2i(486, 175)
-			for dy in range(-64, 65):
-				for dx in range(-64, 65):
-					var d1 := dx * dx + dy * dy
-					var d2 := (dx - 22) * (dx - 22) + (dy + 10) * (dy + 10)
-					if d1 <= 62 * 62 and d2 >= 50 * 50:
-						img.set_pixel(mc.x + dx, mc.y + dy, glow if d1 < 54 * 54 else accent)
-			# Observatory dome ribs
-			for rx in [140, 832]:
-				img.fill_rect(Rect2i(rx - 14, 120, 28, 432), arch_dark)
-		"vessel":
-			# Tall wooden masts, tattered sails and storm clouds
-			for cy in [90, 150, 210]:
-				for cx in range(40, w - 40, 140):
-					img.fill_rect(Rect2i(cx, cy, 96, 16), Color(arch_mid, 0.45))
-			for mx in [260, 486, 712]:
-				img.fill_rect(Rect2i(mx - 8, 20, 16, 520), arch_dark)
-				img.fill_rect(Rect2i(mx - 60, 110, 120, 10), arch_mid)
-				img.fill_rect(Rect2i(mx - 50, 120, 100, 120), Color(accent, 0.16))
-		_: # abyss
-			# Dimensional rifts and floating crystal obelisks
-			for i in 120:
-				var sx := rng.randi_range(6, w - 7)
-				var sy := rng.randi_range(6, h - 7)
-				img.set_pixel(sx, sy, glow if i % 7 == 0 else accent)
-			for rx in [200, 486, 772]:
-				for y in range(60, h - 60):
-					var sway := int(sin(float(y) * 0.03 + rx) * 14.0)
-					img.fill_rect(Rect2i(rx + sway - 3, y, 6, 1), Color(accent, 0.35))
-					img.set_pixel(rx + sway, y, glow)
-
-	img.resize(w * D, h * D, Image.INTERPOLATE_NEAREST)
-	var tex := ImageTexture.create_from_image(img)
-	_proc_bg_cache[theme] = tex
-	return tex
-
-
-static func _procedural_atlas(theme: String) -> Image:
-	if _proc_atlas_cache.has(theme):
-		return _proc_atlas_cache[theme]
-	var pal := _theme_palette(theme)
-	var st: Array = pal.stone
-	var sheet := Image.create_empty(16 * T, PROP_Y + PROP_H, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("atlas_" + theme)
-	# 16 neighbor masks x 4 stone variants, 30x30 beveled pixel blocks
-	for mask in 16:
-		var up := (mask & 1) != 0
-		var right := (mask & 2) != 0
-		var down := (mask & 4) != 0
-		var left := (mask & 8) != 0
-		for variant in 4:
-			var ox := mask * T
-			var oy := variant * T
-			sheet.fill_rect(Rect2i(ox, oy, T, T), st[2])
-			# Brick/panel masonry joints
-			var mid_y := 14 + (variant % 2) * 2
-			sheet.fill_rect(Rect2i(ox, oy + mid_y, T, 2), st[1])
-			var j1 := 10 if variant % 2 == 0 else 18
-			var j2 := 20 if variant % 2 == 0 else 8
-			sheet.fill_rect(Rect2i(ox + j1, oy, 2, mid_y), st[1])
-			sheet.fill_rect(Rect2i(ox + j2, oy + mid_y, 2, T - mid_y), st[1])
-			# Subtle pixel texture variation
-			if variant >= 2:
-				sheet.fill_rect(Rect2i(ox + 6, oy + 5, 6, 4), st[3])
-				sheet.fill_rect(Rect2i(ox + 16, oy + 20, 8, 4), st[1])
-			if variant == 3:
-				sheet.fill_rect(Rect2i(ox + 12, oy + 10, 4, 4), pal.accent)
-			# Crisp beveled outer edges & dark ink outline where exposed
-			if not up:
-				sheet.fill_rect(Rect2i(ox, oy, T, 2), st[0])
-				sheet.fill_rect(Rect2i(ox + 2, oy + 2, T - 4, 3), st[4])
-				sheet.fill_rect(Rect2i(ox + 2, oy + 5, T - 4, 2), st[3])
-			if not down:
-				sheet.fill_rect(Rect2i(ox, oy + T - 2, T, 2), st[0])
-				sheet.fill_rect(Rect2i(ox + 2, oy + T - 5, T - 4, 3), st[1])
-			if not left:
-				sheet.fill_rect(Rect2i(ox, oy, 2, T), st[0])
-				sheet.fill_rect(Rect2i(ox + 2, oy + 2, 2, T - 4), st[3])
-			if not right:
-				sheet.fill_rect(Rect2i(ox + T - 2, oy, 2, T), st[0])
-				sheet.fill_rect(Rect2i(ox + T - 4, oy + 2, 2, T - 4), st[1])
-	# Top tufts (TUFT_Y) and underside hangings (HANG_Y)
-	for i in 16:
-		var tx := i * T
-		if i % 3 == 0:
-			sheet.fill_rect(Rect2i(tx + 6 + (i % 7), TUFT_Y + TUFT_H - 4, 6, 4), pal.tuft)
-			sheet.fill_rect(Rect2i(tx + 8 + (i % 7), TUFT_Y + TUFT_H - 6, 2, 2), pal.glow)
-		if i % 4 == 0:
-			var hlen := 6 + (i % 3) * 4
-			sheet.fill_rect(Rect2i(tx + 10 + (i % 5) * 2, HANG_Y, 3, hlen), pal.hang)
-	sheet.resize(sheet.get_width() * D, sheet.get_height() * D, Image.INTERPOLATE_NEAREST)
-	_proc_atlas_cache[theme] = sheet
-	return sheet

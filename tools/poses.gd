@@ -45,7 +45,7 @@ class Preview extends "res://ui/palette.gd":
 		mirror = left and not clips.has("idle_left")
 		impact = Cast.IMPACT_FRAME[who] if key == "ult" else -1
 		if key == "run":
-			key = "walk" if who != "storm" else "running"
+			key = "walk" if who == "mizu" else "running"
 		if key in ["aim", "shoot"]:
 			key += Cast.ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
 		if key == "fall" and not clips.has("fall"):

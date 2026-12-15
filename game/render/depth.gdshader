@@ -77,7 +77,7 @@ vec4 over(vec4 base, vec4 water) {
 void fragment() {
 	vec2 texel = floor(UV / TEXTURE_PIXEL_SIZE);
 	vec4 c = texelFetch(TEXTURE, ivec2(texel), 0);
-	vec2 p = floor(UV * vec2(972.0, 552.0)) - MARGIN + 0.5;
+	vec2 p = texel - MARGIN + 0.5;
 	float tick = floor(flow_time * STEPS);
 	// Two tiers off the outer temple terraces on each side, then the mouth
 	// of the totem pouring onto the altar, above the middle platform.

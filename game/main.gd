@@ -2,13 +2,9 @@ extends Node
 
 const Arena := preload("res://sim/arena.gd")
 const Rules := preload("res://sim/rules.gd")
-const Arsenal := preload("res://sim/arsenal.gd")
-const Bosses := preload("res://sim/bosses.gd")
-const Awards := preload("res://sim/awards.gd")
 const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
-const GimmicksArt := preload("res://render/gimmicks_art.gd")
 const Framing := preload("res://render/framing.gd")
 const SwarmArt := preload("res://render/swarm_art.gd")
 const Cast := preload("res://render/cast.gd")
@@ -25,7 +21,6 @@ const END_HOLD := 1.05
 enum { LOCAL = -1, HOST, GUEST }
 
 var level := Landscape.new()
-var gimmicks_art := GimmicksArt.new()
 var swarm_art := SwarmArt.new()
 var cast := Cast.new()
 var effects := Effects.new()
@@ -49,7 +44,6 @@ var _focused := true
 var _end_time := 0.0
 var _elapsed := 0.0
 var _hitstop := 0
-var _slowmo_accum := 0.0
 var _last_count := 0
 var _remote_origin: Dictionary = {}
 var _remote_elapsed := 0.0
@@ -63,11 +57,10 @@ var _applied_pad := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
-	var world := PixelScreen.make(self, PixelScreen.OUTPUT, false)
+	var world := PixelScreen.make(self, PixelScreen.WORLD, false)
 	world.add_child(field)
 	# The curtain covers the whole arena, under the HUD's own canvas.
-	var dark_overlay := gimmicks_art.create_dark_overlay()
-	for layer in [level, gimmicks_art, swarm_art, cast, effects, dark_overlay, curtain]:
+	for layer in [level, swarm_art, cast, effects, curtain]:
 		field.add_child(layer)
 	curtain.closing.connect(audio.play.bind("curtain"))
 	var interface := PixelScreen.make(self, PixelScreen.UI, true)
@@ -99,7 +92,7 @@ func _ready() -> void:
 		for arg in args:
 			if arg.begins_with("--map=") and arg.substr(6) in Menu.MAPS:
 				options.map = arg.substr(6)
-			if arg.begins_with("--mode=") and arg.substr(7) in Menu.LOCAL_MODES:
+			if arg.begins_with("--mode=") and arg.substr(7) in Menu.Protocol.MODES:
 				options.mode = arg.substr(7)
 			if arg.begins_with("--seed="):
 				options.seed = int(arg.substr(7))
@@ -163,7 +156,6 @@ func _apply_preferences(save := true) -> void:
 	hud.names = menu.prefs.names
 	hud.muted = menu.prefs.muted
 	effects.motion = menu.prefs.motion
-	gimmicks_art.motion = menu.prefs.motion
 	curtain.motion = menu.prefs.motion
 	if not menu.prefs.motion:
 		field.position = framing.view.origin
@@ -275,11 +267,8 @@ func _command(action: String) -> void:
 		"again":
 			if role == LOCAL:
 				var config := active_config.duplicate(true)
-				if state.mode in ["campaign", "dark_world"]:
-					if str(state.get("campaign_kind", "")) == "gauntlet":
-						config.stage = 1
-					else:
-						config.stage = 1 if state.cleared else state.round
+				if state.mode == "campaign":
+					config.stage = 1 if state.cleared else state.round
 				config.seed = randi()
 				_start(config)
 			else:
@@ -295,7 +284,6 @@ func _command(action: String) -> void:
 				_elapsed = 0.0
 				hud.reset()
 				cast.reset()
-				gimmicks_art.reset()
 				curtain.reset()
 				effects.reset(state.map)
 				audio.set_quiet(false)
@@ -314,11 +302,9 @@ func _home() -> void:
 	state = {}
 	framing.reset()
 	cast.reset()
-	gimmicks_art.reset()
 	curtain.reset()
 	hud.reset()
 	replay.reset()
-	audio.set_time_rate(1.0)
 	audio.set_quiet(true)
 	field.hide()
 	hud.hide()
@@ -336,16 +322,13 @@ func _start(options: Dictionary) -> void:
 	_remote_interval = 1.0 / 30.0
 	_elapsed = 0.0
 	_hitstop = 0
-	_slowmo_accum = 0.0
 	_last_count = 0
-	audio.set_time_rate(1.0)
 	_end_time = 0.0
 	replay.reset()
 	cast.reset()
-	gimmicks_art.reset()
 	curtain.reset()
 	effects.reset(state.map)
-	level.arrange(state.get("level", state.map), state.get("broken", 0), state.get("procedural_cells", []))
+	level.arrange(state.map)
 	hud.reset()
 	hud.local_id = role
 	hud.show()
@@ -446,15 +429,6 @@ func _physics_process(_dt: float) -> void:
 		var input: Dictionary = NEUTRAL if menu.visible else players.sample([state.fighters[1]], mouse)[0]
 		duel.send_input(input)
 		return
-	var rate := Arsenal.effective_time_rate(state)
-	audio.set_time_rate(1.0 if _smoke else rate)
-	if not _smoke and role == LOCAL and rate < 0.999:
-		_slowmo_accum += rate
-		if _slowmo_accum < 1.0:
-			return
-		_slowmo_accum -= 1.0
-	else:
-		_slowmo_accum = 0.0
 	for i in (72 if _smoke else 1):
 		var inputs: Array = [NEUTRAL] if menu.visible else players.sample(state.fighters, mouse)
 		if role == HOST:
@@ -475,7 +449,7 @@ func _physics_process(_dt: float) -> void:
 
 func _consume(events: Array) -> void:
 	replay.record(state, events)
-	if state.mode == "campaign" and str(state.get("campaign_kind", "classic")) in ["classic", "extended"] and state.phase == "roundover" and not events.is_empty():
+	if state.mode == "campaign" and state.phase == "roundover" and not events.is_empty():
 		menu.unlock(state.round + 1, state.hardcore)
 	if not _smoke:
 		_play_events(events, state)
@@ -494,18 +468,13 @@ func _consume(events: Array) -> void:
 				if event.type == "kill":
 					_hitstop = 7
 				elif event.type == "mob_down":
-					_hitstop = maxi(_hitstop, 7 if Bosses.is_boss(str(event.kind)) else 2)
+					_hitstop = maxi(_hitstop, 7 if event.kind == "queen" else 2)
 				elif event.type in ["clash", "catch"]:
 					_hitstop = maxi(3, _hitstop)
 	if state.phase == "matchover":
 		menu.hide()
 		mode = "ending"
-		_end_time = 0.25 if state.mode == "trials" else END_HOLD
-		if not _smoke and not _demo and role == LOCAL:
-			if state.mode in ["campaign", "dark_world"] and arena._campaign != null:
-				arena._campaign.record_result(state.cleared)
-			elif state.mode != "trials":
-				Awards.record_match(state, state.get("awards", []), arena.awards_tracker)
+		_end_time = END_HOLD
 		if _smoke:
 			print("TLA_SMOKE ", JSON.stringify({"map":state.map, "mode":state.mode, "winner":state.winner, "rounds":state.round, "ticks":state.tick, "replay":replay.available()}))
 			get_tree().quit(0 if replay.available() else 2)
@@ -513,7 +482,7 @@ func _consume(events: Array) -> void:
 
 func _play_events(events: Array, view: Dictionary) -> void:
 	# A telegraphed attack can start on an otherwise silent simulation tick.
-	if not events.is_empty() or view.get("mode") in ["campaign", "dark_world"]:
+	if not events.is_empty() or view.get("mode") == "campaign":
 		audio.record(events, view)
 	if events.is_empty():
 		return
@@ -550,9 +519,8 @@ func _advance_replay(dt: float) -> void:
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
 	# Arenas with several layouts deal a new one each round.
-	level.arrange(view.get("level", view.map), view.get("broken", 0), view.get("procedural_cells", []))
+	level.arrange(view.get("level", view.map), view.get("broken", 0))
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
-	gimmicks_art.present(view, _elapsed)
 	swarm_art.motion = menu.prefs.motion
 	swarm_art.present(view, _elapsed)
 	cast.present(view, _elapsed)

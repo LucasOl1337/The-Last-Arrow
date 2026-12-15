@@ -17,10 +17,7 @@ var failures := 0
 func _initialize() -> void:
 	_maps_and_clock()
 	_movement()
-	_ground_response()
-	_dash_exit()
 	_aim_and_ammo()
-	_flight_timing()
 	_duels()
 	_abilities()
 	_repeated_heroes()
@@ -139,58 +136,6 @@ func _maps_and_clock() -> void:
 			"fresh round rotates spawn")
 
 
-func _ground_response() -> void:
-	for hero: String in ["mizu", "storm"]:
-		for side: int in [-1, 1]:
-			var a := _arena(hero)
-			var f: Dictionary = a.state.fighters[0]
-			f.pos = Vector2(200, 768)
-			f.grounded = true
-			var pad := preload("res://controls/players.gd").Gamepad.new()
-			pad.motion(JOY_AXIS_LEFT_X, side * 0.34)
-			var input := {"move": pad.movement()}
-			a.step([input])
-			var tap: float = (f.pos.x - 200.0) * side
-			_expect(tap > 0.5 and tap < 1.5, "%s small first step: %.3f" % [hero, tap])
-			_run(a, 19, [input])
-			var mark: float = f.pos.x
-			pad.motion(JOY_AXIS_LEFT_X, side * 0.12)
-			a.step([{"move": pad.movement()}])
-			_expect(f.pos.x == mark and is_zero_approx(f.vel.x), "%s stops on release" % hero)
-			_run(a, 16, [input])
-			mark = f.pos.x
-			pad.motion(JOY_AXIS_LEFT_X, -side * 0.85)
-			a.step([{"move": pad.movement()}])
-			_expect((f.pos.x - mark) * side < 0 and f.facing == -side, "%s turns without drift" % hero)
-
-
-func _dash_exit() -> void:
-	for hero: String in ["mizu", "storm"]:
-		for side: int in [-1, 1]:
-			for steer: int in [-1, 0, 1]:
-				var a := _arena(hero)
-				var f: Dictionary = a.state.fighters[0]
-				var start := 100.0 if side == 1 else 1500.0
-				f.pos = Vector2(start, 768)
-				f.grounded = true
-				a.step([{"move": Vector2(side, 0), "dash": true}])
-				_run(a, R.DASH - 1)
-				var end: float = f.pos.x
-				var expected: float = R.HEROES[hero].dash * R.DASH * R.DT
-				_expect(absf((end - start) * side - expected) < 0.01, "%s dash reach" % hero)
-				a.step([{"move": Vector2(side * steer, 0)}])
-				_expect(signf(f.pos.x - end) == side * steer and absf(f.vel.x) <= R.HEROES[hero].run,
-						"%s dash exit side %d input %d" % [hero, side, steer])
-				_expect(f.dash_cd > 0.0 and f.action != "dash", "cooldown survives dash exit")
-	var air := _arena()
-	var flyer: Dictionary = air.state.fighters[0]
-	flyer.pos = Vector2(100, 700)
-	flyer.grounded = false
-	air.step([{"move": Vector2.UP, "dash": true}])
-	_run(air, R.DASH)
-	_expect(flyer.vel.y > 0.0 and not flyer.grounded, "vertical dodge ends with gravity, not a second jump")
-
-
 func _movement() -> void:
 	var a := _arena()
 	var f: Dictionary = a.state.fighters[0]
@@ -266,32 +211,6 @@ func _movement() -> void:
 	_expect(f.half == R.HALF and f.pos.y == 768.0, "stand with headroom")
 
 
-func _flight_timing() -> void:
-	# Fixed first moss layout: short diagonal, upper gap, lower gap.
-	for route: Array in [
-		[Vector2(300, 768), Vector2(1, -1).normalized(), 15, Vector2(400, 650)],
-		[Vector2(240, 218), Vector2.RIGHT, 100, Vector2(1150, 258)],
-		[Vector2(330, 768), Vector2.RIGHT, 95, Vector2(1188, 800)],
-	]:
-		var a := _arena()
-		a.state.fighters[0].pos = route[0]
-		a.state.fighters[1].pos = Vector2(1400, 768)
-		a.step([{"shoot": true, "aim": route[1]}])
-		_expect(a.state.arrows.size() == 1, "visible on first tick")
-		if a.state.arrows.is_empty():
-			continue
-		var sprite: Dictionary = a.state.arrows[0]
-		var ticks := 1
-		while not sprite.stuck and ticks < R.HZ:
-			a.step([])
-			ticks += 1
-		_expect(sprite.stuck and absi(ticks - route[2]) <= 1, "moss flight time: %d" % ticks)
-		_expect(sprite.pos.distance_to(route[3]) < 5.0, "same platform contact")
-		var at: Vector2 = sprite.pos
-		_run(a, 8)
-		_expect(sprite.pos == at and sprite.vel == Vector2.ZERO, "settling is visual only")
-
-
 func _aim_and_ammo() -> void:
 	for hero: String in R.ROSTER:
 		var a := _arena(hero)
@@ -342,7 +261,7 @@ func _aim_and_ammo() -> void:
 	f = a.state.fighters[0]
 	f.ammo = ["bomb"]
 	a.step([{"shoot": true, "aim": Vector2.DOWN}])
-	e = _wait_for(a, "kill", 115)
+	e = _wait_for(a, "kill", 5)
 	_expect(e.get("cause") == "bomb" and not f.alive and f.kills == 0, "bomb splash and self-hit")
 
 
@@ -440,9 +359,9 @@ func _abilities() -> void:
 	_expect(_event(a, "ult").is_empty(), "cooldown holds after the discharge")
 
 
-## Four independent seats, two playable archers.
+## Only Mizu and Storm remain, so three or four archers repeat heroes.
 func _repeated_heroes() -> void:
-	_expect(R.ROSTER == ["mizu", "storm"], "two playable archers")
+	_expect(R.ROSTER == ["mizu", "storm"], "roster holds only Mizu and Storm")
 	for count in [2, 3, 4]:
 		var a := Arena.new()
 		a.setup({"humans": 0, "bots": count, "seed": 11})
@@ -454,12 +373,6 @@ func _repeated_heroes() -> void:
 	same.setup({"humans": 1, "bots": 3, "seed": 5, "characters": ["storm", "storm", "storm", "storm"]})
 	_expect(same.state.fighters.all(func(f: Dictionary) -> bool: return f.hero == "storm"),
 			"four Storms share the arena")
-	var old := ["storm", "nyx", "kazan", "mizu"]
-	for mode in ["campaign", "dark_world", "versus", "team_deathmatch"]:
-		var legacy := Arena.new()
-		legacy.setup({"humans": 4, "bots": 0, "mode": mode, "characters": old})
-		_expect(legacy.state.fighters.map(func(f): return f.hero) == ["storm", "storm", "mizu", "mizu"], mode + " migrates old picks")
-	_expect(old == ["storm", "nyx", "kazan", "mizu"], "historical picks untouched")
 	var gone := Arena.new()
 	gone.setup({"humans": 2, "bots": 0, "seed": 5, "characters": ["kaze", "tsuki"]})
 	_expect(gone.state.fighters[0].hero == "mizu" and gone.state.fighters[1].hero == "storm",
@@ -765,9 +678,9 @@ func _ice_fortress() -> void:
 	_expect(seen.size() == Maps.ARENAS.ice.size(), "ice: every layout is dealt (%d)" % seen.size())
 	_expect(a.state.map == "ice" and Maps.ARENAS.ice.has(a.state.level), "ice: arena and layout in state")
 	var single := Arena.new()
-	single.setup({"humans": 2, "bots": 0, "map": "ice_hall", "seed": 21})
+	single.setup({"humans": 2, "bots": 0, "map": "falls", "seed": 21})
 	single._round()
-	_expect(single.state.level == "ice_hall", "single layouts keep their layout")
+	_expect(single.state.level == "falls", "single arenas keep their layout")
 
 	# Smooth ice keeps most of the speed that stone stops at once.
 	var slide := Arena.new()

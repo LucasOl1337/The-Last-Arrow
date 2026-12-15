@@ -6,7 +6,7 @@ const Cast = preload("res://render/cast.gd")
 const Effects = preload("res://render/effects.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
 const R = preload("res://sim/rules.gd")
-const HEROES := ["mizu", "storm", "kazan", "nyx"]  # Include archived artwork.
+const HEROES := R.ROSTER
 const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
 var failures := 0
 var checks := 0
@@ -37,21 +37,6 @@ func _check_atlas(id: int) -> void:
 	var clips: Dictionary = Cast.Art.CLIPS[hero]
 	var tex: Texture2D = Cast.TEXTURES[hero]
 	var image := tex.get_image()
-	if hero in R.ROSTER:
-		var original: Texture2D = load("res://art/cast_px/%s.png" % hero)
-		_check(tex.get_size() == original.get_size() * PixelScreen.DENSITY, hero + " HD atlas")
-		var mask := original.get_image()
-		mask.resize(image.get_width(), image.get_height(), Image.INTERPOLATE_NEAREST)
-		var expected := mask.get_data().slice(3)
-		var actual := image.get_data().slice(3)
-		var same := true
-		for i in range(0, expected.size(), 4):
-			if actual[i] != expected[i]:
-				same = false
-				break
-		_check(same, hero + " silhouette and rim preserved")
-		_check_palette(hero, image, Rect2i(0, 0, image.get_width(), image.get_height() >> 1))
-		image.resize(original.get_width(), original.get_height(), Image.INTERPOLATE_NEAREST)
 	var bounds := Rect2i(0, 0, image.get_width(), image.get_height() >> 1)
 	_check_palette(hero, image, bounds)
 	var total := 0
@@ -64,7 +49,7 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 128, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [164, 218, 164, 164][id], "Total de poses de " + hero)
+	_check(total == [164, 218][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
@@ -118,7 +103,7 @@ func _check_palette(hero: String, image: Image, bounds: Rect2i) -> void:
 
 # One texel must cover whole device pixels in the arena, the menus and the pad test.
 func _check_grid() -> void:
-	for setup: Array in [[PixelScreen.OUTPUT, 1.0, 2.0], [PixelScreen.UI, 1.0, 2.0], [PixelScreen.UI, 2.0, 4.0]]:
+	for setup: Array in [[PixelScreen.WORLD, 1.0, 1.0], [PixelScreen.UI, 1.0, 1.0], [PixelScreen.UI, 2.0, 2.0]]:
 		var view := PixelScreen.make(root, setup[0], true)
 		var probe := Cast.new()
 		probe.scale = Vector2.ONE * setup[1]
@@ -195,12 +180,6 @@ func _background() -> void:
 func _run() -> void:
 	for i in HEROES.size():
 		_check_atlas(i)
-	for hero: String in R.ROSTER:
-		var hashes := {}
-		for tex: Texture2D in Cast.COSTUMES[hero]:
-			_check(tex.get_size() == Cast.TEXTURES[hero].get_size(), hero + " preserves frame geometry")
-			hashes[hash(tex.get_image().get_data())] = true
-		_check(hashes.size() == 4, hero + " has four distinct costumes")
 	_check_grid()
 	_check_markers()
 	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")

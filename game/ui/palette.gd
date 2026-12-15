@@ -24,112 +24,29 @@ const RAISED := Color("163a37")
 const BRONZE := Color("8a6128")
 const CLEAR := Color(0, 0, 0, 0)
 const SLOT := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
-const TEAMS := [Color("5ec4ff"), Color("ff7466")]
-const TEAM_NAMES := ["Azul", "Rubro"]
-const MEDAL_COLORS := {
-	"bronze": Color("d58b4e"), "gold": Color("ffd783"),
-	"diamond": Color("79f0ff"), "master": Color("e996ff"),
-}
 const PadStyle := preload("res://controls/pad_style.gd")
 const HEROES := preload("res://sim/rules.gd").ROSTER
 const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
-	"kazan": ["Kazan", "Salto da Fênix", "Avança em chamas, explode brasas e quebra âmbar.", Color("ff9248")],
-	"nyx": ["Nyx", "Fenda Astral", "Teleporta na mira, estilhaça flechas e fere rivais.", Color("c98bff")],
 }
-const LOCAL_MODES := ["versus", "last", "headhunter", "team_deathmatch", "warlord"]
-const MODES := {
-	"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada",
-	"team_deathmatch": "Equipes", "warlord": "Cálice", "campaign": "Campanha",
-	"dark_world": "Mundo das Fendas", "trials": "Provas",
-}
+const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
 	"versus": "Três flechas por arqueiro. Sobreviva para marcar.",
 	"last": "Uma flecha por arqueiro. Sem baús. Recupere cada disparo.",
-	"headhunter": "Abates valem +1 e suicídio -1. Vença pela meta ou pelo tempo.",
-	"team_deathmatch": "Azul contra Rubro. Fique 1 s sobre o aliado caído para revivê-lo.",
-	"warlord": "Domine o altar do Cálice por 2,25 s ou elimine todos os rivais.",
-	"trials": "Destrua todos os alvos o mais rápido possível com flechas limitadas.",
+	"headhunter": "Dois minutos de luta. Renascimentos e vitória por abates.",
 }
-const Landscape := preload("res://render/landscape.gd")
 const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas", "ice": "Fortaleza de Gelo",
-	"forge": "Forja das Engrenagens", "court": "Corte das Sombras",
-	"moon": "Observatório Lunar", "vessel": "Navio dos Ventos",
-	"abyss": "Abismo do Cataclismo",
 	"rift1": "Ponte da Fenda",
 }
 ## Layouts of an arena with several, named in the scoreboard caption.
 const LEVEL_NAMES := {
-	"moss": "Ruínas centrais", "moss_grove": "Bosque das molas",
-	"moss_shrine": "Altar do pêndulo", "moss_vault": "Abóbada musgosa",
-	"totem": "Salão do totem", "totem_altar": "Altar alternável",
-	"totem_pillars": "Pilares gêmeos", "totem_sanctum": "Santuário oculto",
-	"canopy": "Galhos altos", "canopy_breeze": "Brisa das copas",
-	"canopy_nest": "Ninho elevado", "canopy_gale": "Vendaval da copa",
-	"falls": "Queda sagrada", "falls_basin": "Bacia de lama",
-	"falls_sluice": "Comporta esmagadora", "falls_cascade": "Cascata em circuito",
-	"roots": "Nó das raízes", "roots_hollow": "Oco dos sensores",
-	"roots_briar": "Espinhos antigos", "roots_depths": "Profundezas úmidas",
 	"ice_hall": "Salão congelado", "ice_cave": "Caverna de geleira", "ice_chapel": "Capela sem telhado",
 	"ice_wall": "Topo da muralha", "ice_mine": "Mina de cristais", "ice_night": "Vale do aqueduto",
 	"ice_storm": "Aqueduto na nevasca",
-	"forge_anvil": "Bigorna ardente", "forge_foundry": "Fundição alternada",
-	"forge_smelter": "Fornalha de lava", "forge_crucible": "Cadinho das engrenagens",
-	"court_nave": "Nave das sombras", "court_bellfry": "Campanário escuro",
-	"court_cloister": "Claustro velado", "court_throne": "Salão do trono",
-	"moon_orrery": "Planetário lunar", "moon_prism": "Salão dos prismas",
-	"moon_zenith": "Zênite orbital", "moon_eclipse": "Câmara do eclipse",
-	"vessel_deck": "Convés dos ventos", "vessel_mast": "Mastro da tormenta",
-	"vessel_hold": "Porão giratório", "vessel_gale": "Proa do furacão",
-	"abyss": "Cataclismo procedural",
 }
-static var _card_cache: Dictionary = {}
-
-
-static func map_title(id: String) -> String:
-	if MAPS.has(id):
-		return MAPS[id]
-	var prefix := id.split("_")[0]
-	if MAPS.has(prefix):
-		return MAPS[prefix]
-	return id
-
-
-static func _theme_id(id: String) -> String:
-	if BACKDROPS.has(id):
-		return id
-	if id.begins_with("ice"):
-		return "ice"
-	var mapped: String = Landscape.THEMES.get(id, id)
-	if mapped.begins_with("ice"):
-		return "ice"
-	return mapped
-
-
-static func backdrop_for(id: String) -> Texture2D:
-	var key := _theme_id(id)
-	if BACKDROPS.has(key):
-		return BACKDROPS[key]
-	if key in Landscape.PROCEDURAL_THEMES:
-		return Landscape.procedural_backdrop(key)
-	return BACKDROPS.moss
-
-
-static func card_for(id: String) -> Texture2D:
-	var key := _theme_id(id)
-	if MAP_CARDS.has(key):
-		return MAP_CARDS[key]
-	if _card_cache.has(key):
-		return _card_cache[key]
-	var bg := backdrop_for(key).get_image()
-	var card := bg.duplicate()
-	card.resize(320, 156, Image.INTERPOLATE_NEAREST)
-	var tex := ImageTexture.create_from_image(card)
-	_card_cache[key] = tex
-	return tex
 ## Interface art baked by tools/pixel_ui.py at its final pixel size.
 ## Arena pictures: backdrop and platforms from the game's own art.
 const BACKDROPS := {
@@ -139,11 +56,6 @@ const BACKDROPS := {
 	"falls": preload("res://art/ui/px/map_falls.png"),
 	"roots": preload("res://art/ui/px/map_roots.png"),
 	"ice": preload("res://art/ui/px/map_ice.png"),
-	"forge": preload("res://art/ui/px/map_forge.png"),
-	"court": preload("res://art/ui/px/map_court.png"),
-	"moon": preload("res://art/ui/px/map_moon.png"),
-	"vessel": preload("res://art/ui/px/map_vessel.png"),
-	"abyss": preload("res://art/ui/px/map_abyss.png"),
 }
 ## Whole arena at 480×270, kept under its old name for tools/poses.gd.
 const MAP_IMAGES := BACKDROPS
@@ -155,17 +67,10 @@ const MAP_CARDS := {
 	"falls": preload("res://art/ui/px/card_falls.png"),
 	"roots": preload("res://art/ui/px/card_roots.png"),
 	"ice": preload("res://art/ui/px/card_ice.png"),
-	"forge": preload("res://art/ui/px/card_forge.png"),
-	"court": preload("res://art/ui/px/card_court.png"),
-	"moon": preload("res://art/ui/px/card_moon.png"),
-	"vessel": preload("res://art/ui/px/card_vessel.png"),
-	"abyss": preload("res://art/ui/px/card_abyss.png"),
 }
 const FACES := {
-	"mizu": [preload("res://art/hd/ui/px/mizu_card.png"), preload("res://art/hd/ui/px/mizu_row.png")],
-	"storm": [preload("res://art/hd/ui/px/storm_card.png"), preload("res://art/hd/ui/px/storm_row.png")],
-	"kazan": [preload("res://art/ui/px/kazan_card.png"), preload("res://art/ui/px/kazan_row.png")],
-	"nyx": [preload("res://art/ui/px/nyx_card.png"), preload("res://art/ui/px/nyx_row.png")],
+	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],
+	"storm": [preload("res://art/ui/px/storm_card.png"), preload("res://art/ui/px/storm_row.png")],
 }
 const LOGO := preload("res://art/ui/px/logo.png")
 const LOGO_SMALL := preload("res://art/ui/px/logo_small.png")
@@ -392,10 +297,9 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 	draw_texture_rect(tex, Rect2(at.round(), tex.get_size() * ART_SCALE), false, tint)
 
 
-## Portraits have a fixed footprint regardless of atlas density.
+## Character portrait baked at 2x UI density (52 px for 26-unit cards, 32 px for 16-unit rows).
 func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> void:
-	var size := Vector2.ONE * (16 if small else 26)
-	draw_texture_rect(FACES[hero][1 if small else 0], Rect2(at.round(), size), false, tint)
+	art(FACES[hero][1 if small else 0], at, tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible
@@ -403,12 +307,12 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> voi
 const PS_COLORS := {"a": Color("80bbff"), "b": Color("ff8076"), "x": Color("ffa3db"), "y": Color("62efd4")}
 const XB_COLORS := {"a": Color("92e97d"), "b": Color("ff786b"), "x": Color("67bdff"), "y": Color("ffdb5c")}
 const PS_SHAPES := {
-	"a": ["##.....##", ".##...##.", "..##.##..", "...###...", "....#....", "...###...", "..##.##..", ".##...##.", "##.....##"],
-	"b": ["...###...", ".##...##.", ".#.....#.", "#.......#", "#.......#", "#.......#", ".#.....#.", ".##...##.", "...###..."],
-	"x": ["#########", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#.......#", "#########"],
-	"y": ["....#....", "...###...", "...#.#...", "..##.##..", "..#...#..", ".##...##.", ".#.....#.", "##.....##", "#########"],
+	"a": ["#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
+	"b": [".###.", "#...#", "#...#", "#...#", ".###."],
+	"x": ["#####", "#...#", "#...#", "#...#", "#####"],
+	"y": ["..#..", ".#.#.", ".#.#.", "#...#", "#####"],
 }
-const DPAD := ["...###...", "...###...", "...###...", "#########", "#########", "#########", "...###...", "...###...", "...###..."]
+const DPAD := ["..#..", "..#..", "#####", "..#..", "..#.."]
 const MENU := ["#####", ".....", "#####", ".....", "#####"]
 const SHARE := ["#.#.#", "#.#.#", ".###.", "..#.."]
 const VIEW_ICON := ["###..", "#.###", "###.#", "..#.#", "..###"]
@@ -439,11 +343,11 @@ func pad_glyph(key: String, c: Vector2, family: String, alpha := 1.0) -> void:
 	if key in PS_COLORS:
 		var tint := Color(PS_COLORS[key] if ps else XB_COLORS[key], alpha)
 		if ps:
-			bitmap(PS_SHAPES[key], c - Vector2(4, 4), tint)
+			bitmap(PS_SHAPES[key], c - Vector2(2, 2), tint)
 		else:
 			write(key.to_upper(), c.x + 1, c.y + 4, tint, 1, CENTER)
 	elif key == "dpad":
-		bitmap(DPAD, c - Vector2(4, 4), fg)
+		bitmap(DPAD, c - Vector2(2, 2), fg)
 	elif key == "menu":
 		bitmap(MENU, c - Vector2(2, 2), fg)
 	elif key == "select":

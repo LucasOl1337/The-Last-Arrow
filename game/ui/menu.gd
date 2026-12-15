@@ -5,26 +5,18 @@ const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Campaign := preload("res://sim/campaign.gd")
-const DarkWorld := preload("res://sim/dark_world.gd")
-const Rules := preload("res://sim/rules.gd")
-const Variants := preload("res://sim/variants.gd")
 const Protocol := preload("res://net/protocol.gd")
 const PROGRESS := "user://fendas.cfg"
-const EXPEDITIONS := ["fendas", "gauntlet", "dark_world"]
-const EXPEDITION_LABELS := {"fendas": "12 Fendas", "gauntlet": "Gauntlets", "dark_world": "Mundo Fendas"}
-const GAUNTLET_ORDER := ["shadow_horde", "archer_horde"]
 const DIFFICULTY := {"easy":"Fácil", "normal":"Normal", "hard":"Difícil"}
 const LAYOUT_LABEL := {"mouse":"Teclado e mouse", "classic":"Clássico", "platform":"Plataforma"}
 const DEFAULT_MATCH := {
-	"humans": 1, "bots": 1, "characters": Rules.SEATS,
+	"humans": 1, "bots": 1, "characters": ["mizu", "storm", "mizu", "storm"],
 	"map": "moss", "mode": "versus", "difficulty": "normal", "target": 5,
-	"teams": [0, 1, 0, 1], "match_length": "standard", "variants": {"global": {}, "players": {}},
 }
 const PAGE_FOCUS := {
-	"title": "play", "setup": "go", "archers": "p0", "settings": "layout", "guide": "back",
+	"title": "play", "setup": "go", "settings": "layout", "guide": "back",
 	"pause": "continue", "result": "again", "lan": "host", "waiting": "back",
-	"confirm": "back", "credits": "back", "test_pad": "back",
-	"variants": "v_0", "arena": "go", "world": "go",
+	"confirm": "back", "credits": "back", "test_pad":"back",
 }
 signal command(action: String)
 var page := "title"
@@ -40,7 +32,6 @@ var server_port := 27947
 var in_duel := false
 var can_replay := false
 var host_setup := false
-var confirmed := [false, false, false, false]
 var using_pad := false
 var combo := false
 var pad_family := "xbox"
@@ -69,13 +60,6 @@ var _pose_start := 0.0
 var pad_check: PadCheck
 var seats := []
 var _settings_focus := ""
-var variant_cat := 0
-var variant_scroll := 0
-var variant_preset_idx := 0
-var variant_player_cursor := 0
-var campaign_expedition := "fendas"
-var campaign_gauntlet_idx := 0
-var campaign_dw_idx := 0
 
 
 func _ready() -> void:
@@ -138,12 +122,7 @@ func family(id: int) -> String:
 func _refresh_pads() -> void:
 	pad_family = family(last_pad)
 	var ids := devices()
-	var old: Array = _distribution.get("pads", [])
 	_distribution = Players.distribution(config.humans, ids, primary_pad, combo)
-	if not host_setup:
-		for i in confirmed.size():
-			if i >= old.size() or i >= config.humans or old[i] != _distribution.pads[i]:
-				confirmed[i] = false
 	var names := []
 	for id: int in _distribution.pads:
 		if id < 0:
@@ -165,11 +144,10 @@ func _unlocked(hardcore: bool) -> int:
 	if save.load(PROGRESS) != OK:
 		return 1
 	var level: Variant = save.get_value("stages", "hardcore" if hardcore else "normal", 1)
-	return clampi(level, 1, Campaign.TOTAL_STAGES) if level is int else 1
+	return clampi(level, 1, Campaign.NAMES.size()) if level is int else 1
 
 
 func unlock(stage: int, hardcore: bool) -> void:
-	stage = clampi(stage, 1, Campaign.TOTAL_STAGES)
 	if stage <= _unlocked(hardcore):
 		return
 	var save := ConfigFile.new()
@@ -179,60 +157,19 @@ func unlock(stage: int, hardcore: bool) -> void:
 		push_warning("Não foi possível salvar a fase da campanha.")
 
 
-func _is_coop_config() -> bool:
-	return str(config.get("mode", "")) in ["campaign", "dark_world"]
-
-
-func _sync_campaign_config() -> void:
-	var tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
-	config["difficulty_tier"] = tier
-	config["hardcore"] = tier >= 1
-	config.bots = 0
-	config.humans = clampi(int(config.get("humans", 1)), 1, 4)
-	match campaign_expedition:
-		"gauntlet":
-			var gid: String = GAUNTLET_ORDER[clampi(campaign_gauntlet_idx, 0, GAUNTLET_ORDER.size() - 1)]
-			config.mode = "campaign"
-			config.erase("dark_world")
-			config.erase("full_campaign")
-			config["gauntlet"] = gid
-			config.stage = 1
-			config.map = String(Campaign.GAUNTLETS[gid].map)
-		"dark_world":
-			var dw_id: String = DarkWorld.ORDER[clampi(campaign_dw_idx, 0, DarkWorld.ORDER.size() - 1)]
-			var camp := DarkWorld.get_campaign(dw_id)
-			config.mode = "dark_world"
-			config.erase("gauntlet")
-			config.erase("full_campaign")
-			config["dark_world"] = dw_id
-			config.stage = 1
-			config.map = String(camp.rooms[0].map)
-		_:
-			campaign_expedition = "fendas"
-			config.mode = "campaign"
-			config.erase("gauntlet")
-			config.erase("dark_world")
-			config["full_campaign"] = true
-			config.stage = clampi(int(config.get("stage", _unlocked(config.hardcore))), 1, Campaign.TOTAL_STAGES)
-			config.map = Campaign.stage_map_for(config.stage)
-
-
 func _campaign_setup() -> void:
 	_before_campaign = config
 	if _campaign_config.is_empty():
 		_campaign_config = config.duplicate(true)
 		_campaign_config.merge({"humans":maxi(1, config.humans), "bots":0, "mode":"campaign",
-				"hardcore":false, "difficulty_tier":0, "full_campaign":true}, true)
+				"hardcore":false}, true)
 	config = _campaign_config
-	if campaign_expedition == "fendas":
-		config.stage = _unlocked(bool(config.get("hardcore", false)))
-	_sync_campaign_config()
+	config.stage = _unlocked(config.hardcore)
+	config.map = "rift%d" % config.stage
 	open("setup")
 
 
 func open(next: String, hint := "") -> void:
-	if next not in PAGE_FOCUS:
-		return
 	_stop_repeat()
 	var leaving_test := page == "test_pad"
 	if leaving_test:
@@ -243,10 +180,6 @@ func open(next: String, hint := "") -> void:
 	if next in ["guide", "settings", "credits"]:
 		if page in ["pause", "title", "setup"]:
 			previous = page
-	if next == "variants":
-		variant_scroll = 0
-		if not config.has("variants"):
-			config["variants"] = Variants.empty()
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -259,20 +192,14 @@ func open(next: String, hint := "") -> void:
 		_map_before_net = config.map
 		if config.map not in Protocol.MAPS:
 			config.map = "moss"
-		if config.mode not in Protocol.MODES:
-			config.mode = "versus"
 		_total_before_net = Vector2i(config.humans, config.bots)
 		config.humans = 2
 		config.bots = 0
 		host_setup = true
-	if next == "setup":
-		config.characters = Rules.lineup(config.get("characters"))
-	if next == "setup" and page in ["title", "lan"]:
-		confirmed.fill(false)
 	page = next
-	_preview.visible = page == "archers"
+	_preview.visible = page == "setup"
 	_pose_start = _clock
-	focus = PAGE_FOCUS.get(next, "back")
+	focus = PAGE_FOCUS[next]
 	if next == "settings" and (using_pad or combo):
 		focus = "pad_layout"
 	if next == "settings" and leaving_test:
@@ -293,7 +220,7 @@ func _process(dt: float) -> void:
 		# A modest animation rate keeps the static interfaces economical.
 		if page == "title" or _clock - _entry_time < .4:
 			queue_redraw()
-		if page == "archers" and prefs.motion and _clock - _preview_time >= 1.0 / 24.0:
+		if page == "setup" and prefs.motion and _clock - _preview_time >= 1.0 / 24.0:
 			_present_archers()
 
 
@@ -306,14 +233,10 @@ func _draw() -> void:
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
 	else:
-		_scenery(Rect2(Vector2.ZERO, GRID), Color(.5, .6, .57))
+		art(BACKDROPS[Campaign.THEMES.get(config.map, config.map)], Vector2.ZERO, Color(.5, .6, .57))
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
-		"archers": _archers()
-		"arena": _arena_page()
-		"world": _world()
-		"variants": _variants_page()
 		"settings": _settings()
 		"test_pad":
 			_heading("Testar controles", "Aperte um botão ou incline um analógico para escolher o controle.")
@@ -328,9 +251,7 @@ func _draw() -> void:
 		"lan", "waiting": _network()
 		"confirm": _confirm()
 		"credits": _credits()
-	if not _keypad and page == "variants":
-		_bottom_hint()
-	elif using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits"]:
+	if using_pad and not _keypad and page in ["pause", "result", "lan", "waiting", "confirm", "credits"]:
 		_bottom_hint()
 
 
@@ -350,15 +271,15 @@ func _title() -> void:
 	var mark := Vector2(147, 10 + lift)
 	art(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
 	art(LOGO, mark)
-	var frame := Rect2(166, 101, 148, 152)
+	var frame := Rect2(166, 111, 148, 134)
 	box(frame.grow(2), Color("041216cd"), Color("dac58473"), 2)
 	box(frame, Color("071b1cec"), Color("5283798c"), 2)
-	divider(240, 108, 44)
-	var title_ids := ["play", "campaign", "lan", "guide", "settings", "quit"]
-	var title_labels := ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Opções", "Sair"]
-	for i in title_ids.size():
-		_button(title_ids[i], title_labels[i], Rect2(176, 113 + i * 21, 128, 18), i == 0, true)
-	divider(240, 246, 44)
+	divider(240, 118, 44)
+	for i in 6:
+		var id: String = ["play", "campaign", "lan", "guide", "settings", "quit"][i]
+		var value: String = ["Jogar", "Campanha", "Duelo em rede", "Como jogar", "Opções", "Sair"][i]
+		_button(id, value, Rect2(176, 124 + i * 18, 128, 16), i == 0, true)
+	divider(240, 237, 44)
 	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
 			Color("c0d4c9"), 1, LEFT, INK)
 	_bottom_hint(false)
@@ -383,32 +304,7 @@ func _bottom_hint(back := true) -> void:
 		x -= 9
 
 
-const TV_FONT := preload("res://art/fonts/LiberationSans-Bold.ttf")
-const TV_DENSITY := 4
-
-
-# Keep the pixel headings and the established text boxes. Render the smaller
-# labels on the full TV grid instead of magnifying a ten-pixel glyph.
-func write(value: String, x: float, baseline: float, color := TEXT, scale := 1, align := LEFT,
-		ink := CLEAR, shadow := CLEAR) -> void:
-	if scale != 1 or page not in ["setup", "settings", "arena", "archers", "world", "title"]:
-		super.write(value, x, baseline, color, scale, align, ink, shadow)
-		return
-	var size := 37 if page == "settings" and not combo and baseline < 224 else 40
-	var width := TV_FONT.get_string_size(value, LEFT, -1, size).x
-	var available := (measure(value) + 4) * TV_DENSITY
-	var ratio := minf(1.0, available / maxf(width, 1.0))
-	var left := x * TV_DENSITY
-	if align != LEFT:
-		left -= width * ratio * (.5 if align == CENTER else 1.0)
-	var at := Vector2(roundf(left), roundf(baseline * TV_DENSITY) - 2)
-	draw_set_transform(at * PX / TV_DENSITY, 0, Vector2(ratio, 1) * PX / TV_DENSITY)
-	if ink.a > 0 or shadow.a > 0:
-		draw_string(TV_FONT, Vector2(0, 3), value, LEFT, -1, size, ink if ink.a else shadow)
-	draw_string(TV_FONT, Vector2.ZERO, value, LEFT, -1, size, color)
-	px_space()
-
-
+## Button in interface pixels. Its click area is kept in 1600×900 units.
 func _button(id: String, value: String, rect: Rect2, primary := false, clean := false) -> void:
 	items.append({"id": id, "rect": to_units(rect), "cycle": false})
 	var hot := focus == id
@@ -420,8 +316,7 @@ func _button(id: String, value: String, rect: Rect2, primary := false, clean := 
 			gem(Vector2(side, mid), 2, DARK if hot else GOLD)
 	elif not clean:
 		box(rect, Color("10272c"), EDGE)
-	var inset := 8 if id == "test_pad" and using_pad else 0
-	write(value, rect.get_center().x + inset, mid + 4, DARK if hot else PALE if primary else TEXT, 1, CENTER,
+	write(value, rect.get_center().x, mid + 4, DARK if hot else PALE if primary else TEXT, 1, CENTER,
 			CLEAR, CLEAR if hot or primary or not clean else INK)
 
 
@@ -455,25 +350,20 @@ func _row(id: String, title: String, value: String, r: Rect2, value_w := 0.0) ->
 
 func _setup() -> void:
 	var left := 23
-	var coop := _is_coop_config()
+	var coop: bool = config.mode == "campaign"
 	if coop:
-		var tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
-		var diff_title: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[tier]]
-		_heading("Campanha", "Escolha a expedição e a dificuldade para o grupo.")
-		_row("expedition", "Expedição", EXPEDITION_LABELS[campaign_expedition], Rect2(left, 58, 178, 15), 111)
-		_row("mode", "Desafio", diff_title, Rect2(left, 76, 178, 15), 96)
+		_heading("Campanha  /  As Cinco Fendas", "Fechem as cinco fendas e derrotem a Rainha. De 1 a 4 jogadores locais, sem fogo amigo.")
+		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(left, 58, 178, 15), 100)
+		_row("stage", "Fase %d/5" % config.stage, Campaign.NAMES[config.map], Rect2(left, 76, 178, 15), 110)
 	else:
 		_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
-		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 116)
-		write("Arena depois dos arqueiros", left, 87, MUTED)
-	_landmark(Rect2(left, 94, 178, 82))
+		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
+		_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 100)
+	_map_preview(Rect2(left, 94, 178, 82))
 	if coop:
 		_row("humans", "Jogadores locais", str(config.humans), Rect2(left, 181, 178, 15), 60)
-		var tier2 := clampi(int(config.get("difficulty_tier", 0)), 0, 2)
-		var lives := "Lendário: sem vidas · chefes ferozes." if tier2 >= 2 else (
-				"Hardcore: sem vidas extras." if tier2 == 1 else "%d vidas extras por fase." % (2 + config.humans))
-		var revive_note := " Reviver aliado ativo." if campaign_expedition in ["dark_world", "gauntlet"] else " Aliados voltam na onda."
-		paragraph(lives + revive_note, left, 210, 178, PALE, 10)
+		var lives := "Sem vidas extras." if config.hardcore else "%d vidas extras por fase." % (2 + config.humans)
+		paragraph(lives + " Aliados caídos voltam na próxima onda. Vença para liberar a próxima fase.", left, 207, 178, PALE, 10)
 	elif host_setup:
 		if config.mode != "headhunter":
 			_row("target", "Vitórias", str(config.target), Rect2(left, 181, 178, 15), 60)
@@ -484,120 +374,82 @@ func _setup() -> void:
 		_row("bots", "Bots", str(config.bots), Rect2(left, 199, 178, 15), 60)
 		if config.bots:
 			_row("difficulty", "Nível dos bots", DIFFICULTY[config.difficulty], Rect2(left, 217, 178, 15), 60)
-		elif config.mode == "headhunter":
-			var ml: String = str(config.get("match_length", "standard"))
-			_row("match_length", "Duração", Rules.MATCH_LENGTH_NAMES.get(ml, "Padrão"), Rect2(left, 217, 178, 15), 66)
-		else:
+		elif config.mode != "headhunter":
 			_row("target", "Vitórias", str(config.target), Rect2(left, 217, 178, 15), 60)
 	var count: int = config.humans + config.bots
 	var cx := 208
-	write("PARTICIPANTES", cx + 8, 67, GOLD)
+	write("ARQUEIROS", cx, 67, GOLD)
 	if coop:
-		var coop_hdr := "3 ONDAS POR FENDA"
-		if campaign_expedition == "gauntlet":
-			coop_hdr = "6 ONDAS · REVIVE ATIVO"
-		elif campaign_expedition == "dark_world":
-			var dw_id2: String = DarkWorld.ORDER[clampi(campaign_dw_idx, 0, DarkWorld.ORDER.size() - 1)]
-			coop_hdr = "5 CHEFES · BOSS RUSH" if dw_id2 == "boss_rush" else "4 SALAS · REVIVE ATIVO"
-		write(coop_hdr, 457, 67, MUTED, 1, RIGHT)
+		write("3 ONDAS POR FASE", 457, 67, MUTED, 1, RIGHT)
 	elif not host_setup and config.bots and config.mode != "headhunter":
 		_row("target", "Vitórias", str(config.target), Rect2(377, 56, 80, 14), 34)
-	elif not host_setup and config.bots and config.mode == "headhunter":
-		var ml2: String = str(config.get("match_length", "standard"))
-		_row("match_length", "Meta", Rules.MATCH_LENGTH_NAMES.get(ml2, "Padrão"), Rect2(365, 56, 92, 14), 48)
 	elif config.mode == "headhunter":
-		var ml3: String = str(config.get("match_length", "standard"))
-		var lbl := "2 MINUTOS" if ml3 == "timed" else "META %d PTS" % Rules.headhunter_goal(count, ml3)
-		write(lbl, 457, 67, MUTED, 1, RIGHT)
-	for i in 4:
-		var y := 81 + i * 34
-		var label := "Livre"
-		if i < config.humans:
-			label = ("Anfitrião" if not i else "Convidado") if host_setup else _distribution.devices[i]
-		elif i < count:
-			label = "Bot"
-		box(Rect2(216, y, 241, 29), Color("0c2127"), SLOT[i] if i < count else EDGE)
-		write("P%d" % (i + 1), 225, y + 21, SLOT[i] if i < count else MUTED, 2)
-		write(label, 268, y + 18, TEXT if i < count else MUTED)
-	if status:
-		write(status, 216, 227, RED)
-	if not coop and not host_setup:
-		var v_count := Variants.count_active(config.get("variants", {}))
-		var v_label := "Mods (%d)" % v_count if v_count > 0 else "Modificadores"
-		_button("back", "Voltar", Rect2(23, 240, 48, 18))
-		_button("variants", v_label, Rect2(75, 240, 82, 18))
-		_button("guide", "Guia", Rect2(161, 240, 46, 18))
-	else:
-		_button("back", "Voltar", Rect2(23, 240, 56, 18))
-		_button("guide", "Como jogar", Rect2(84, 240, 70, 18))
-	_button("go", "Escolher arqueiros", Rect2(337, 238, 120, 21), true)
-	write("RB / F5 · Avançar" if using_pad else "F5 · Avançar", 218, 253, PALE)
-
-
-static func _card(i: int) -> Rect2:
-	return Rect2(23 + i * 110, 62, 104, 159)
-
-
-func _archers() -> void:
-	var count: int = config.humans + config.bots
-	var teams: bool = config.mode == "team_deathmatch"
-	var tip := "← → Trocar   ·   ↑ ↓ Posição   ·   Confirmar para ficar pronto"
-	if teams:
-		tip += "   ·   X/T: time"
-	_heading("Escolha seu arqueiro", tip)
-	for i in 4:
-		var r := _card(i)
-		var x := r.get_center().x
-		var key := "p%d" % i
-		var hot := focus == key
-		var tint: Color = SLOT[i] if i < count else EDGE
-		box(r, Color("132e33") if hot else Color("091c23ed"), GOLD if hot else tint, 2 if hot else 1)
-		fill(r.position.x + 3, 65, 98, 16, tint)
-		write(("P" if i < config.humans or i >= count else "BOT ") + str(i + 1), x, 77, DARK, 1, CENTER)
-		if i >= count:
-			gem(Vector2(x, 133), 5, EDGE)
-			write("Vaga livre", x, 163, MUTED, 1, CENTER)
-			continue
+		write("2 MINUTOS", 457, 67, MUTED, 1, RIGHT)
+	var dy := _card_spacing(count)
+	for i in count:
 		var hero: String = config.characters[i]
-		items.append({"id":key, "rect":to_units(r), "cycle":true, "split":x * PX})
-		draw_texture_rect(FACES[hero][0], Rect2(x - 26, 85, 52, 52), false)
-		chevron(Vector2(x - 40, 111), false, GOLD if hot else tint)
-		chevron(Vector2(x + 40, 111), true, GOLD if hot else tint)
-		write(HERO[hero][0], x, 149, PALE, 1, CENTER)
-		var device := "Automático"
+		var key := "p" + str(i)
+		var active := focus == key
+		var r := _card(i, count)
+		items.append({"id":key, "rect":to_units(r), "cycle":true, "split":(r.end.x - 20) * PX})
+		var ink: Color = SLOT[i]
+		box(r, Color("153630") if active else Color("061b20eb"), GOLD if active else Color(ink, .55), 1,
+				Color(GOLD, .25) if active else CLEAR)
+		var top := r.position.y + floorf((r.size.y - 34) * .5)
+		face(hero, Vector2(r.position.x + 4, r.position.y + floorf((r.size.y - 26) * .5)))
+		var x0 := r.position.x + 35
+		var slot := ("P" if i < config.humans else "BOT ") + str(i + 1)
+		var plate := measure(slot) + 5
+		box(Rect2(x0, top + 1, plate, 11), ink, CLEAR)
+		write(slot, x0 + 3, top + 10, DARK)
+		write(HERO[hero][0], x0 + plate + 4, top + 10, PALE)
+		write(HERO[hero][1], x0 + plate + 10 + measure(HERO[hero][0]), top + 10, HERO[hero][3])
+		var lines := wrap_text(HERO[hero][2], int(r.end.x - 64 - x0))
+		for j in mini(lines.size(), 2):
+			write(lines[j], x0, top + 21 + 10 * j, TEXT)
 		if i < config.humans:
-			device = ("Anfitrião" if not i else "Convidado") if host_setup else _distribution.devices[i]
-		write(device.replace("  ·  ", " · "), x, 162, TEXT, 1, CENTER)
-		var done: bool = i >= config.humans or confirmed[i]
-		var state := "Bot" if i >= config.humans else "Pronto" if done else "Confirmar"
-		if teams:
-			state += " · " + ("Azul" if not config.teams[i] else "Rubi")
-		box(Rect2(x - 47, 201, 94, 16), Color("123e38") if done else Color("362c22"), tint)
-		write(state, x, 213, Color("aff1b5") if done else GOLD, 1, CENTER)
-	_present_archers()
-	_button("back", "Voltar", Rect2(23, 236, 62, 21))
-	write(status if status else ("Start · Avançar" if using_pad else "F5 · Avançar"), 204, 250, RED if status else TEXT, 1, CENTER)
-	_button("go", "Mapa do mundo" if _is_coop_config() else "Escolher arena", Rect2(337, 236, 120, 21), true)
+			var device: String = ("Anfitrião" if i == 0 else "Convidado") if host_setup else _distribution.devices[i]
+			# Four rows leave only the space above the selectors free of
+			# animation. Keep the controller number readable during every pose.
+			if count == 4:
+				var short := device.replace("PlayStation", "PS").replace("  ·  ", " · ")
+				tiny(short, r.end.x - 4, top + 7, MUTED, RIGHT)
+			elif x0 + plate + 15 + measure(HERO[hero][0]) + measure(HERO[hero][1]) + measure(device) > r.end.x - 6:
+				tiny(device, r.end.x - 6, top + 9, MUTED, RIGHT)
+			else:
+				write(device, r.end.x - 6, top + 10, MUTED, 1, RIGHT)
+		var y0 := r.position.y + floorf(r.size.y * .5) + (3 if i < config.humans else 0)
+		chevron(Vector2(r.end.x - 27, y0), false, GOLD if active else MUTED)
+		chevron(Vector2(r.end.x - 11, y0), true, GOLD if active else MUTED)
+		gem(Vector2(r.end.x - 19, y0), 1, ink)
+	if dy:
+		_present_archers()
+	var ready_text := "Criar sala" if host_setup else "Assistir" if config.humans == 0 else "Começar"
+	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
+	if needs > 0:
+		ready_text = "Falta 1 controle" if needs == 1 else "Faltam %d controles" % needs
+	var info: String = _distribution.get("text", "")
+	if not host_setup and config.humans > 0:
+		write(info, cx, 235, RED if needs else MUTED)
+	_button("back", "Voltar", Rect2(23, 240, 56, 18))
+	_button("guide", "Como jogar", Rect2(84, 240, 70, 18))
+	_button("go", ready_text, Rect2(337, 238, 120, 21), true)
+	if using_pad and not status:
+		# Start begins the match from anywhere on this page.
+		pad_glyph("menu", Vector2(357, 248), pad_family)
+		hints([["lb", "Regras"], ["rb", "Arqueiros"]], 162, 253, pad_family, LEFT)
+	else:
+		write(status if status else "F5  ·  Iniciar partida", 162, 253, RED if status else PALE)
 
 
-func _confirm_slot(requested: int) -> void:
-	var slot := _archer_slot(requested)
-	if slot < 0 or slot >= config.humans:
-		return
-	if not host_setup and _distribution.devices[slot] == "Sem controle":
-		return
-	confirmed[slot] = not confirmed[slot]
-	status = ""
-	command.emit("accept")
-	_set_focus("go" if _pending() == -1 else "p%d" % slot)
-	queue_redraw()
+static func _card_spacing(count: int) -> int:
+	return 39 if count == 4 else 46 if count == 3 else 56
 
 
-func _pending() -> int:
-	for i in config.humans:
-		if not confirmed[i]:
-			return i
-	return -1
+## Archer card of the setup page, in interface pixels.
+static func _card(i: int, count: int) -> Rect2:
+	var dy := _card_spacing(count)
+	return Rect2(208, 71 + i * dy, 249, dy - 3)
 
 
 func _present_archers() -> void:
@@ -620,108 +472,39 @@ func _present_archers() -> void:
 			elif t < 2.06:
 				action = "shoot"
 				t -= 1.85
-		var r := _card(i)
+		var r := _card(i, count)
 		# Feet on a whole pixel, left of the arrows.
-		var feet := Vector2(r.get_center().x, 199) * PX
+		var feet := Vector2(r.end.x - 48, r.end.y - 3) * PX
 		actors.append({"id":i,"hero":hero,"action":action,"anim":t,"pos":feet - Vector2(0, Cast.R.HALF.y),
 				"half":Cast.R.HALF,"alive":true,"grounded":true,"facing":1,"invuln":0.0,
 				"aim":Vector2.RIGHT,"vel":Vector2(410,0)})
 	_preview.present({"phase":"preview","fighters":actors,"echoes":[]}, _clock if prefs.motion else 0.0)
 
 
-## Only the background painting, never a playable layout or its thumbnail.
-static func scenery_for(id: String) -> Texture2D:
-	var key: String = Landscape.THEMES.get(id, id)
-	if key.begins_with("ice"):
-		return Landscape.ICE.get(key, Landscape.ICE.ice_hall)[0]
-	return Landscape.BACKDROPS.get(key, Landscape.BACKDROPS.moss)
-
-
-func _scenery(r: Rect2, tint := Color.WHITE) -> void:
-	var tex := scenery_for(config.map)
-	var size := Vector2(416, 234) if tex == Landscape.BACKDROPS.totem else Vector2(672, 378)
-	size *= Landscape.D
-	var origin := Vector2((tex.get_width() - size.x) * .5, 40 * Landscape.D)
-	draw_texture_rect_region(tex, r, Rect2(origin, size), tint)
-
-
-func _landmark(r: Rect2) -> void:
-	box(r.grow(1), INK, GOLD)
-	_scenery(r)
-
-
-const CHART := preload("res://art/ui/px/chart.png")
-const ROUTE := [Vector2(34, 95), Vector2(63, 65), Vector2(100, 78), Vector2(142, 35),
-		Vector2(155, 66), Vector2(198, 101), Vector2(216, 49), Vector2(255, 26),
-		Vector2(285, 54), Vector2(319, 89), Vector2(355, 75), Vector2(395, 36)]
-
-
-func _world() -> void:
-	var route := ROUTE
-	var index: int = config.stage - 1
-	var title := Campaign.stage_name_for(config.stage)
-	var reached := _unlocked(config.hardcore)
-	var label := "Fenda"
-	match campaign_expedition:
-		"gauntlet":
-			route = [ROUTE[2], ROUTE[9]]
-			label = "Horda"
-			index = campaign_gauntlet_idx
-			title = Campaign.GAUNTLETS[config.gauntlet].name
-		"dark_world":
-			route = [ROUTE[1], ROUTE[3], ROUTE[5], ROUTE[8], ROUTE[11]]
-			label = "Ato"
-			index = campaign_dw_idx
-			title = DarkWorld.get_campaign(config.dark_world).title
-	var progress := "Escolha livre"
-	if campaign_expedition == "fendas":
-		progress = "Progresso: %d/12   ·   Escolha livre" % reached
-	else:
-		reached = route.size()
-	var difficulty: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[config.difficulty_tier]]
-	_heading(EXPEDITION_LABELS[campaign_expedition], difficulty + "   /   " + progress)
-	var origin := Vector2(24, 60)
-	box(Rect2(23, 59, 434, 134), DARK, GOLD)
-	draw_texture_rect(CHART, Rect2(origin, CHART.get_size()), false)
-	for i in range(1, route.size()):
-		var start: Vector2 = route[i-1]
-		var steps := ceili(start.distance_to(route[i]) / 5)
-		for j in steps:
-			var pos := origin + start.lerp(route[i], float(j) / steps).round()
-			disc(pos, 2, INK)
-			disc(pos, 1, GOLD if i < reached else MUTED)
-	for i in route.size():
-		var pos: Vector2 = origin + route[i]
-		var tone := GOLD if index == i else Color("b5ed7c") if i < reached else MUTED
-		if index == i:
-			ring(pos, 13, INK)
-			ring(pos, 12, GOLD)
-			gem(pos + Vector2(0,-17), 3, GOLD)
-		disc(pos, 10, INK)
-		disc(pos, 9, tone)
-		disc(pos, 8, tone if index == i else DARK)
-		write(str(i + 1), pos.x, pos.y + 4, DARK if index == i else tone, 1, CENTER)
-	_row("stage", "%s %02d / %02d" % [label, index + 1, route.size()], title, Rect2(90, 201, 300, 22), 210)
-	_button("back", "Voltar", Rect2(23, 236, 70, 22))
-	write("← → Escolher destino", 214, 251, PALE, 1, CENTER)
-	_button("go", "Começar", Rect2(337, 236, 120, 22), true)
-
-
-func _arena_page() -> void:
-	var choices: Array = Protocol.MAPS if host_setup else MAPS.keys()
-	var index := choices.find(config.map)
-	_heading("Escolha a arena", "%s   /   %d participantes" % [MODES[config.mode], config.humans + config.bots])
-	_landmark(Rect2(120, 60, 240, 135))
-	for i in choices.size():
-		gem(Vector2(240 + (i - (choices.size() - 1) * .5) * 12, 186), 3 if i == index else 2, GOLD if i == index else TEXT, i != index)
-	_row("map", "%02d / %02d" % [index + 1, choices.size()], MAPS[config.map], Rect2(105, 201, 270, 22), 204)
-	_button("back", "Voltar", Rect2(23, 236, 70, 22))
-	_button("go", "Criar sala" if host_setup else "Assistir" if not config.humans else "Começar", Rect2(337, 236, 120, 22), true)
-	write(status if status else "Esquerda e direita para escolher", 215, 251, RED if status else PALE, 1, CENTER)
+## Thumbnail of the chosen arena, baked from the game's backdrop and platforms.
+func _map_preview(r: Rect2) -> void:
+	if config.map in Campaign.NAMES:
+		var origin := r.get_center() - Vector2(80, 36)
+		box(r, DARK, EDGE)
+		draw_texture_rect(BACKDROPS[Campaign.THEMES[config.map]], Rect2(origin, Vector2(160, 72)), false, Color(.63, .75, .8))
+		var rows: Array = Campaign.Maps.LAYOUTS[config.map]
+		for y in rows.size():
+			for x in rows[y].length():
+				var tile: String = rows[y][x]
+				if tile in Campaign.Maps.KINDS:
+					var ink := HINT if tile == "#" else GOLD if tile == "x" else PALE
+					fill(origin.x + x * 5, origin.y + y * 4, 5, 3, ink)
+		return
+	var image: Texture2D = MAP_CARDS[config.map]
+	var size := image.get_size() * ART_SCALE
+	var at := (r.get_center() - size * .5).floor()
+	box(r, DARK, Color("72948780"))
+	box(Rect2(at - Vector2.ONE, size + Vector2(2, 2)), INK, Color(GOLD, .35))
+	art(image, at)
 
 
 func _settings() -> void:
-	_heading("Opções", "Mira em oito direções. Veja os botões em Como jogar.")
+	_heading("Opções", "O controle usa mira em oito direções. Veja os botões em Como jogar.")
 	var titles := {"layout":"Teclado de P1", "pad_layout":"Esquema do controle", "icons":"Ícones do controle",
 		"rumble":"Vibração", "music":"Música", "sfx":"Efeitos sonoros", "muted":"Silenciar tudo",
 		"fullscreen":"Tela cheia", "vsync":"Sincronização vertical",
@@ -746,12 +529,12 @@ func _settings() -> void:
 			value = "%d%%" % (prefs[k] * 10)
 		else:
 			value = "Sim" if prefs[k] else "Não"
-		_row(k, titles[k], value, Rect2(78, 57 + i * step, 324, step - 1), 156)
-	_button("back", "Voltar", Rect2(78, 230, 86, 18))
-	_button("test_pad", "Testar controles", Rect2(172, 230, 136, 18))
+		_row(k, titles[k], value, Rect2(97, 57 + i * step, 286, step - 2), 140)
+	_button("back", "Voltar", Rect2(97, 230, 81, 18))
+	_button("test_pad", "Testar controles", Rect2(186, 230, 108, 18))
 	if using_pad:
-		pad_glyph("y", Vector2(190, 239), pad_family)
-	_button("credits", "Créditos", Rect2(316, 230, 86, 18))
+		pad_glyph("y", Vector2(200, 238), pad_family)
+	_button("credits", "Créditos", Rect2(302, 230, 81, 18))
 	_bottom_hint()
 
 
@@ -817,67 +600,37 @@ func _result() -> void:
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
 	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
-	var coop: bool = match_state.mode in ["campaign", "dark_world"]
-	var is_tdm: bool = match_state.mode == "team_deathmatch"
-	if is_tdm:
-		var wt: int = int(match_state.get("winner_team", -1))
-		title = "Equipe %s venceu!" % TEAM_NAMES[wt] if wt >= 0 and wt < 2 else "Empate"
+	var coop: bool = match_state.mode == "campaign"
 	var caption: String
 	if coop:
-		var kind: String = str(match_state.get("campaign_kind", "classic"))
-		var tier := clampi(int(match_state.get("difficulty_tier", 1 if bool(match_state.get("hardcore", false)) else 0)), 0, 2)
-		var diff_name: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[tier]]
-		if match_state.cleared:
-			title = "Mundo das Fendas vencido!" if kind == "dark_world" else ("Gauntlet superado!" if kind == "gauntlet" else "Fendas seladas!")
-		else:
-			title = "Fim da expedição"
-		if kind == "dark_world":
-			caption = "%s  /  %s  /  Sala %d" % [match_state.stage_name, diff_name, match_state.round]
-		else:
-			caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, diff_name, match_state.wave]
+		title = "Fendas seladas!" if match_state.cleared else "Fim da expedição"
+		caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, "Hardcore" if match_state.hardcore else "Normal", match_state.wave]
 	else:
-		caption = MAPS.get(match_state.map, match_state.map) + "    /    " + MODES.get(match_state.mode, match_state.mode)
+		caption = MAPS[match_state.map] + "    /    " + MODES[match_state.mode]
 	var count: int = match_state.fighters.size()
-	var awards: Array = match_state.get("awards", [])
-	var show_awards := not coop and not awards.is_empty()
-	var award_rows := mini(awards.size(), 4) if show_awards else 0
-	var height := 117 + 18 * count + (14 + award_rows * 11 if show_awards else 0)
-	var top := clampf(130.0 - roundf(height * .5), 8.0, 60.0)
-	_dialog(title, caption, top, height, 344)
+	var height := 117 + 19 * count
+	var top := 128 - roundf(height * .5)
+	_dialog(title, caption, top, height, 316)
 	for j in 4:
-		write(["Pontos", "Abates", "Capturas", "Pisões"][j], 246 + j * 41, top + 62, GOLD, 1, CENTER)
+		write(["Pontos", "Abates", "Capturas", "Pisões"][j], 242 + j * 41, top + 66, GOLD, 1, CENTER)
 	for i in count:
-		var fighter: Dictionary = match_state.fighters[i]
-		var hero: String = fighter.hero
-		var y := top + 66 + i * 18
-		var tint_c: Color = TEAMS[fighter.team] if is_tdm and int(fighter.get("team", -1)) >= 0 else SLOT[i]
-		fill(78, y, 324, 17, Color(tint_c, .16 if winner == i else .05))
-		face(hero, Vector2(79, y + 1), true)
-		write(("P%d" if fighter.human else "BOT %d") % (i + 1), 100, y + 12, tint_c)
-		write(HERO[hero][0], 134, y + 12, PALE)
+		var hero: String = match_state.fighters[i].hero
+		var y := top + 70 + i * 19
+		fill(90, y, 300, 18, Color(SLOT[i], .16 if winner == i else .05))
+		face(hero, Vector2(91, y + 1), true)
+		write(("P%d" if match_state.fighters[i].human else "BOT %d") % (i + 1), 112, y + 13, SLOT[i])
+		write(HERO[hero][0], 146, y + 13, PALE)
 		for j in 4:
-			var stat := str(fighter[["score", "kills", "catches", "stomps"][j]])
-			write(stat, 246 + j * 41, y + 12, GOLD if j == 0 else TEXT, 1, CENTER)
-	var next_y := top + 72 + 18 * count
-	if show_awards:
-		write("PRÊMIOS DA PARTIDA", 84, next_y + 4, GOLD)
-		next_y += 10
-		for k in award_rows:
-			var aw: Dictionary = awards[k]
-			var pid: int = clampi(int(aw.get("player", 0)), 0, 3)
-			var ptag := ("P%d" if match_state.fighters[pid].human else "B%d") % (pid + 1)
-			tiny(ptag, 84, next_y + 7, SLOT[pid])
-			write(str(aw.get("name", "")), 104, next_y + 8, PALE)
-			tiny(str(aw.get("value", "")), 396, next_y + 7, HINT, RIGHT)
-			next_y += 11
-		next_y += 4
+			var stat := str(match_state.fighters[i][["score", "kills", "catches", "stomps"][j]])
+			write(stat, 242 + j * 41, y + 13, GOLD if j == 0 else TEXT, 1, CENTER)
+	var buttons_y := top + 76 + 19 * count
 	var again := ("Jogar de novo" if match_state.cleared else "Repetir fase") if coop else "Revanche"
-	_button("again", again, Rect2(110, next_y, 120, 19), true)
+	_button("again", again, Rect2(110, buttons_y, 120, 19), true)
 	if can_replay:
-		_button("replay", "Rever último lance", Rect2(238, next_y, 132, 19))
-	_button("home", "Voltar ao menu", Rect2(175, next_y + 22, 130, 16), false, true)
+		_button("replay", "Rever último lance", Rect2(238, buttons_y, 132, 19))
+	_button("home", "Voltar ao menu", Rect2(175, buttons_y + 23, 130, 17), false, true)
 	if status:
-		write(status, 240, next_y - 3, HINT, 1, CENTER)
+		write(status, 240, buttons_y - 4, HINT, 1, CENTER)
 
 
 func _network() -> void:
@@ -924,11 +677,8 @@ func _credits() -> void:
 func _move(step: int) -> void:
 	if items.is_empty():
 		return
-	var nav: Array = items.filter(func(i): return not i.get("mouse_only", false))
-	if nav.is_empty():
-		return
-	var current := nav.find_custom(func(item): return item.id == focus)
-	_set_focus(nav[posmod(current + step, nav.size())].id)
+	var current := items.find_custom(func(item): return item.id == focus)
+	_set_focus(items[posmod(current + step, items.size())].id)
 
 
 func _set_focus(id: String) -> void:
@@ -971,52 +721,24 @@ func _adjust(id: String, direction: int) -> void:
 			_:
 				prefs[id] = not prefs[id]
 		command.emit("preferences")
-	elif page == "world" and id == "stage":
-		match campaign_expedition:
-			"gauntlet":
-				campaign_gauntlet_idx = posmod(campaign_gauntlet_idx + direction, GAUNTLET_ORDER.size())
-			"dark_world":
-				campaign_dw_idx = posmod(campaign_dw_idx + direction, DarkWorld.ORDER.size())
-			_:
-				config.stage = 1 + posmod(config.stage - 1 + direction, Campaign.TOTAL_STAGES)
-		_sync_campaign_config()
-	elif page == "arena" and id == "map":
-		config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
-	elif page == "archers" and id.begins_with("p"):
-		var slot := _archer_slot(int(id.substr(1)))
-		if slot < 0:
-			return
-		focus = "p%d" % slot
-		confirmed[slot] = false
-		config.characters[slot] = _cycle(HEROES, config.characters[slot], direction)
-		_pose_start = _clock
-		status = ""
 	elif page == "setup":
 		match id:
+			"map": config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
 			"mode":
-				if _is_coop_config():
-					var cur_tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
-					var next_tier := posmod(cur_tier + direction, 3)
-					config["difficulty_tier"] = next_tier
-					config["hardcore"] = next_tier >= 1
-					if campaign_expedition == "fendas":
-						config.stage = _unlocked(config.hardcore)
-					_sync_campaign_config()
+				if config.mode == "campaign":
+					config.hardcore = not config.hardcore
+					config.stage = _unlocked(config.hardcore)
+					config.map = "rift%d" % config.stage
 				else:
-					config.mode = _cycle(Protocol.MODES if host_setup else LOCAL_MODES, config.mode, direction)
-			"expedition":
-				campaign_expedition = _cycle(EXPEDITIONS, campaign_expedition, direction)
-				if campaign_expedition == "fendas":
-					config.stage = _unlocked(bool(config.get("hardcore", false)))
-				_sync_campaign_config()
+					config.mode = _cycle(Protocol.MODES, config.mode, direction)
+			"stage":
+				config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
+				config.map = "rift%d" % config.stage
 			"difficulty": config.difficulty = _cycle(DIFFICULTY.keys(), config.difficulty, direction)
 			"target": config.target = _cycle([3, 5, 7], config.target, direction)
-			"match_length":
-				var lengths := ["instant", "quick", "standard", "epic", "timed"]
-				config["match_length"] = _cycle(lengths, str(config.get("match_length", "standard")), direction)
 			"humans":
 				var total: int = config.bots + config.humans
-				if _is_coop_config():
+				if config.mode == "campaign":
 					config.humans = 1 + posmod(config.humans - 1 + direction, 4)
 				else:
 					config.humans = posmod(config.humans + direction, 5)
@@ -1025,6 +747,13 @@ func _adjust(id: String, direction: int) -> void:
 			"bots":
 				var low := maxi(0, 2 - config.humans)
 				config.bots = low + posmod(config.bots - low + direction, 5 - config.humans - low)
+			_:
+				var slot := _archer_slot(int(id.substr(1)))
+				if slot < 0:
+					return
+				focus = "p%d" % slot
+				config.characters[slot] = _cycle(HEROES, config.characters[slot], direction)
+				_pose_start = _clock
 		status = ""
 	queue_redraw()
 
@@ -1035,8 +764,6 @@ func _back() -> void:
 		"pause": command.emit("continue")
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
-		"variants", "archers": open("setup")
-		"arena", "world": open("archers")
 		"waiting": command.emit("cancel_network")
 		"setup": open("lan" if host_setup else "title")
 		"result": command.emit("home")
@@ -1045,13 +772,10 @@ func _back() -> void:
 
 func _activate(id: String) -> void:
 	command.emit("accept")
-	if page == "variants":
-		_activate_variant_item(id)
-		return
 	match id:
 		"play": open("setup")
 		"campaign": _campaign_setup()
-		"guide", "settings", "credits", "lan", "test_pad", "variants": open(id)
+		"guide", "settings", "credits", "lan", "test_pad": open(id)
 		"host": open("setup")
 		"back": _back()
 		"quit": open("confirm")
@@ -1059,14 +783,6 @@ func _activate(id: String) -> void:
 			if not host_setup and _distribution.get("missing", 0) > 0:
 				status = "Conecte os controles ou reduza os jogadores."
 				queue_redraw()
-			elif page == "setup":
-				open("archers")
-			elif _pending() >= 0:
-				var missing := _pending()
-				open("archers", "P%d ainda não confirmou" % (missing + 1))
-				focus = "p%d" % missing
-			elif page == "archers":
-				open("world" if _is_coop_config() else "arena")
 			else:
 				command.emit("host" if host_setup else "start")
 		"ip", "join":
@@ -1096,20 +812,7 @@ func _key(action: String) -> void:
 		command.emit("navigate")
 		_back()
 		return
-	if page == "variants" and _variant_key(action):
-		return
-	if page in ["arena", "world"] and action in ["left", "right"]:
-		_set_focus("go")
-		_adjust("stage" if page == "world" else "map", -1 if action == "left" else 1)
-		return
-	if page == "archers" and focus.begins_with("p"):
-		if action == "confirm":
-			_confirm_slot(int(focus.substr(1)))
-			return
-		if action in ["left", "right"]:
-			_adjust(focus, -1 if action == "left" else 1)
-			return
-	if action == "quick" and page in ["setup", "archers", "arena", "world"]:
+	if action == "quick" and page == "setup":
 		_activate("go")
 		return
 	if action in ["up", "down"]:
@@ -1181,17 +884,13 @@ func handle_event(e: InputEvent) -> void:
 			queue_redraw()
 		if e is InputEventMouseButton and not e.pressed:
 			return
-		for idx_i in range(items.size() - 1, -1, -1):
-			var item: Dictionary = items[idx_i]
+		for item in items:
 			var r: Rect2 = item.rect
 			if not r.has_point(e.position):
 				continue
-			if not item.get("mouse_only", false):
-				_set_focus(item.id)
+			_set_focus(item.id)
 			if e is InputEventMouseButton:
-				if page == "archers" and item.cycle and e.button_index == MOUSE_BUTTON_LEFT and e.position.y >= 201 * PX:
-					_confirm_slot(int(item.id.substr(1)))
-				elif item.cycle:
+				if item.cycle:
 					var left: bool = e.button_index in [MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_WHEEL_UP] or (e.button_index == MOUSE_BUTTON_LEFT and e.position.x < item.split)
 					_adjust(item.id, -1 if left else 1)
 				elif e.button_index == MOUSE_BUTTON_LEFT:
@@ -1220,18 +919,6 @@ func handle_event(e: InputEvent) -> void:
 			KEY_ESCAPE, KEY_BACKSPACE: _key("back")
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _key("confirm")
 			KEY_F5: _key("quick")
-			KEY_Q:
-				if page == "variants":
-					_key("tab_prev")
-			KEY_E:
-				if page == "variants":
-					_key("tab_next")
-			KEY_T:
-				if page == "archers" and config.mode == "team_deathmatch" and focus.begins_with("p"):
-					_toggle_team(int(focus.substr(1)))
-			KEY_1, KEY_2, KEY_3, KEY_4:
-				if page == "variants":
-					_toggle_focused_variant_player(e.keycode - KEY_1)
 	elif e is InputEventJoypadButton:
 		_pad_button(e)
 	elif e is InputEventJoypadMotion:
@@ -1402,235 +1089,16 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_X:
 				if _keypad:
 					_key("erase")
-				elif page == "archers" and config.mode == "team_deathmatch" and focus.begins_with("p"):
-					var t_slot := _archer_slot(int(focus.substr(1)))
-					if t_slot >= 0:
-						_toggle_team(t_slot)
-				elif page == "variants" and focus.begins_with("v_"):
-					_toggle_focused_variant_player(variant_player_cursor)
 			JOY_BUTTON_Y:
 				if page == "settings":
 					_activate("test_pad")
 			JOY_BUTTON_START: _key("quick")
 			JOY_BUTTON_LEFT_SHOULDER:
-				if page in ["setup", "archers"]:
-					if page == "archers":
-						open("setup")
+				if page == "setup":
 					_set_focus("mode")
-				elif page == "variants":
-					_key("tab_prev")
 			JOY_BUTTON_RIGHT_SHOULDER:
 				if page == "setup":
-					_activate("go")
-				if page == "archers":
 					var slot := _archer_slot(0)
 					if slot >= 0:
 						status = ""
 						_set_focus("p%d" % slot)
-				elif page == "variants":
-					_key("tab_next")
-
-
-# --- Equipes, Modificadores (89 Variantes) ------
-
-func _toggle_team(slot: int) -> void:
-	if slot < 0 or slot >= 4:
-		return
-	var teams_arr: Array = config.get("teams", [0, 1, 0, 1]).duplicate()
-	while teams_arr.size() < 4:
-		teams_arr.append(teams_arr.size() % 2)
-	confirmed[slot] = false
-	teams_arr[slot] = 1 - int(teams_arr[slot])
-	config["teams"] = teams_arr
-	command.emit("navigate")
-	queue_redraw()
-
-
-func _variants_page() -> void:
-	var vcfg: Dictionary = Variants.normalize(config.get("variants", {}))
-	config["variants"] = vcfg
-	var active_total := Variants.count_active(vcfg)
-	var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
-	var list: Array = Variants.by_category(cat.id)
-	_heading("Modificadores (%d/89)" % active_total,
-			"Q/E ou LB/RB troca categoria · Enter alterna Global · 1-4 ou Setas ajusta handicap por jogador.")
-	# Category tabs row
-	var tx := 23.0
-	for i in Variants.CATEGORIES.size():
-		var c: Dictionary = Variants.CATEGORIES[i]
-		var w := 58.0 if i < 6 else 74.0
-		var r := Rect2(tx, 55, w, 14)
-		var cid := "vcat_%d" % i
-		items.append({"id": cid, "rect": to_units(r), "cycle": false})
-		var selected := i == variant_cat
-		var hot := focus == cid
-		box(r, Color("f1bf63") if hot else (Color("1a4440") if selected else Color("091e22")),
-				PALE if hot else (GOLD if selected else EDGE))
-		tiny(c.name.to_upper(), r.get_center().x, r.position.y + 10,
-				DARK if hot else (GOLD if selected else MUTED), CENTER)
-		tx += w + 2.0
-	# Presets bar
-	var px := 23.0
-	for i in Variants.PRESETS.size():
-		var pr: Dictionary = Variants.PRESETS[i]
-		var pw := 84.0
-		var r := Rect2(px, 72, pw, 13)
-		var pid := "vpre_%d" % i
-		items.append({"id": pid, "rect": to_units(r), "cycle": false})
-		var hot := focus == pid
-		box(r, Color("f1bf63") if hot else Color("0d262b"), GOLD if hot else EDGE)
-		tiny(pr.name.to_upper(), r.get_center().x, r.position.y + 9, DARK if hot else PALE, CENTER)
-		px += pw + 3.0
-	# Variant list (7 visible rows)
-	var visible_rows := 7
-	var max_scroll := maxi(0, list.size() - visible_rows)
-	variant_scroll = clampi(variant_scroll, 0, max_scroll)
-	var focused_meta: Dictionary = {}
-	for row_i in mini(visible_rows, list.size()):
-		var idx := variant_scroll + row_i
-		var meta: Dictionary = list[idx]
-		var vid := "v_%d" % idx
-		var r := Rect2(23, 89 + row_i * 17, 434, 15)
-		items.append({"id": vid, "rect": to_units(r), "cycle": false})
-		var hot := focus == vid
-		if hot:
-			focused_meta = meta
-		var g_on := Variants.is_global(vcfg, meta.id)
-		var any_p := Variants.any_player_active(vcfg, meta.id)
-		box(r, RAISED if hot else Color("081d22e8"), GOLD if hot else (HINT if any_p else Color("34524d")))
-		write("%02d. %s" % [meta.index, meta.name], 30, r.position.y + 11, PALE if hot else (GOLD if any_p else TEXT))
-		var status_txt := "GLOBAL ON" if g_on else ("POR JOGADOR" if any_p else "OFF")
-		var status_c := HINT if g_on else (GOLD if any_p else MUTED)
-		tiny(status_txt, 344, r.position.y + 10, status_c, RIGHT)
-		if meta.per_player:
-			for p in 4:
-				var p_on := Variants.is_active(vcfg, meta.id, p)
-				var pr_box := Rect2(352 + p * 25, r.position.y + 2, 22, 11)
-				items.append({"id": "vp_%d_%d" % [idx, p], "rect": to_units(pr_box), "cycle": false, "mouse_only": true})
-				box(pr_box, Color(SLOT[p], 0.85) if p_on else Color("071518"),
-						PALE if hot and p == variant_player_cursor else (SLOT[p] if p_on else EDGE))
-				tiny("P%d" % (p + 1), pr_box.get_center().x, pr_box.position.y + 8,
-						DARK if p_on else MUTED, CENTER)
-		else:
-			tiny("GLOBAL", 448, r.position.y + 10, MUTED, RIGHT)
-	# Scroll indicator & Description footer
-	box(Rect2(23, 211, 434, 24), Color("06181ce8"), EDGE)
-	var desc_line := str(focused_meta.get("desc", "Escolha um modificador para ver seu efeito detalhado."))
-	if list.size() > visible_rows:
-		tiny("%d-%d de %d" % [variant_scroll + 1, mini(variant_scroll + visible_rows, list.size()), list.size()],
-				452, 221, MUTED, RIGHT)
-	write(desc_line, 30, 226, PALE)
-	_button("back", "Voltar", Rect2(23, 240, 74, 18))
-
-
-func _toggle_focused_variant_player(slot: int) -> void:
-	if not focus.begins_with("v_"):
-		return
-	var idx := int(focus.substr(2))
-	var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
-	var list: Array = Variants.by_category(cat.id)
-	if idx < 0 or idx >= list.size():
-		return
-	var meta: Dictionary = list[idx]
-	if meta.per_player:
-		config["variants"] = Variants.toggle_player(config.get("variants", {}), meta.id, slot)
-		command.emit("accept")
-		queue_redraw()
-
-
-func _activate_variant_item(id: String) -> void:
-	if id == "back":
-		_back()
-		return
-	if id.begins_with("vcat_"):
-		variant_cat = clampi(int(id.substr(5)), 0, Variants.CATEGORIES.size() - 1)
-		variant_scroll = 0
-		focus = "v_0"
-		queue_redraw()
-		return
-	if id.begins_with("vpre_"):
-		var pidx := clampi(int(id.substr(5)), 0, Variants.PRESETS.size() - 1)
-		var preset_id: String = Variants.PRESETS[pidx].id
-		config["variants"] = Variants.apply_preset(preset_id)
-		queue_redraw()
-		return
-	if id.begins_with("vp_"):
-		var parts := id.split("_")
-		if parts.size() == 3:
-			var idx := int(parts[1])
-			var slot := clampi(int(parts[2]), 0, 3)
-			var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
-			var list: Array = Variants.by_category(cat.id)
-			if idx >= 0 and idx < list.size() and list[idx].per_player:
-				focus = "v_%d" % idx
-				variant_player_cursor = slot
-				config["variants"] = Variants.toggle_player(config.get("variants", {}), list[idx].id, slot)
-				queue_redraw()
-		return
-	if id.begins_with("v_"):
-		var idx := int(id.substr(2))
-		var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
-		var list: Array = Variants.by_category(cat.id)
-		if idx >= 0 and idx < list.size():
-			config["variants"] = Variants.toggle_global(config.get("variants", {}), list[idx].id)
-			queue_redraw()
-
-
-func _variant_key(action: String) -> bool:
-	var cat: Dictionary = Variants.CATEGORIES[clampi(variant_cat, 0, Variants.CATEGORIES.size() - 1)]
-	var list: Array = Variants.by_category(cat.id)
-	match action:
-		"tab_prev", "tab_next":
-			variant_cat = posmod(variant_cat + (1 if action == "tab_next" else -1), Variants.CATEGORIES.size())
-			variant_scroll = 0
-			focus = "v_0"
-			command.emit("navigate")
-			queue_redraw()
-			return true
-		"up", "down":
-			if focus.begins_with("v_"):
-				var idx := int(focus.substr(2))
-				var step := 1 if action == "down" else -1
-				var nxt := idx + step
-				if nxt >= 0 and nxt < list.size():
-					focus = "v_%d" % nxt
-					if nxt < variant_scroll:
-						variant_scroll = nxt
-					elif nxt >= variant_scroll + 7:
-						variant_scroll = nxt - 6
-					command.emit("navigate")
-					queue_redraw()
-					return true
-				elif nxt >= list.size():
-					focus = "back"
-					command.emit("navigate")
-					queue_redraw()
-					return true
-				else:
-					focus = "vpre_0"
-					command.emit("navigate")
-					queue_redraw()
-					return true
-			elif focus == "back" and action == "up" and not list.is_empty():
-				var last_i := list.size() - 1
-				variant_scroll = maxi(0, last_i - 6)
-				focus = "v_%d" % last_i
-				command.emit("navigate")
-				queue_redraw()
-				return true
-		"left", "right":
-			if focus.begins_with("v_"):
-				var idx := int(focus.substr(2))
-				if idx >= 0 and idx < list.size() and list[idx].per_player:
-					variant_player_cursor = posmod(variant_player_cursor + (1 if action == "right" else -1), 4)
-					config["variants"] = Variants.toggle_player(config.get("variants", {}), list[idx].id, variant_player_cursor)
-					command.emit("accept")
-					queue_redraw()
-					return true
-				variant_cat = posmod(variant_cat + (1 if action == "right" else -1), Variants.CATEGORIES.size())
-				variant_scroll = 0
-				focus = "v_0"
-				command.emit("navigate")
-				queue_redraw()
-				return true
-	return false

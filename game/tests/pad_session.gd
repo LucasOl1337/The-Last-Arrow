@@ -164,13 +164,12 @@ func _mixed_setup() -> void:
 	menu.config.humans = 3
 	menu.config.bots = 0
 	menu.open("setup")
-	menu.open("archers")
 	await _frame()
 	menu._set_focus("p0")
 	var before: Array = menu.config.characters.duplicate()
 	var button := InputEventJoypadButton.new()
 	button.device = PS
-	button.button_index = RIGHT
+	button.button_index = YES
 	button.pressed = true
 	menu.handle_event(button)
 	var expected: Array = before.duplicate()
@@ -311,21 +310,21 @@ func _diagnostic() -> void:
 func _campaign_pads() -> void:
 	var menu := app.menu
 	var original: Dictionary = menu.config.duplicate(true)
-	await _taps([DOWN, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, RIGHT])
+	await _taps([DOWN, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT])
 	_check(menu.config.mode == "campaign" and menu.config.humans == 2 and menu.config.bots == 0, "campanha com dois humanos")
 	var before: Array = menu.config.characters.duplicate()
 	await _taps([JOY_BUTTON_RIGHT_SHOULDER, RIGHT], XBOX)
 	_check(menu.focus == "p1" and menu.config.characters[1] == _other(before[1])
 			and menu.config.characters[0] == before[0], "RB de P2 na campanha")
 	await _taps([LEFT])
-	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0], -1) and menu.config.characters[1] == _other(before[1]),
+	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0]) and menu.config.characters[1] == _other(before[1]),
 			"P1 e P2 alternam a seleção na campanha")
-	await _taps([BACK, BACK])
+	await _taps([BACK])
 	_check(menu.config == original, "voltar da campanha preserva os personagens do versus")
 
 
-func _other(hero: String, step := 1) -> String:
-	return Rules.ROSTER[posmod(Rules.ROSTER.find(hero) + step, Rules.ROSTER.size())]
+func _other(hero: String) -> String:
+	return "storm" if hero == "mizu" else "mizu"
 
 
 func _keypad() -> void:
@@ -347,16 +346,16 @@ func _keypad() -> void:
 	_check(menu.address == "2" and app.role == Main.LOCAL, "substituir o IP sem iniciar a conexão")
 	await _taps([JOY_BUTTON_X, BACK])
 	_check(menu.address == "127.0.0.1" and not menu._keypad, "cancelar alteração")
-	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, RIGHT])
+	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
 	_check(menu.host_setup and menu.config.characters[0] == "storm", "selecionar Storm em rede")
-	await _taps([LEFT, DOWN, LEFT])
+	await _taps([RIGHT, DOWN, RIGHT])
 	_check(menu.config.characters[1] == "mizu", "anfitrião ainda escolhe o personagem do convidado")
-	await _taps([RIGHT, BACK, BACK, BACK])
+	await _taps([LEFT, BACK, BACK])
 
 
 func _setup() -> void:
 	var menu := app.menu
-	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, RIGHT])
+	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
 	_check(menu.config.characters[0] == "storm" and menu.focus == "p0", "atalho para Storm")
 	await _frame("setup-ps")
 	var original: Array = menu.config.characters.duplicate()
@@ -365,14 +364,12 @@ func _setup() -> void:
 	await _taps([JOY_BUTTON_RIGHT_SHOULDER, DOWN, RIGHT])
 	_check(menu.focus == "p1" and menu.config.characters[1] == _other(original[1])
 			and menu.config.characters[0] == original[0], "controle ainda escolhe o bot")
-	await _taps([LEFT, JOY_BUTTON_LEFT_SHOULDER, DOWN, RIGHT, RIGHT, RIGHT])
+	await _taps([LEFT, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT, RIGHT, RIGHT])
 	_check(menu.config.humans == 4 and menu.config.bots == 0, "quatro assentos")
 	await _taps([START])
 	_check(menu.visible and menu._distribution.missing == 2, "impedir início com assentos sem controle")
 	await _frame("setup-missing")
-	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START, YES])
-	await _taps([YES], XBOX)
-	await _taps([START, YES])
+	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START])
 	_check(app.mode == "playing" and not menu.visible and not app.players.uses_mouse(), "iniciar somente com controles")
 	_check(app.players.current_distribution().pads == [PS, XBOX] and app.hud.families == ["ps","xbox"], "P1 e P2 mistos")
 	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "storm" and app.state.fighters[1].hero == "storm", "duelo escolhido")
@@ -505,7 +502,7 @@ func _finish() -> void:
 
 
 func _solo() -> void:
-	await _taps([UP, UP, YES, LEFT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, LEFT, START, YES, START, YES], REPLACEMENT)
+	await _taps([UP, UP, YES, LEFT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, LEFT, START], REPLACEMENT)
 	_check(app.mode == "playing" and app.active_config.humans == 1 and app.players.pad_slot(REPLACEMENT) == 0, "solo pelo controle")
 	_step(Rules.COUNTDOWN + 2)
 	_press(JOY_BUTTON_BACK, REPLACEMENT)
@@ -524,52 +521,36 @@ func _four_pads() -> void:
 	_connect_pad(PS, true)
 	_connect_pad(THIRD, true)
 	await _taps([BACK, UP, UP, YES, RIGHT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER,
-			DOWN, RIGHT, RIGHT, RIGHT], REPLACEMENT)
+			DOWN, DOWN, RIGHT, RIGHT, RIGHT], REPLACEMENT)
 	var ids := [REPLACEMENT, XBOX, PS, THIRD]
 	_check(menu.page == "setup" and menu._distribution.pads == ids and menu.config.bots == 0, "montar partida de quatro")
 	var original: Array = menu.config.characters.duplicate()
 	for i in ids.size():
 		_press(JOY_BUTTON_RIGHT_SHOULDER, ids[i])
 		_check(menu.focus == "p%d" % i, "R1/RB foca o assento de P%d" % (i + 1))
-	# Four seats: step forward/back across the roster and verify per-pad isolation.
+	# Two heroes: every step flips one card, so check each intermediate step.
 	var p2_only: Array = original.duplicate()
-	p2_only[1] = _other(original[1], 1)
-	var p2_prev: Array = original.duplicate()
-	p2_prev[1] = _other(original[1], -1)
+	p2_only[1] = _other(original[1])
 	var p1_only: Array = original.duplicate()
-	p1_only[0] = _other(original[0], 1)
-	var p1_twice: Array = original.duplicate()
-	p1_twice[0] = _other(original[0], 2)
-	var p1_twice_p2_prev: Array = p1_twice.duplicate()
-	p1_twice_p2_prev[1] = _other(original[1], -1)
+	p1_only[0] = _other(original[0])
 	_press(YES, XBOX)
-	_check(menu.focus == "p1" and menu.confirmed == [false, true, false, false] and menu.config.characters == original,
-			"P2 confirma com foco em P4 sem mudar o elenco")
-	_press(RIGHT, XBOX)
-	_check(not menu.confirmed[1] and menu.config.characters == p2_only, "Trocar de arqueiro cancela a confirmação")
+	_check(menu.focus == "p1" and menu.config.characters == p2_only,
+			"P2 confirma com foco em P4 e muda somente P2")
 	_press(LEFT, XBOX)
 	_axis(JOY_AXIS_LEFT_X, 1, REPLACEMENT)
 	_check(menu.focus == "p0" and menu.config.characters == p1_only, "analógico de P1 não altera P2")
 	menu._process(.40)
-	_check(menu.focus == "p0" and menu.config.characters == p1_twice,
+	_check(menu.focus == "p0" and menu.config.characters == original,
 			"repetição do analógico de P1 não altera P2")
 	_press(LEFT, XBOX)
 	menu._process(.50)
 	_axis(JOY_AXIS_LEFT_X, 0, REPLACEMENT)
-	_check(menu.focus == "p1" and menu.config.characters == p1_twice_p2_prev,
+	_check(menu.focus == "p1" and menu.config.characters == p2_only,
 			"trocar de controle interrompe a repetição sem transferi-la")
 	_press(RIGHT, XBOX)
-	_press(LEFT, REPLACEMENT)
-	_press(LEFT, REPLACEMENT)
 	_check(menu.config.characters == original, "restaurar escolhas de quatro jogadores")
-	for i in ids.size():
-		if menu.config.characters[i] != "mizu":
-			_press(RIGHT, ids[i])
-		_press(YES, ids[i])
-	_check(menu.confirmed == [true,true,true,true] and menu.config.characters.count("mizu") == 4, "Quatro Mizu prontos")
 	await _frame("setup-four")
-	await _taps([START, YES], REPLACEMENT)
-	_check(app.state.fighters.all(func(f): return f.hero == "mizu"), "Quatro Mizu na arena")
+	await _taps([START], REPLACEMENT)
 	_check(app.state.fighters.size() == 4 and app.hud.families == ["ps","xbox","ps","xbox"] and app.hud.triggers,
 			"quatro controles mistos identificados")
 	_check(app.hud.power_family(0) == "ps" and app.hud.power_family(1) == "xbox"

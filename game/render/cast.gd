@@ -1,32 +1,21 @@
 extends Node2D
 
 ## Side-view character renderer. The simulation owns positions, ages and interactions.
-## Atlas coordinates from tools/cast_px.py and anchors stay in the original logical
-## 960×540 grid even with 2× textures. A sheet holds the colors above a matching 1 px rim mask.
+## Each hero is pixel art baked at its final size by tools/cast_px.py: one texel is one
+## pixel of the 960x540 arena. A sheet holds the colors above a matching 1 px rim mask.
 const Art = preload("res://art/cast_px/atlas.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
-const ArsenalArt = preload("res://render/arsenal_art.gd")
-const ATLAS_WIDTH := 512.0
 const TEXTURES := {
-	"mizu": preload("res://art/hd/cast_px/mizu.png"),
-	"storm": preload("res://art/hd/cast_px/storm.png"),
-	"kazan": preload("res://art/cast_px/kazan.png"),
-	"nyx": preload("res://art/cast_px/nyx.png"),
+	"mizu": preload("res://art/cast_px/mizu.png"),
+	"storm": preload("res://art/cast_px/storm.png"),
 }
-const COSTUMES := {
-	"mizu": [TEXTURES.mizu, preload("res://art/hd/cast_px/mizu_p2.png"),
-		preload("res://art/hd/cast_px/mizu_p3.png"), preload("res://art/hd/cast_px/mizu_p4.png")],
-	"storm": [TEXTURES.storm, preload("res://art/hd/cast_px/storm_p2.png"),
-		preload("res://art/hd/cast_px/storm_p3.png"), preload("res://art/hd/cast_px/storm_p4.png")],
-}
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kazan": 1, "nyx": 1}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
 	"mizu": Color("84baff"), "storm": Color("65ecff"),
-	"kazan": Color("ff9248"), "nyx": Color("c98bff"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -152,7 +141,7 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
 		"run":
-			key = "walk" if id != "storm" or absf(f.vel.x) < 200.0 else "running"
+			key = "walk" if id == "mizu" or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
 			# Use the authored speed. Multiplying elapsed time by the instantaneous
 			# velocity would skip and reverse frames on every change of direction.
 			var stride: float = R.HEROES[id].run / 172.0
@@ -166,9 +155,6 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 				frame = mini(count - 2, int(t * 16.0)) if action == "jump" else count - 1
 		"crouch":
 			frame = mini(clips.crouch.size() - 1, int(t * 16.0))
-		"ledge":
-			key = "jump"
-			frame = 0
 		"aim":
 			frame = mini(clips.aim.size() - 1, int(t * 28.0))
 			if id == "storm" and t > 0.23:
@@ -204,10 +190,6 @@ func _fighter(f: Dictionary) -> void:
 	var action: String = f.action if f.alive else "death"
 	# Fallen archers fade in four flat steps.
 	var alpha := 1.0 if f.alive else ceilf((1.0 - smoothstep(0.72, 1.1, age)) * 4.0) / 4.0
-	if f.alive and f.get("mirror", false):
-		alpha *= clampf(f.get("cloak_alpha", 0.20), 0.15, 1.0)
-	elif f.alive and f.get("invisible", false):
-		alpha *= 0.20
 	if alpha <= 0.0:
 		return
 	var t := _elapsed(f, action, age)
@@ -234,41 +216,20 @@ func _fighter(f: Dictionary) -> void:
 	if action != "crouch" and f.half.y < R.HALF.y and frame[5] > 0:
 		squash = maxf(1.0, roundf(frame[5] * f.half.y / R.HALF.y)) / frame[5]
 	var slot: Color = SLOTS[f.id]
-	var team_id: int = f.get("team", -1)
-	if team_id == 0:
-		slot = Color("5ec4ff")
-	elif team_id == 1:
-		slot = Color("ff7466")
 	var accent: Color = ACCENTS[id]
-	var tex: Texture2D = COSTUMES[id][f.id] if id in COSTUMES else TEXTURES[id]
+	var tex: Texture2D = TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
 	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
 	# player and hero, including new ones. The rim mask stays off: a second edge made
-	# the outline 2 px thick. Costumes and tags distinguish the participants.
+	# the outline 2 px thick. Players are told apart by the HUD and name tags.
 	var rim := Color.TRANSPARENT
 	var wall_shift := Vector2(wall * 2.0 * _texel, 0.0)
-	if action == "ult" and id == "nyx" and f.has("ult_point"):
-		var split: float = float(R.HEROES.nyx.impact) / float(R.HEROES.nyx.ult)
-		if t >= split and t < 0.72:
-			var ghost_alpha: float = ceilf((1.0 - (t - split) / (0.72 - split)) * 3.0) / 3.0 * 0.65
-			var ghost_frame: Array = Art.CLIPS.nyx["ult_left" if left else "ult"][0]
-			for ghost_feet: Vector2 in _wraps(f.ult_point + Vector2(0, f.half.y)):
-				_sprite(tex, ghost_frame, _snap(ghost_feet), flip, squash,
-						Color(accent, ghost_alpha), Color(0.75, 0.56, 1.0, ghost_alpha * 0.75))
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet) + wall_shift
 		# Mizu and Storm dash frames already include their motion trails.
 		if action == "ult":
 			_aura(at, f, t, accent)
-		if f.alive and f.get("wings", false):
-			ArsenalArt.draw_wings(self, feet, f.half, f.facing, f.grounded, _clock, alpha)
 		_sprite(tex, frame, at, flip, squash, rim, fade)
-		if f.alive and f.get("big_head", false):
-			var head_at := _snap(feet - Vector2(0, f.half.y * 1.95))
-			_ring(head_at, 9, Color(slot, alpha * 0.9))
-			_dot(head_at, 6, Color("ffd783", alpha * 0.8))
-		if f.alive and team_id >= 0:
-			_dot(_snap(feet + Vector2(0, 3.0)), 4, slot)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
@@ -310,8 +271,7 @@ func _snap(point: Vector2) -> Vector2:
 
 func _sprite(tex: Texture2D, frame: Array, at: Vector2, flip: bool, squash: float,
 		rim: Color, tint: Color) -> void:
-	var density := tex.get_width() / ATLAS_WIDTH
-	var src := Rect2(frame[0] * density, frame[1] * density, frame[2] * density, frame[3] * density)
+	var src := Rect2(frame[0], frame[1], frame[2], frame[3])
 	var dest := Rect2(-frame[4], -frame[5], frame[2], frame[3])
 	draw_set_transform(at, 0.0, Vector2(-_texel if flip else _texel, _texel * squash))
 	if rim.a > 0.0:

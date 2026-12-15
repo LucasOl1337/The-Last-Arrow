@@ -4,7 +4,6 @@ extends RefCounted
 ## run on different clocks, so an archer can genuinely dodge a committed shot.
 const Maps = preload("res://sim/maps.gd")
 const R = preload("res://sim/rules.gd")
-const Arsenal = preload("res://sim/arsenal.gd")
 const LEVELS := {
 	"easy": {"reaction": 37, "draw": 38, "reload": 190, "opening": 325, "range": 455.0, "error": 0.145},
 	"normal": {"reaction": 23, "draw": 25, "reload": 136, "opening": 255, "range": 545.0, "error": 0.072},
@@ -72,8 +71,7 @@ func think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	reach = _curtain(world)
 	near_reach = R.curtain(world.mode, world.phase, world.remaining - CURTAIN_DODGE) if reach >= 0.0 else -1.0
 	var input := _think(world, f, m)
-	_react_gimmicks(world, f, m, input)
-	_shun_curtain(world, f, m, input)
+	_shun_curtain(f, m, input)
 	return input
 
 
@@ -89,20 +87,6 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	if m.dash == R.DASH - 7 and m.dash_x != 0 and f.grounded and tune.reaction <= 23:
 		_jump(input)
 		input.jump_held = true
-	if m.get("ledge", 0) != 0:
-		_jump(input)
-		input.jump_held = true
-		return input
-	# Detonate armed remote Trigger mines when a rival is in blast range and bot is safe.
-	if _should_detonate(world, f, m):
-		input.shoot = true
-		return input
-	# Climb away from rising magma tide (Lava Orb).
-	var orbs: Dictionary = world.get("orbs", {})
-	if orbs.get("lava_phase", "idle") != "idle" and f.pos.y + f.half.y > orbs.get("lava_y", Maps.HEIGHT) - 120.0:
-		if f.grounded or f.get("wings", false):
-			_jump(input)
-			input.jump_held = true
 	if _dodge(world, f, m, input):
 		input.cancel = true
 		draw = 0
@@ -117,8 +101,8 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 		draw -= 1
 		input.aim = aim
 		input.shoot_held = draw > 0
-		if draw == 0 and not f.ammo.is_empty() and f.ammo[0] in ["bomb", "super_bomb"]:
-			input.cancel = not _safe_bomb(f, aim, f.ammo[0])
+		if draw == 0 and not f.ammo.is_empty() and f.ammo[0] == "bomb":
+			input.cancel = not _safe_bomb(f, aim)
 		return input
 	if elapsed < 165 or m.dash > 0:
 		return input
@@ -130,7 +114,7 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	var stats: Dictionary = R.HEROES[f.hero]
 	var visible := grid.clear_line(f.pos, rival.pos) and not _across_curtain(world, f.pos, rival.pos)
 	var special := Vector2.ZERO
-	if elapsed >= next_ult and f.ult_cd <= 0.0 and (visible or f.hero == "nyx"):
+	if elapsed >= next_ult and f.ult_cd <= 0.0 and visible:
 		special = _special(f, rival, d, stats)
 	if not special.is_zero_approx():
 		input.aim = special
@@ -142,11 +126,9 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 		melee_at = elapsed + rng.randi_range(68, 154)
 		input.melee = true
 		input.aim = d.normalized()
-	elif elapsed >= ready and distance <= tune.range and not f.ammo.is_empty() and (visible or f.ammo[0] in ["bolt", "drill"]):
-		var kind: String = f.ammo[0]
+	elif elapsed >= ready and distance <= tune.range and not f.ammo.is_empty() and (visible or f.ammo[0] == "bolt"):
 		var dir := _lead(f, rival, d)
-		var bomb_rad := Arsenal.SUPER_BOMB_RADIUS if kind == "super_bomb" else Arsenal.BOMB_RADIUS
-		if kind not in ["bomb", "super_bomb"] or (distance > bomb_rad + 30.0 and _safe_bomb(f, dir, kind)):
+		if f.ammo[0] != "bomb" or (distance > R.BOMB_RADIUS + 30.0 and _safe_bomb(f, dir)):
 			draw = tune.draw
 			patrol_end = 0
 			aim = dir
@@ -158,71 +140,39 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 
 
 func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -> Vector2:
-	# Storm discharges around itself; Mizu lunges along a straight lane;
-	# Kazan dives/surges into fiery nova range; Nyx blinks onto rivals (even across thin walls) or escapes close threats.
-	var dist := d.length()
+	# Storm discharges around itself: fire only when the opponent should
+	# still be inside the blast at impact. Mizu lunges along a straight lane.
 	if f.hero == "storm":
 		var t: float = stats.impact * R.DT
 		var travel: Vector2 = rival.vel * t * 0.72
 		if not rival.grounded:
 			travel.y += R.HEROES[rival.hero].gravity * t * t * 0.33
 		var future := Maps.delta(f.pos, grid.trace(rival.pos, travel))
-		if dist < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
+		if d.length() < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
 			return d.normalized()
-	elif f.hero == "kazan":
-		if dist > 55.0 and dist < stats.range + stats.radius * 0.40:
-			var lead_d: Vector2 = d + rival.vel * 0.06
-			return lead_d.normalized() if not lead_d.is_zero_approx() else d.normalized()
-	elif f.hero == "nyx":
-		if dist < 56.0:
-			# Close-range escape blink away from threat while leaving a lunar vortex!
-			var away := (-d).normalized() if dist > 1.0 else Vector2(-f.facing, -0.5).normalized()
-			return away
-		if dist >= stats.range - stats.radius * 0.65 and dist <= stats.range + stats.radius * 0.65:
-			var heading := d.normalized()
-			var dest := Maps.wrap_pos(f.pos + heading * stats.range)
-			if not grid.blocked(dest, f.half) and Maps.delta(dest, rival.pos).length() <= stats.radius * 0.85:
-				return heading
-	elif dist < stats.range + 36.0:
+	elif d.length() < stats.range + 12.0:
 		return d.normalized()
 	return Vector2.ZERO
 
 
 func _lead(f: Dictionary, rival: Dictionary, d: Vector2) -> Vector2:
-	var kind: String = f.ammo[0] if not f.ammo.is_empty() else "normal"
-	var spd := Arsenal.arrow_speed(kind)
-	var t := d.length() / spd
+	var t := d.length() / R.SPEED
 	var weight: float = R.HEROES[f.hero].inherit
-	var gravity := 0.0 if kind in ["laser", "feather"] else (R.BOLT_GRAVITY if kind == "bolt" else R.GRAVITY)
+	var gravity := R.BOLT_GRAVITY if f.ammo[0] == "bolt" else R.GRAVITY
 	var lead: Vector2 = d + (rival.vel * 0.69 - f.vel * weight) * (t + tune.draw * R.DT * 0.35)
 	lead.y -= gravity * t * t * 0.5
 	return lead.normalized().rotated(rng.randf_range(-tune.error, tune.error))
 
 
-func _safe_bomb(f: Dictionary, dir: Vector2, kind := "bomb") -> bool:
+func _safe_bomb(f: Dictionary, dir: Vector2) -> bool:
 	var velocity: Vector2 = dir * R.SPEED + f.vel * R.HEROES[f.hero].inherit
 	var p: Vector2 = f.pos + dir * 12.0
-	var rad := Arsenal.SUPER_BOMB_RADIUS if kind == "super_bomb" else Arsenal.BOMB_RADIUS
 	for i in 22:
 		velocity.y += R.GRAVITY * R.DT
 		p = Maps.wrap_pos(p + velocity * R.DT)
 		if grid.solid(p):
-			return Maps.delta(f.pos, p).length() > rad + 25.0
+			return Maps.delta(f.pos, p).length() > R.BOMB_RADIUS + 25.0
 	return true
-
-
-func _should_detonate(world: Dictionary, f: Dictionary, m: Dictionary) -> bool:
-	if m.get("trigger_cd", 0) > 0:
-		return false
-	for a: Dictionary in world.arrows:
-		if a.kind != "trigger" or not a.get("armed", false) or a.owner != f.id:
-			continue
-		if Maps.delta(f.pos, a.pos).length() <= Arsenal.TRIGGER_RADIUS + 18.0:
-			continue
-		for other: Dictionary in world.fighters:
-			if other.id != f.id and other.alive and Maps.delta(a.pos, other.pos).length() <= Arsenal.TRIGGER_RADIUS - 8.0:
-				return true
-	return false
 
 
 func _dodge(world: Dictionary, f: Dictionary, m: Dictionary, input: Dictionary) -> bool:
@@ -259,30 +209,20 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	for other: Dictionary in world.fighters:
 		if other.id == f.id or not other.alive:
 			continue
-		if world.mode == "team_deathmatch" and f.get("team", -1) >= 0 and other.get("team", -2) == f.get("team", -1):
-			continue
 		var gap := Maps.delta(f.pos, other.pos).length()
 		if not grid.clear_line(f.pos, other.pos):
 			gap += 165.0
 		if other.invuln > 0.0:
 			gap += 130.0
-		if other.get("mirror", false) and other.get("cloak_alpha", 1.0) <= 0.25:
-			gap += 220.0
-		if other.get("imprisoned", false):
-			gap -= 140.0
 		if gap < nearest:
 			nearest = gap
 			target = other.id
 			goal = other.pos
-	if world.mode == "warlord" and world.has("chalice"):
-		var ch: Dictionary = world.chalice
-		if Maps.delta(f.pos, ch.pos).length() < nearest + 120.0:
-			goal = ch.pos
 
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 210.0, "mizu": 240.0, "kazan": 248.0, "nyx": 285.0}[f.hero] + preferred
+		var stance: float = {"storm": 226.0, "mizu": 290.0}[f.hero] + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))
@@ -345,9 +285,6 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 				_jump(input)
 	elif absf(d.x) < 45.0 and d.y > 55.0:
 		move.y = 1.0
-	elif f.get("wings", false) and d.y < -60.0 and f.vel.y > 0.0:
-		_jump(input)
-		input.jump_held = true
 	elif elapsed > jump_ready and grid.blocked(f.pos + Vector2(move.x * 4.0, 0.0), f.half):
 		_jump(input)
 
@@ -388,8 +325,7 @@ func _perch(f: Dictionary) -> Vector2:
 
 ## How far the curtain will reach shortly, or -1 while it is not coming yet.
 func _curtain(world: Dictionary) -> float:
-	if (world.mode not in R.CURTAIN_MODES and world.mode not in R.EXTRA_CURTAIN_MODES) \
-			or world.phase != "playing" or "NoTimeLimit" in world.get("variants_active", []) \
+	if world.mode not in R.CURTAIN_MODES or world.phase != "playing" \
 			or world.remaining > R.CURTAIN_TIME + CURTAIN_WARN:
 		return -1.0
 	return R.curtain(world.mode, world.phase, world.remaining - CURTAIN_LOOK)
@@ -418,7 +354,7 @@ func _across_curtain(world: Dictionary, a: Vector2, b: Vector2) -> bool:
 
 ## Runs every tick after the plan: steering, dodges, wall kicks, dash jumps
 ## and lunges never carry the archer into the curtain.
-func _shun_curtain(world: Dictionary, f: Dictionary, m: Dictionary, input: Dictionary) -> void:
+func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	if reach < 0.0:
 		return
 	var x := fposmod(f.pos.x, Maps.WIDTH)
@@ -427,50 +363,20 @@ func _shun_curtain(world: Dictionary, f: Dictionary, m: Dictionary, input: Dicti
 	var stats: Dictionary = R.HEROES[f.hero]
 	var move: Vector2 = input.get("move", Vector2.ZERO)
 	var out := maxf(0.0, -f.vel.x * inward)
-	var g: Dictionary = world.get("gimmicks", {})
-	var extra_room := 0.0
-	var wind: Dictionary = g.get("wind", {})
-	if wind.get("active", false) and wind.get("blowing", false) and wind.dir.x * inward < -0.1:
-		extra_room += 150.0
-	var on_coals := false
-	if f.grounded:
-		var feet_r := Rect2(f.pos.x - f.half.x, f.pos.y + f.half.y - 6.0, f.half.x * 2.0, 12.0)
-		for c: Dictionary in g.get("hot_coals", []):
-			if c.rect.intersects(feet_r):
-				on_coals = true
-				extra_room += 160.0
-				break
 	if f.grounded and grid.on_ice(f.pos, f.half):
 		# Slippery ice: steer by where the slide would stop, so turning back
 		# at the seam never carries the archer into the other side.
 		var stop: float = x + signf(f.vel.x) * _glide(absf(f.vel.x), R.ICE_GRIP)
 		var side := 1.0 if stop < Maps.WIDTH * 0.5 else -1.0
-		var stop_gap := R.curtain_gap(stop, f.half.x, reach)
-		if stop_gap < CURTAIN_ROOM:
+		if R.curtain_gap(stop, f.half.x, reach) < CURTAIN_ROOM:
 			move.x = side
-			if stop_gap < 0.0 and f.vel.x * inward < -100.0 and f.dash_cd <= 0.0 and m.dash == 0:
-				input.dash = true
-				move = Vector2(inward, 0.0)
 		elif f.vel.x * side < 0.0 and R.curtain_gap(stop - side * 40.0, f.half.x, reach) < CURTAIN_ROOM:
 			move.x = 0.0
-		if grid.solid(Vector2(Maps.WIDTH * 0.5, f.pos.y)) \
-				and grid.solid(Vector2(Maps.WIDTH * 0.5, f.pos.y - 100.0)) and room > 85.0:
-			# Dead-end ice shelf split by a tall central pillar: drop off before the curtain seals it.
-			move.x = -inward
-	elif room < CURTAIN_ROOM + extra_room + _glide(out) and (move.x * inward <= 0.0 or on_coals):
+	elif room < CURTAIN_ROOM + _glide(out) and move.x * inward <= 0.0:
 		move.x = inward
-		var ahead: Vector2 = f.pos + Vector2(inward * 18.0, 0)
-		var dyn_block := _dyn_blocked(g, ahead, f.half)
-		var wall_ahead: bool = grid.blocked(f.pos + Vector2(inward * 4.0, 0), f.half) or dyn_block
-		if wall_ahead and m.dash == 0:
-			if f.grounded or m.wall == int(inward):
-				_jump(input)
-				input.jump_held = true
-			elif m.air_dash and f.dash_cd <= 0.0 and room < 120.0:
-				input.dash = true
-				move = Vector2(inward, -0.6).normalized()
-	if not f.grounded and f.vel.y > 100.0 and m.wall == int(inward) and room < CURTAIN_ROOM + 60.0:
-		move.y = 1.0
+		if f.grounded and grid.blocked(f.pos + Vector2(inward * 4.0, 0), f.half) and m.dash == 0:
+			_jump(input)
+			input.jump_held = true
 	input.move = move
 	if input.get("dash", false):
 		# Dodge along a lane that ends clear of the curtain, upwards if none does.
@@ -482,11 +388,6 @@ func _shun_curtain(world: Dictionary, f: Dictionary, m: Dictionary, input: Dicti
 				input.move = Vector2(-dir.x, dir.y)
 			else:
 				input.move = Vector2(0.0, 1.0 if dir.y > 0.5 else -1.0)
-	if m.get("ledge", 0) != 0:
-		input.move = Vector2(inward, 0.0)
-		input.jump = true
-		input.jump_held = true
-		return
 	if input.get("jump", false):
 		# A dash jump launches along the dash or off a wall. In the air a
 		# press only matters at a wall, now or later from the jump buffer.
@@ -501,117 +402,7 @@ func _shun_curtain(world: Dictionary, f: Dictionary, m: Dictionary, input: Dicti
 			push = -inward
 		if push * inward < 0.0 and room < 280.0:
 			input.jump = false
-	if input.get("ult", false) and f.hero in ["mizu", "kazan", "nyx"]:
+	if input.get("ult", false) and f.hero == "mizu":
 		var lunge: float = R.direction(input, "aim").x * stats.range
 		if lunge * inward < 0.0 and absf(lunge) > room - 20.0:
 			input.erase("ult")
-
-
-static func _dyn_blocked(g: Dictionary, p: Vector2, half: Vector2) -> bool:
-	var body := Rect2(p - half, half * 2.0)
-	for b: Dictionary in g.get("switch_blocks", []):
-		if b.solid and b.rect.intersects(body):
-			return true
-	for b: Dictionary in g.get("shift_blocks", []) + g.get("sensor_blocks", []):
-		if b.rect.intersects(body):
-			return true
-	for b: Dictionary in g.get("moon_glass", []):
-		if b.intact and b.rect.intersects(body):
-			return true
-	for b: Dictionary in g.get("proximity_blocks", []):
-		if b.solid and b.rect.intersects(body):
-			return true
-	return false
-
-
-## Gimmick awareness: steer clear of lava, spikeballs, fire pools, falling
-## icicles and closing crushers; opportunistically use jump pads and shoot
-## lanterns or exploding orbs near rivals.
-func _react_gimmicks(world: Dictionary, f: Dictionary, m: Dictionary, input: Dictionary) -> void:
-	var g: Dictionary = world.get("gimmicks", {})
-	if g.is_empty():
-		return
-	# When the curtain is closing tightly, curtain survival takes strict priority.
-	if reach >= 0.0 and R.curtain_gap(f.pos.x, f.half.x, reach) < 220.0:
-		return
-	var steer: Vector2 = input.get("move", Vector2.ZERO)
-	# 1. Avoid rising Lava
-	var lava: Dictionary = g.get("lava", {})
-	if lava.get("active", false) and f.pos.y + f.half.y > lava.y - 115.0:
-		if f.grounded or m.wall != 0:
-			_jump(input)
-			input.jump_held = true
-		elif m.air_dash and f.dash_cd <= 0.0 and f.pos.y + f.half.y > lava.y - 60.0:
-			input.dash = true
-			steer = Vector2(0.0, -1.0)
-	# 2. Avoid Spikeballs
-	for sb: Dictionary in g.get("spikeballs", []):
-		if not sb.get("alive", true):
-			continue
-		var d := Maps.delta(sb.pos, f.pos)
-		if d.length() < 95.0:
-			steer.x = signf(d.x) if absf(d.x) > 4.0 else float(-f.facing)
-			if d.y < 10.0 and f.grounded:
-				_jump(input)
-			elif d.length() < 56.0 and m.air_dash and f.dash_cd <= 0.0:
-				input.dash = true
-				steer = d.normalized()
-	# 3. Avoid Fire Pools from shattered Lanterns
-	for pool: Dictionary in g.get("fire_pools", []):
-		var d := Maps.delta(pool.pos, f.pos)
-		if absf(d.x) < pool.width * 0.5 + 32.0 and absf(d.y) < 64.0:
-			steer.x = signf(d.x) if absf(d.x) > 4.0 else 1.0
-			if f.grounded:
-				_jump(input)
-	# 4. Dodge Falling Icicles
-	for ic: Dictionary in g.get("icicles", []):
-		if ic.state in ["shaking", "falling"]:
-			var d := Maps.delta(ic.pos, f.pos)
-			if absf(d.x) < 55.0 and d.y > 0.0 and d.y < 320.0:
-				steer.x = 1.0 if d.x >= 0.0 else -1.0
-	# 5. Evade ShiftBlocks / SensorBlocks moving toward us
-	for blk: Dictionary in g.get("shift_blocks", []) + g.get("sensor_blocks", []):
-		if blk.state in ["moving", "closing", "shaking"]:
-			var d := Maps.delta(blk.rect.get_center(), f.pos)
-			if d.length() < 120.0:
-				steer.x = signf(d.x) if absf(d.x) > 6.0 else float(-f.facing)
-				if f.grounded:
-					_jump(input)
-	# 6. Ride JumpPads when target is genuinely above us (not via top-wrap)
-	if target >= 0 and target < world.fighters.size() and world.fighters[target].alive:
-		var rival: Dictionary = world.fighters[target]
-		if rival.pos.y < f.pos.y - 150.0 and not grid.blocked(f.pos - Vector2(0, 65), f.half):
-			for pad: Dictionary in g.get("jump_pads", []):
-				var dp := Maps.delta(f.pos, pad.pos)
-				if absf(dp.x) < 160.0 and absf(dp.y) < 55.0:
-					steer.x = signf(dp.x)
-					break
-		# 7. Shoot Lanterns or Exploding Orbs when a rival is near them!
-		if elapsed >= ready and draw == 0 and not f.ammo.is_empty() and m.dash == 0 and m.ult < 0:
-			for orb: Dictionary in g.get("exploding_orbs", []):
-				if not orb.alive:
-					continue
-				if Maps.delta(orb.pos, rival.pos).length() < 145.0 and Maps.delta(f.pos, orb.pos).length() > 165.0 \
-						and grid.clear_line(f.pos, orb.pos):
-					aim = Maps.delta(f.pos, orb.pos).normalized()
-					draw = tune.draw
-					ready = elapsed + tune.reload
-					input.aim = aim
-					input.shoot = true
-					input.shoot_held = true
-					break
-			if draw == 0:
-				for lan: Dictionary in g.get("lanterns", []):
-					if lan.state != "hanging":
-						continue
-					var drop_dx := absf(Maps.delta(lan.pos, rival.pos).x)
-					if drop_dx < 75.0 and rival.pos.y > lan.pos.y and Maps.delta(f.pos, lan.pos).length() < tune.range \
-							and grid.clear_line(f.pos, lan.pos):
-						aim = Maps.delta(f.pos, lan.pos).normalized()
-						draw = tune.draw
-						ready = elapsed + tune.reload
-						input.aim = aim
-						input.shoot = true
-						input.shoot_held = true
-						break
-	input.move = steer
