@@ -383,7 +383,32 @@ func _bottom_hint(back := true) -> void:
 		x -= 9
 
 
-## Button in interface pixels. Its click area is kept in 1600×900 units.
+const TV_FONT := preload("res://art/fonts/LiberationSans-Bold.ttf")
+const TV_DENSITY := 4
+
+
+# Keep the pixel headings and the established text boxes. Render the smaller
+# labels on the full TV grid instead of magnifying a ten-pixel glyph.
+func write(value: String, x: float, baseline: float, color := TEXT, scale := 1, align := LEFT,
+		ink := CLEAR, shadow := CLEAR) -> void:
+	if scale != 1 or page not in ["setup", "settings", "arena", "archers", "world", "title"]:
+		super.write(value, x, baseline, color, scale, align, ink, shadow)
+		return
+	var size := 37 if page == "settings" and not combo and baseline < 224 else 40
+	var width := TV_FONT.get_string_size(value, LEFT, -1, size).x
+	var available := (measure(value) + 4) * TV_DENSITY
+	var ratio := minf(1.0, available / maxf(width, 1.0))
+	var left := x * TV_DENSITY
+	if align != LEFT:
+		left -= width * ratio * (.5 if align == CENTER else 1.0)
+	var at := Vector2(roundf(left), roundf(baseline * TV_DENSITY) - 2)
+	draw_set_transform(at * PX / TV_DENSITY, 0, Vector2(ratio, 1) * PX / TV_DENSITY)
+	if ink.a > 0 or shadow.a > 0:
+		draw_string(TV_FONT, Vector2(0, 3), value, LEFT, -1, size, ink if ink.a else shadow)
+	draw_string(TV_FONT, Vector2.ZERO, value, LEFT, -1, size, color)
+	px_space()
+
+
 func _button(id: String, value: String, rect: Rect2, primary := false, clean := false) -> void:
 	items.append({"id": id, "rect": to_units(rect), "cycle": false})
 	var hot := focus == id
@@ -395,7 +420,8 @@ func _button(id: String, value: String, rect: Rect2, primary := false, clean := 
 			gem(Vector2(side, mid), 2, DARK if hot else GOLD)
 	elif not clean:
 		box(rect, Color("10272c"), EDGE)
-	write(value, rect.get_center().x, mid + 4, DARK if hot else PALE if primary else TEXT, 1, CENTER,
+	var inset := 8 if id == "test_pad" and using_pad else 0
+	write(value, rect.get_center().x + inset, mid + 4, DARK if hot else PALE if primary else TEXT, 1, CENTER,
 			CLEAR, CLEAR if hot or primary or not clean else INK)
 
 
@@ -433,7 +459,7 @@ func _setup() -> void:
 	if coop:
 		var tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
 		var diff_title: String = DarkWorld.DIFFICULTY_TITLES[DarkWorld.DIFFICULTY_IDS[tier]]
-		_heading("Campanha", "Escolha a expedição e a dificuldade. O mapa vem depois dos arqueiros.")
+		_heading("Campanha", "Escolha a expedição e a dificuldade para o grupo.")
 		_row("expedition", "Expedição", EXPEDITION_LABELS[campaign_expedition], Rect2(left, 58, 178, 15), 111)
 		_row("mode", "Desafio", diff_title, Rect2(left, 76, 178, 15), 96)
 	else:
@@ -694,7 +720,7 @@ func _arena_page() -> void:
 
 
 func _settings() -> void:
-	_heading("Opções", "O controle usa mira em oito direções. Veja os botões em Como jogar.")
+	_heading("Opções", "Mira em oito direções. Veja os botões em Como jogar.")
 	var titles := {"layout":"Teclado de P1", "pad_layout":"Esquema do controle", "icons":"Ícones do controle",
 		"rumble":"Vibração", "music":"Música", "sfx":"Efeitos sonoros", "muted":"Silenciar tudo",
 		"fullscreen":"Tela cheia", "vsync":"Sincronização vertical",
@@ -719,12 +745,12 @@ func _settings() -> void:
 			value = "%d%%" % (prefs[k] * 10)
 		else:
 			value = "Sim" if prefs[k] else "Não"
-		_row(k, titles[k], value, Rect2(97, 57 + i * step, 286, step - 2), 140)
-	_button("back", "Voltar", Rect2(97, 230, 81, 18))
-	_button("test_pad", "Testar controles", Rect2(186, 230, 108, 18))
+		_row(k, titles[k], value, Rect2(78, 57 + i * step, 324, step - 1), 156)
+	_button("back", "Voltar", Rect2(78, 230, 86, 18))
+	_button("test_pad", "Testar controles", Rect2(172, 230, 136, 18))
 	if using_pad:
-		pad_glyph("y", Vector2(200, 238), pad_family)
-	_button("credits", "Créditos", Rect2(302, 230, 81, 18))
+		pad_glyph("y", Vector2(190, 239), pad_family)
+	_button("credits", "Créditos", Rect2(316, 230, 86, 18))
 	_bottom_hint()
 
 
