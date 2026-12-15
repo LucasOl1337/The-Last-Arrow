@@ -25,8 +25,7 @@ const NOTES := {
 	"echo":[1087, 470, .23, .24], "bolt":[2220, 850, .22, .23],
 	"victory":[392, 784, .83, .05], "round":[440, 660, .51, .03],
 	"count":[333, 352, .16, .06], "start":[530, 1060, .30, .12],
-	"kaze":[1180, 304, .52, .38], "akane":[110, 592, .47, .18], "mizu":[220, 1240, .29, .15],
-	"tsuki":[392, 1176, .30, .04], "thread":[1568, 784, .42, .11],
+	"mizu":[220, 1240, .29, .15],
 	# Cracked ice giving way: a bright snap falling into rubble.
 	"crack":[1320, 180, .34, .72],
 	# A low, noisy groan as the closing curtain appears.
@@ -140,18 +139,14 @@ func record(events: Array, state: Dictionary) -> void:
 		var hero: String = state.fighters[e.actor].hero if e.actor >= 0 and e.actor < state.fighters.size() else ""
 		match e.type:
 			"dash", "shoot", "melee":
-				var family := "storm" if hero in ["storm", "akane"] else "mizu"
-				var pitch: float = {"kaze":1.15, "akane":.88, "tsuki":1.28}.get(hero, 1.0)
-				play(family + "_" + e.type, pitch)
+				var family := "storm" if hero == "storm" else "mizu"
+				play(family + "_" + e.type)
 				if e.get("kind") == "bolt":
 					play("bolt")
 			"ult": play("storm_ult" if hero == "storm" else hero)
-			"thread":
-				play("thread")
-				play("thread", .5, -3)
 			"explosion":
 				if e.kind != "storm":
-					play("kaze" if e.kind == "kaze" else e.type, 1.07, -2)
+					play(e.type, 1.07, -2)
 			"catch", "kill", "clash": play(e.type, 1.0, 2.0)
 			"jump", "pickup", "impact": play(e.type, 1.0, -4.5)
 			_: play(e.type)

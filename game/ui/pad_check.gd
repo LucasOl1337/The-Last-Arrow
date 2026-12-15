@@ -10,10 +10,12 @@ const BUTTONS := [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_B, JOY_BUTTON_Y,
 const ICONS := ["a", "x", "b", "y", "lb", "rb", "lt", "rt"]
 const ACTIONS := {"jump":"Pulo", "shoot":"Tiro", "melee":"Golpe", "ult":"Poder", "dash":"Esquiva"}
 const ANIMS := {"idle":"Em repouso", "run":"Corrida", "aim":"Mirando", "jump":"Pulo",
-		"shoot":"Disparo", "melee":"Golpe", "ult":"Fio Lunar", "dash":"Esquiva"}
+		"shoot":"Disparo", "melee":"Golpe", "ult":"Corte do Eco", "dash":"Esquiva"}
 const SECTORS := ["Direita", "Baixo e direita", "Baixo", "Baixo e esquerda",
 		"Esquerda", "Cima e esquerda", "Cima", "Cima e direita"]
-const TINT := Color("e5baff")
+## Mizu is the preview archer; the stage takes her accent.
+const PREVIEW := "mizu"
+const TINT := Color("84baff")
 ## Feet of the preview on the interface grid. The archer is drawn at twice the
 ## arena pixel size, so each sprite pixel covers exactly 2×2 interface pixels.
 const BASE_PX := Vector2(150, 160)
@@ -183,7 +185,7 @@ func _advance(probe: Probe, dt: float, aim: Vector2, move: Vector2, shot: bool) 
 			break
 	if shot and not next:
 		next = "shoot"
-	var info := {"hero":"tsuki"}
+	var info := {"hero":PREVIEW}
 	if next:
 		_elapsed = 0
 	elif _anim == "jump" and _elapsed < .42:
@@ -209,7 +211,7 @@ func _advance(probe: Probe, dt: float, aim: Vector2, move: Vector2, shot: bool) 
 	# Whole sprite pixels keep the enlarged preview sharp.
 	lift = roundf(lift / PX) * PX
 	var pos := Vector2(800, 450 - Cast.R.HALF.y - lift)
-	var actor := {"id":3, "hero":"tsuki", "action":_anim, "anim":t,
+	var actor := {"id":3, "hero":PREVIEW, "action":_anim, "anim":t,
 			"pos":pos, "half":Cast.R.HALF, "alive":true, "grounded":true,
 			"facing":-1 if _aim.x < 0 else 1, "invuln":0.0, "aim":_aim, "vel":_aim * 360.0}
 	_preview.present({"phase":"preview", "fighters":[actor], "echoes":[]}, _clock if _prefs.motion else 0.0)
@@ -280,7 +282,7 @@ func _tabs() -> void:
 
 
 func _stage() -> void:
-	write("TSUKI", 150, 95, TINT, 1, CENTER)
+	write("MIZU", 150, 95, TINT, 1, CENTER)
 	var p := Vector2(150, 138)
 	disc(p, 33, Color(TINT, .05))
 	disc(p, 24, Color(TINT, .05))

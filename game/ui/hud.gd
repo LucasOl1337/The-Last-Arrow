@@ -5,8 +5,8 @@ const Effects := preload("res://render/effects.gd")
 const SHOT_COLORS := {"normal": Color("ffe5a4"), "bolt": Color("59f9ff"), "bomb": Color("ff7853")}
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "stomp":"Pisada", "melee":"Corpo a corpo",
-	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "kaze":"Rajada", "akane":"Selo de Fogo",
-	"tsuki":"Fio Lunar", "curtain":"Cortina",
+	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga",
+	"curtain":"Cortina",
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]

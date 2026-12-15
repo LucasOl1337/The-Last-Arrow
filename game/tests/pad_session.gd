@@ -294,14 +294,14 @@ func _keypad() -> void:
 	await _taps([JOY_BUTTON_X, BACK])
 	_check(menu.address == "127.0.0.1" and not menu._keypad, "cancelar alteração")
 	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
-	_check(menu.host_setup and menu.config.characters[0] == "tsuki", "selecionar a Tsuki em rede")
+	_check(menu.host_setup and menu.config.characters[0] == "storm", "selecionar Storm em rede")
 	await _taps([RIGHT, BACK, BACK])
 
 
 func _setup() -> void:
 	var menu := app.menu
 	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
-	_check(menu.config.characters[0] == "tsuki" and menu.focus == "p0", "atalho para Tsuki")
+	_check(menu.config.characters[0] == "storm" and menu.focus == "p0", "atalho para Storm")
 	await _frame("setup-ps")
 	await _taps([JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT, RIGHT, RIGHT])
 	_check(menu.config.humans == 4 and menu.config.bots == 0, "quatro assentos")
@@ -311,7 +311,7 @@ func _setup() -> void:
 	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START])
 	_check(app.mode == "playing" and not menu.visible and not app.players.uses_mouse(), "iniciar somente com controles")
 	_check(app.players.current_distribution().pads == [PS, XBOX] and app.hud.families == ["ps","xbox"], "P1 e P2 mistos")
-	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "tsuki" and app.state.fighters[1].hero == "storm", "duelo escolhido")
+	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "storm" and app.state.fighters[1].hero == "storm", "duelo escolhido")
 	_step(40)
 	await _frame("countdown")
 	if capture:
@@ -375,7 +375,7 @@ func _play() -> void:
 	_check(f.action == "ult" and f.aim == Vector2.RIGHT and g.action == "ult", "triângulo e RB usam poderes")
 	await _frame("charge")
 	_step(14)
-	await _frame("thread")
+	await _frame("release")
 	_check(f.ult_cd > 0 and g.ult_cd > 0 and f.alive and g.alive, "poder fora de alcance e recarga")
 	_step(75)
 	await _taps([START, DOWN, YES], XBOX)

@@ -10,17 +10,12 @@ const PixelScreen = preload("res://render/pixel_screen.gd")
 const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
-	"kaze": preload("res://art/cast_px/kaze.png"),
-	"akane": preload("res://art/cast_px/akane.png"),
-	"tsuki": preload("res://art/cast_px/tsuki.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "kaze": 3, "akane": 7, "tsuki": 8}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
 	"mizu": Color("84baff"), "storm": Color("65ecff"),
-	"kaze": Color("ace493"), "akane": Color("ff8970"),
-	"tsuki": Color("e5a6ff"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -172,7 +167,7 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 				frame = impact + int((t - split) / (1.0 - split) * (clips.ult.size() - impact))
 		_:
 			key = "idle"
-	if key in ["aim", "shoot"] or (key == "ult" and id == "tsuki"):
+	if key in ["aim", "shoot"]:
 		var aim: Vector2 = f.get("aim", Vector2.RIGHT)
 		key += ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
 	if left and clips.has(key + "_left"):
@@ -215,11 +210,11 @@ func _fighter(f: Dictionary) -> void:
 	# player and hero, including new ones. The rim mask stays off: a second edge made
 	# the outline 2 px thick. Players are told apart by the HUD and name tags.
 	var rim := Color.TRANSPARENT
-	var surge := action == "ult" or action == "dash"
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet)
-		if surge:
-			_aura(at, action, f, t, tex, frame, flip, squash, accent)
+		# Mizu and Storm dash frames already include their motion trails.
+		if action == "ult":
+			_aura(at, f, t, accent)
 		_sprite(tex, frame, at, flip, squash, rim, fade)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
@@ -276,16 +271,7 @@ func _ring(center: Vector2, radius: int, color: Color) -> void:
 		_dot(center + Vector2(p) * _texel, 1, color)
 
 
-func _aura(at: Vector2, action: String, f: Dictionary, t: float, tex: Texture2D,
-		frame: Array, flip: bool, squash: float, accent: Color) -> void:
-	if action == "dash":
-		# Original Mizu/Storm frames already include motion trails.
-		if f.hero in ["kaze", "akane", "tsuki"]:
-			for n in [2, 1]:
-				var delta: Vector2 = f.vel * minf(0.023 * n, t * R.DASH * R.DT)
-				_sprite(tex, frame, _snap(at - delta), flip, squash,
-						Color(accent, (3.0 - n) * 0.11), Color.TRANSPARENT)
-		return
+func _aura(at: Vector2, f: Dictionary, t: float, accent: Color) -> void:
 	var center := at - Vector2(0, f.half.y)
 	var intensity := sin(PI * t)
 	# Five sparks orbit the archer, each with two trailing pixels instead of an arc.

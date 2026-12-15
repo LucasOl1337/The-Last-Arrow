@@ -17,7 +17,8 @@ func _initialize() -> void:
 		["falls", "last", "hard", 2, 52],
 		["moss", "versus", "normal", 2, 973],
 		["roots", "headhunter", "normal", 4, 86],
-		["moss", "versus", "normal", 2, 74, ["tsuki", "storm"]],
+		["moss", "versus", "normal", 2, 74, ["storm", "storm"]],
+		["totem", "versus", "normal", 4, 61, ["mizu", "mizu", "mizu", "mizu"]],
 	]
 	for s: Array in scenarios:
 		_match(s)
