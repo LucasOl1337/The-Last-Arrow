@@ -17,6 +17,7 @@ var failures := 0
 func _initialize() -> void:
 	_maps_and_clock()
 	_movement()
+	_ground_response()
 	_aim_and_ammo()
 	_duels()
 	_abilities()
@@ -134,6 +135,31 @@ func _maps_and_clock() -> void:
 	_run(game, R.ROUND_OVER)
 	_expect(game.state.round == 2 and player.alive and player.ammo.size() == 3 and player.pos != start,
 			"fresh round rotates spawn")
+
+
+func _ground_response() -> void:
+	for hero: String in ["mizu", "storm"]:
+		for side: int in [-1, 1]:
+			var a := _arena(hero)
+			var f: Dictionary = a.state.fighters[0]
+			f.pos = Vector2(200, 768)
+			f.grounded = true
+			var pad := preload("res://controls/players.gd").Gamepad.new()
+			pad.motion(JOY_AXIS_LEFT_X, side * 0.34)
+			var input := {"move": pad.movement()}
+			a.step([input])
+			var tap: float = (f.pos.x - 200.0) * side
+			_expect(tap > 0.5 and tap < 1.5, "%s small first step: %.3f" % [hero, tap])
+			_run(a, 19, [input])
+			var mark: float = f.pos.x
+			pad.motion(JOY_AXIS_LEFT_X, side * 0.12)
+			a.step([{"move": pad.movement()}])
+			_expect(f.pos.x == mark and is_zero_approx(f.vel.x), "%s stops on release" % hero)
+			_run(a, 16, [input])
+			mark = f.pos.x
+			pad.motion(JOY_AXIS_LEFT_X, -side * 0.85)
+			a.step([{"move": pad.movement()}])
+			_expect((f.pos.x - mark) * side < 0 and f.facing == -side, "%s turns without drift" % hero)
 
 
 func _movement() -> void:

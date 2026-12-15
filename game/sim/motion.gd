@@ -333,6 +333,12 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			# Slippery ice: speed builds slowly and lingers when braking or turning.
 			var gathering := goal != 0.0 and signf(goal) == signf(f.vel.x) and absf(goal) > absf(f.vel.x)
 			acceleration = R.ICE_PUSH if gathering or is_zero_approx(f.vel.x) else R.ICE_GRIP
+		elif f.grounded and mods.wind_force.is_zero_approx() and absf(f.vel.x) <= stats.run * Arsenal.SPEED_BOOTS_MULT:
+			# A tap advances one small step. Never spend the first opposite
+			# input moving in the old direction, even when crouching or aiming.
+			if goal == 0.0 or signf(goal) != signf(f.vel.x):
+				f.vel.x = 0.0
+			acceleration = speed / (4.0 * R.DT)
 		elif absf(f.vel.x) > speed and (goal == 0.0 or signf(goal) == signf(f.vel.x)) \
 				and (signf(goal) == signf(f.vel.x) or (not f.grounded and (m.boost or f.get("hyper", false)))):
 			# Preserve hyper-jump / excess horizontal momentum unless actively reversing.
