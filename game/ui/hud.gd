@@ -62,10 +62,13 @@ func record(events: Array) -> void:
 			"catch", "chest_open", "boost":
 				var desc := "CAPTUROU"
 				if e.type == "chest_open":
-					desc = {"normal":"+2 FLECHAS", "bolt":"RAIO", "bomb":"BOMBA"}[e.kind]
+					# Specials go first in the quiver: say what the next shot does.
+					desc = {"normal":"+2 FLECHAS", "bolt":"PRÓXIMO TIRO: RAIO",
+							"bomb":"PRÓXIMO TIRO: BOMBA"}[e.kind]
 				elif e.type == "boost":
 					desc = "IMPULSO"
-				_notices[e.actor] = {"text":desc, "until":_time + .60}
+				var hold := 1.6 if e.type == "chest_open" and e.kind != "normal" else .60
+				_notices[e.actor] = {"text":desc, "until":_time + hold}
 			"kill":
 				_last = {"kind": FINISH.get(e.cause, "Abate"), "target": e.target, "actor": e.actor, "until": _time + 1.6}
 

@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_seeking()
 	_replay()
 	_ice_fortress()
+	_recording_fixes()
 	print("Simulation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -223,8 +224,9 @@ func _aim_and_ammo() -> void:
 		a.step([SHOT])
 		var arrow: Dictionary = a.state.arrows[0]
 		var expected: Vector2 = Vector2.RIGHT * R.SPEED + f.vel * R.HEROES[hero].inherit
-		expected.y += R.GRAVITY * R.DT
+		# A fresh arrow flies straight for R.STRAIGHT before gravity pulls it.
 		_expect(arrow.vel.is_equal_approx(expected), hero + ": full vector inheritance")
+		_expect(is_equal_approx(_event(a, "shoot").pos.y, R.bow_point(f).y), hero + ": shot leaves at bow height")
 		a.step([SHOT])
 		_expect(f.ammo.size() == 2, hero + ": shot cooldown")
 		for j in 8:
@@ -426,8 +428,9 @@ func _treasure_and_modes() -> void:
 	var chest: Dictionary = a.state.chests[0]
 	f.pos = chest.pos - Vector2(0, 10)
 	a.step([])
-	_expect(_event(a, "chest_open").get("kind") == chest.kind and f.ammo.back() == chest.kind,
-			"treasure appends to quiver")
+	_expect(_event(a, "chest_open").get("kind") == chest.kind
+			and (f.ammo.back() == "normal" if chest.kind == "normal" else f.ammo.front() == chest.kind),
+			"special treasure is the next shot, plain arrows go to the back")
 	for players in [2, 3, 4]:
 		var full := Arena.new()
 		full.setup({"humans": players, "bots": 0, "mode": "versus", "seed": 7})
@@ -648,7 +651,7 @@ func _replay() -> void:
 func _bend(a: Arena, from: Vector2, heading: Vector2, owner := 0) -> float:
 	a.state.arrows.clear()
 	var arrow := a._combat._arrow(owner, "normal", from, heading.normalized() * R.SPEED)
-	var straight: Vector2 = arrow.vel + Vector2(0, R.GRAVITY * R.DT)
+	var straight: Vector2 = arrow.vel + Vector2(0, R.arrow_gravity("normal", R.DT) * R.DT)
 	a._combat._projectiles()
 	return straight.angle_to(arrow.vel)
 
@@ -781,3 +784,70 @@ func _ice_fortress() -> void:
 	_expect(not back.is_empty() and back.state.level == "ice_cave" and back.state.broken == 5
 			and back.events.size() == 1 and back.events[0].type == "crack", "ice: snapshot carries layout and cracks")
 
+
+
+## Fixes asked for after the 14/12 playtest on the TV.
+func _recording_fixes() -> void:
+	# Two archers fire at each other a few ticks apart: both fall, no point.
+	# The second shot is a bolt, which never clashes with the first arrow.
+	var a := _arena()
+	a.state.fighters[1].pos = Vector2(1400, 768)
+	a.state.fighters[1].ammo = ["bolt"]
+	a.step([{"shoot": true, "aim": Vector2.LEFT}])
+	_run(a, 6)
+	a.step([{}, {"shoot": true, "aim": Vector2.RIGHT}])
+	var kills := 0
+	for tick in 120:
+		a.step([])
+		for e: Dictionary in a.events:
+			if e.type == "kill":
+				kills += 1
+		if a.state.phase != "playing":
+			break
+	_expect(kills == 2 and a.state.winner == -1 and a.state.phase == "roundover"
+			and a.state.fighters[0].score + a.state.fighters[1].score == 0, "crossed shots kill both archers")
+	# A clean kill with nothing coming back still scores at once.
+	a = _arena()
+	a.step([SHOT])
+	_wait_for(a, "kill", 35)
+	a.step([])
+	_expect(a.state.phase == "roundover" and a.state.winner == 0, "a lone survivor with nothing incoming wins at once")
+	# The arrow crosses the arena level instead of diving into the floor.
+	a = _arena()
+	a.state.fighters[1].pos = Vector2(1300, 768)
+	a.step([SHOT])
+	var start_y: float = a.state.arrows[0].pos.y
+	_run(a, 20)
+	_expect(a.state.arrows.size() == 1 and absf(a.state.arrows[0].pos.y - start_y) < 3.0
+			and not a.state.arrows[0].stuck, "level shot stays level for its first stretch")
+	# Holding more dodge buttons makes the dodge longer.
+	var reach := []
+	for buttons in [1, 2, 4]:
+		a = _arena()
+		var f: Dictionary = a.state.fighters[0]
+		# Open floor to the right of x = 1150 and across the seam.
+		f.pos = Vector2(1150, 768)
+		a.state.fighters[1].pos = Vector2(800, 168)
+		var input := {"dash": true, "move": Vector2.RIGHT}
+		for n in range(2, buttons + 1):
+			input["dash_%d" % n] = true
+		a.step([input])
+		var from: float = f.pos.x
+		for tick in 60:
+			a.step([])
+		reach.append(fposmod(f.pos.x - from, Maps.WIDTH))
+	_expect(reach[1] > reach[0] + 40.0 and reach[2] > reach[1] + 80.0, "more dodge buttons, longer dodge %s" % [reach])
+	# Only the first R.DASH ticks of a long dodge catch arrows.
+	a = _arena()
+	var runner: Dictionary = a.state.fighters[0]
+	a.step([{"dash": true, "move": Vector2.RIGHT, "dash_4": true, "dash_3": true, "dash_2": true}])
+	_expect(a._runtime[0].dash_long == 3 * R.DASH_EXTRA and runner.invuln <= R.DASH * R.DT + 0.0001,
+			"long dodge keeps the normal catch window")
+	# A dropped arrow settles flat, never head down.
+	a = _arena()
+	var dropped := a._combat._arrow(0, "normal", Vector2(250, 700), Vector2.ZERO)
+	dropped.angle = PI * 0.5
+	a._combat._drop(dropped, 105.0)
+	_run(a, 90)
+	_expect(dropped.vel == Vector2.ZERO and (is_zero_approx(dropped.angle) or is_equal_approx(dropped.angle, PI)),
+			"dropped arrow lies flat once it settles")

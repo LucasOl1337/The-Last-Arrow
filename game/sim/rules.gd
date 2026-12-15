@@ -8,6 +8,10 @@ const HZ := 120
 const DT := 1.0 / HZ
 const COUNTDOWN := 168
 const ROUND_OVER := 216
+## When one archer is left standing the round waits this many ticks before
+## the point goes out, so arrows already in the air still land. Two archers
+## who shoot each other at almost the same time both fall and nobody scores.
+const LAST_STAND := 36
 const ROUND_DURATION := 90 * HZ
 const HUNT_DURATION := 120 * HZ
 const RESPAWN := 180
@@ -32,6 +36,18 @@ const ECHO_TRAVEL := 26
 const LUNGE := 15
 const SPEED := 1260.0
 const GRAVITY := 425.0
+## A fresh arrow flies straight this long before gravity starts to pull it,
+## so a level shot crosses the arena instead of dipping into the floor.
+const STRAIGHT := 0.2
+## Height of the bow above the soles, standing and crouched. Shots leave and
+## the aim marker sits at this height instead of the middle of the body.
+const BOW := 48.0
+const BOW_LOW := 30.0
+## Each extra dodge button held with the first one stretches the dodge by
+## this many ticks, up to four buttons. Presses that land within
+## DASH_CHORD ticks of the first one still count.
+const DASH_EXTRA := 8
+const DASH_CHORD := 8
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
 ## Arrows in flight bend lightly toward the nearest living rival ahead, the
@@ -98,6 +114,28 @@ static func arrow_velocity(f: Dictionary) -> Vector2:
 		var forward := maxf(0.0, f.vel.dot(f.aim))
 		return f.aim * (SPEED + forward * HEROES[f.hero].inherit)
 	return f.aim * SPEED + f.vel * HEROES[f.hero].inherit
+
+
+## How many dodge buttons the input holds together, 1 to 4.
+static func dodge_buttons(input: Dictionary) -> int:
+	for n in [4, 3, 2]:
+		if input.get("dash_%d" % n, false):
+			return n
+	return 1
+
+
+## Where the bow is held: shots start here and the aim marker is drawn around it.
+static func bow_point(f: Dictionary) -> Vector2:
+	var half: Vector2 = f.get("half", HALF)
+	var height := BOW_LOW if half.y < HALF.y else BOW
+	return f.pos + Vector2(0, half.y - height)
+
+
+## Gravity on an arrow of this kind and age.
+static func arrow_gravity(kind: String, age: float) -> float:
+	if kind == "bolt":
+		return BOLT_GRAVITY
+	return GRAVITY if age > STRAIGHT else 0.0
 
 
 static func direction(input: Dictionary, key: String) -> Vector2:

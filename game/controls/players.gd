@@ -341,6 +341,10 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 				"plant": _devices[slot] >= 0 and not pad.independent_aim()}
 		for action in ["jump", "shoot", "melee", "ult", "dash"]:
 			frame[action] = keys.edges.has(action) or pad.edges.has(action)
+		# Dodge buttons held together stretch the dodge (see Rules.DASH_EXTRA).
+		var dodges: int = keys.sources.values().count("dash") + pad.sources.values().count("dash")
+		for n in [2, 3, 4]:
+			frame["dash_%d" % n] = dodges >= n
 		frame["jump_held"] = keys.held.has("jump") or pad.held.has("jump")
 		frame["shoot_held"] = keys.held.has("shoot") or pad.held.has("shoot")
 		frame["cancel"] = seat.cancel and not frame.shoot and not frame.shoot_held

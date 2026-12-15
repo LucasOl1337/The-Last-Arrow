@@ -402,9 +402,11 @@ static func aim_cells(f: Dictionary, step: int) -> Array[Vector2i]:
 	elif dir.x == 0:
 		reach = Vector2(0, AIM_UPRIGHT)
 	var offset := dir * reach * U
+	# Around the bow, where the arrow really leaves, not the middle of the body.
+	var origin: Vector2 = Rules.bow_point(f)
 	var positions: Array[Vector2i] = []
-	for shift in _wrap(f.pos, 80.0):
-		positions.append(_cell(f.pos + shift + offset))
+	for shift in _wrap(origin, 80.0):
+		positions.append(_cell(origin + shift + offset))
 	return positions
 
 
@@ -449,8 +451,15 @@ func _arrow(a: Dictionary) -> void:
 	var sheet := _sheet(arrow_key(a))
 	var index := posmod(roundi(a.angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
-	for shift in _wrap(a.pos, 82.0):
-		var p: Vector2 = a.pos + shift
+	var at: Vector2 = a.pos
+	if a.stuck and a.vel == Vector2.ZERO:
+		# The simulation keeps a stuck arrow in open air so it stays
+		# recoverable. Draw its head sunk into the wall it hit.
+		var heading := Vector2.from_angle(a.angle)
+		if _blocked(at + heading * 4.0 * U):
+			at += heading * 3.0 * U
+	for shift in _wrap(at, 82.0):
+		var p: Vector2 = at + shift
 		var tip := _cell(p)
 		if a.stuck and a.kind != "normal":
 			# Special arrows on the ground glint now and then.
@@ -459,6 +468,15 @@ func _arrow(a: Dictionary) -> void:
 				_spark(_center(tip) - Vector2.from_angle(a.angle) * 6.0 * U, ARROW[a.kind], 1)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
+
+
+## Whether a point lies inside the platforms of the current layout.
+func _blocked(p: Vector2) -> bool:
+	var q := Vector2(fposmod(p.x, Maps.WIDTH), fposmod(p.y, Maps.HEIGHT))
+	for r: Rect2 in _state.get("platforms", []):
+		if r.has_point(q):
+			return true
+	return false
 
 
 ## Sheet key of an arrow: its kind, then the hero of whoever fired it last, as

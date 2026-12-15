@@ -120,7 +120,8 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 	# Compensate for tiny errors after adding DT repeatedly and serializing floats.
 	var ticks := seconds * R.HZ + 0.00001
 	match action:
-		"dash": return ticks / R.DASH
+		# A longer dodge from several buttons holds the last dodge frame.
+		"dash": return minf(ticks / R.DASH, 0.999) if f.get("action") == "dash" else ticks / R.DASH
 		"shoot": return ticks / stats.shot
 		"melee": return ticks / stats.melee
 		"ult": return ticks / stats.ult

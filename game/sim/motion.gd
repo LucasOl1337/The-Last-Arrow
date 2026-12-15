@@ -15,7 +15,7 @@ func _init(map_data: Maps, log: Array) -> void:
 static func fresh() -> Dictionary:
 	return {
 		"wall": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
-		"dash": 0, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
+		"dash": 0, "dash_age": 0, "dash_long": 0, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
 	}
 
@@ -45,6 +45,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			or input.get("shoot_held", false) or input.get("melee", false) or input.get("ult", false)):
 		f.facing = int(signf(f.aim.x))
 
+	_stretch_dash(f, m, input)
 	m.coyote = 12 if f.grounded else maxi(0, m.coyote - 1)
 	m.buffer = 12 if jump and not locked else maxi(0, m.buffer - 1)
 	_set_height(f, input.get("crouch", false) and f.grounded and not jump and not dash
@@ -55,7 +56,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var launch := false
 	if not locked and m.dash == 0:
 		if dash and f.dash_cd <= 0.0 and m.air_dash:
-			_begin_dash(f, m, stats, move)
+			_begin_dash(f, m, stats, move, input)
 		elif input.get("ult", false) and f.ult_cd <= 0.0 and f.half == R.HALF:
 			_begin_ult(f, m, stats)
 		elif input.get("melee", false) and f.melee_cd <= 0.0:
@@ -126,9 +127,11 @@ func _set_height(f: Dictionary, crouch: bool) -> void:
 		f.half = half
 
 
-func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2) -> void:
+func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2, input_held: Dictionary) -> void:
 	var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
-	m.dash = R.DASH
+	m.dash = R.DASH + (R.dodge_buttons(input_held) - 1) * R.DASH_EXTRA
+	m.dash_long = m.dash - R.DASH
+	m.dash_age = 0
 	m.dash_x = int(signf(dir.x)) if is_zero_approx(dir.y) else 0
 	m.air_dash = false
 	m.steer_lock = 0
@@ -137,6 +140,20 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2)
 	f.invuln = maxf(f.invuln, R.DASH * R.DT)
 	f.dash_cd = R.DASH_CD
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
+
+
+## More dodge buttons pressed with the first one, or a moment after it,
+## make the same dodge travel further. Only the first DASH ticks catch arrows.
+func _stretch_dash(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
+	if m.dash <= 0 or m.boost:
+		return
+	m.dash_age += 1
+	if m.dash_age > R.DASH_CHORD:
+		return
+	var extra: int = (R.dodge_buttons(input) - 1) * R.DASH_EXTRA
+	if extra > m.dash_long:
+		m.dash += extra - m.dash_long
+		m.dash_long = extra
 
 
 func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:

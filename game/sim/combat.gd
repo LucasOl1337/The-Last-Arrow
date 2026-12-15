@@ -223,7 +223,12 @@ func _fire(f: Dictionary) -> void:
 	var kind: String = f.ammo.pop_front()
 	# The arrow starts inside the shooter's body so firing flush against
 	# a wall cannot place the tip on the opposite side of a tile.
-	var a := _arrow(f.id, kind, f.pos + f.aim * 12.0, R.arrow_velocity(f))
+	# From the bow, unless a ceiling sits right above the body: then the body
+	# centre keeps the arrow on the shooter's side of the tile.
+	var origin := R.bow_point(f)
+	if not grid.clear_line(f.pos, origin):
+		origin = f.pos
+	var a := _arrow(f.id, kind, origin + f.aim * 12.0, R.arrow_velocity(f))
 	events.append({"type": "shoot", "pos": a.pos, "actor": f.id, "kind": kind,
 			"dir": a.vel.normalized()})
 
@@ -254,7 +259,12 @@ func _fall(a: Dictionary) -> void:
 	else:
 		p = y
 	a.pos = p
-	a.angle += R.DT * a.vel.x * 0.06
+	if a.vel == Vector2.ZERO:
+		# Settled: lie flat on the floor, head on the side it pointed to.
+		a.angle = 0.0 if cos(a.angle) >= 0.0 else PI
+	else:
+		# Falling: the head leads the drop, like a real arrow tumbling down.
+		a.angle = lerp_angle(a.angle, a.vel.angle(), 0.12)
 
 
 func _sever(a: Dictionary, f: Dictionary) -> void:
@@ -275,7 +285,7 @@ func _projectiles() -> void:
 			if a.age > 6.0 and state.mode == "headhunter":
 				state.arrows.remove_at(i)
 			continue
-		a.vel.y += (R.BOLT_GRAVITY if a.kind == "bolt" else R.GRAVITY) * R.DT
+		a.vel.y += R.arrow_gravity(a.kind, a.age) * R.DT
 		_seek(a, reach)
 		a.angle = a.vel.angle()
 		steps = maxi(steps, ceili(a.vel.length() * R.DT / 6.0))
@@ -378,7 +388,7 @@ func _contact(a: Dictionary) -> void:
 			return
 		if absf(d.x) > f.half.x + 3 or absf(d.y) > f.half.y + 2:
 			continue
-		if m.dash > 0:
+		if m.dash > m.get("dash_long", 0):
 			f.catches += 1
 			events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": a.kind,
 					"target": a.owner})
@@ -402,14 +412,20 @@ func _contact(a: Dictionary) -> void:
 		return
 
 
-func _give(f: Dictionary, kind: String) -> bool:
+## Picked-up arrows go to the back of the quiver. A special arrow from a
+## chest goes to the front, so the very next shot fires it.
+func _give(f: Dictionary, kind: String, next := false) -> bool:
 	if f.ammo.size() < R.MAX_AMMO:
-		f.ammo.append(kind)
+		if next:
+			f.ammo.push_front(kind)
+		else:
+			f.ammo.append(kind)
 		return true
 	if kind != "normal":
 		var index: int = f.ammo.rfind("normal")
 		if index >= 0:
-			f.ammo[index] = kind
+			f.ammo.remove_at(index)
+			f.ammo.push_front(kind)
 			return true
 	return false
 
@@ -433,7 +449,7 @@ func _pickups() -> void:
 			if not f.alive:
 				continue
 			var d := Maps.delta(f.pos, c.pos)
-			if absf(d.x) <= R.CHEST_REACH.x and absf(d.y) <= R.CHEST_REACH.y and grid.clear_line(f.pos, c.pos) and _give(f, c.kind):
+			if absf(d.x) <= R.CHEST_REACH.x and absf(d.y) <= R.CHEST_REACH.y and grid.clear_line(f.pos, c.pos) and _give(f, c.kind, c.kind != "normal"):
 				if c.kind == "normal":
 					_give(f, c.kind)
 				state.chests.remove_at(i)
