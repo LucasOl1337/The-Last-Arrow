@@ -4,12 +4,15 @@ extends RefCounted
 ## Each layer is rendered into a small canvas and enlarged without smoothing, so the
 ## whole game shares one pixel grid, like the classic arena archers.
 ##
-## WORLD: 0.3 of the arena. A 50-unit tile is 15 pixels and an archer about 22.
-## Change it only together with the baked sprites in art/cast_px and art/bg_px.
+## WORLD: 0.6 of the arena. A 50-unit tile is 30 pixels and an archer about 44.
+## Fits cleanly into 1080p (2x) and 4K (4x) with integer nearest-neighbor scaling.
+## Change it only together with the baked sprites in art/cast_px, art/bg_px, art/tex and art/ice.
 const VIEW := Vector2i(1600, 900)
-const WORLD := Vector2i(480, 270)
-## UI: menus and HUD share the arena grid. The pixel font stays legible at 1x.
-const UI := Vector2i(480, 270)
+const WORLD := Vector2i(960, 540)
+## UI: same 960x540 canvas so hero previews and menu art share the world pixel density,
+## while palette.gd keeps a 480x270 logical layout (2x2 canvas pixels per UI pixel)
+## so pixel fonts stay crisp and legible on a TV.
+const UI := Vector2i(960, 540)
 ## Arena units per screen pixel. Snap drawn shapes to multiples of this.
 const UNIT := float(VIEW.x) / WORLD.x
 

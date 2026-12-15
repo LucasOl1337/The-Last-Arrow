@@ -1,6 +1,6 @@
 extends RefCounted
 
-## The arena is drawn on a 480×270 pixel grid (see pixel_screen.gd). The 1.28
+## The arena is drawn on a 960×540 pixel grid (see pixel_screen.gd). The 1.28
 ## zoom of the web edition would stretch some pixels more than others, so the
 ## frame keeps scale 1 and stays still, exactly like the wide view. The API is
 ## kept so callers and mouse aiming work unchanged.

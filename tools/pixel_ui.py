@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Bake the interface art into small pixel images with short palettes.
+"""Bake the interface art into pixel images at 960x540 canvas density.
 
-The menus and the scoreboard draw on a 480x270 grid, so every picture is
-reduced here once, at its final size, instead of being scaled at runtime.
+The menus and scoreboard lay out on a 480x270 logical grid rendered onto a
+960x540 SubViewport (2x2 canvas pixels per UI unit), so every picture is baked
+here once at 960x540 pixel density instead of being scaled at runtime.
 Arena pictures are built from the same art as the game: the pixel backdrops
 (art/bg_px), the platform atlases (art/tex) and the layouts in sim/maps.gd,
 so run tools/pixel_arenas.py first when those change.
@@ -24,18 +25,20 @@ OUT = ART / "ui"
 HEROES = ["mizu", "storm"]
 # Face crop inside the 384x384 portraits: left, top, size.
 FACES = {"mizu": (148, 52, 164), "storm": (62, 14, 164)}
-PORTRAITS = {"card": 26, "row": 16}
+PORTRAITS = {"card": 52, "row": 32}
 MAPS = ["moss", "totem", "canopy", "falls", "roots"]
-GRID = (480, 270)
-# Arena thumbnail: a third of the arena, rows 8..86 (the playable height).
+GRID = (960, 540)
+# Arena thumbnail: a third of the arena, rows 16..172 (the playable height).
 THUMB = 3
-THUMB_ROWS = (8, 86)
+THUMB_ROWS = (16, 172)
 # Atlas layout shared with tools/pixel_arenas.py and render/landscape.gd.
-T = 15
-MARGIN = 3
-TUFT_Y = 60
-HANG_Y = 66
-LOGO = {"logo": 184, "logo_small": 92}
+T = 30
+MARGIN = 6
+TUFT_Y = 120
+TUFT_H = 12
+HANG_Y = 132
+HANG_H = 32
+LOGO = {"logo": 368, "logo_small": 184}
 INK = (3, 11, 13)
 
 
@@ -87,10 +90,10 @@ def portraits() -> None:
 	for hero in HEROES:
 		source = Image.open(SOURCE / f"portrait_{hero}.jpg").convert("RGB")
 		x, y, side = FACES[hero]
-		# A median pass removes painted texture that turns into noise when reduced.
-		face = punch(source.crop((x, y, x + side, y + side)).filter(ImageFilter.MedianFilter(7)), 1.2, 1.2)
+		# A gentle median pass cleans painted grain while preserving eyes and contours at 2x.
+		face = punch(source.crop((x, y, x + side, y + side)).filter(ImageFilter.MedianFilter(3)), 1.18, 1.16)
 		for kind, size in PORTRAITS.items():
-			colors = 12 if size > 20 else 9
+			colors = 20 if size > 40 else 16
 			save(quantize(reduce(face, (size, size)), colors), f"px/{hero}_{kind}.png")
 
 
@@ -107,7 +110,7 @@ def layouts() -> dict[str, list[str]]:
 
 
 def arena(map_id: str, rows: list[str]) -> tuple[Image.Image, Image.Image]:
-	"""Backdrop and platforms on the 480x270 grid, stitched like the game.
+	"""Backdrop and platforms on the 960x540 grid, stitched like the game.
 
 	Joints and growth use their own seed, so details differ from a match but
 	shapes, materials and layout are the same."""
@@ -117,8 +120,9 @@ def arena(map_id: str, rows: list[str]) -> tuple[Image.Image, Image.Image]:
 	h, w = len(rows), len(rows[0])
 	solid = lambda x, y: rows[y % h][x % w] == "#"
 	layer = Image.new("RGBA", GRID, (0, 0, 0, 0))
-	shade = Image.new("RGBA", (T, 2), (0, 0, 0, 107))
-	shade.paste((0, 0, 0, 54), (0, 1, T, 2))
+	shade = Image.new("RGBA", (T, 4), (0, 0, 0, 0))
+	for row_i, alpha_v in enumerate((107, 80, 48, 24)):
+		shade.paste((0, 0, 0, alpha_v), (0, row_i, T, row_i + 1))
 	rng = random.Random(map_id)
 	for y in range(h):
 		for x in range(w):
@@ -139,10 +143,12 @@ def arena(map_id: str, rows: list[str]) -> tuple[Image.Image, Image.Image]:
 				continue
 			if not solid(x, y - 1):
 				i = rng.randrange(16)
-				layer.alpha_composite(sheet.crop((i * T, TUFT_Y, i * T + T, TUFT_Y + 6)), (x * T, y * T - 5))
+				layer.alpha_composite(sheet.crop((i * T, TUFT_Y, i * T + T, TUFT_Y + TUFT_H)),
+						(x * T, y * T - (TUFT_H - 2)))
 			if not solid(x, y + 1):
 				i = rng.randrange(16)
-				layer.alpha_composite(sheet.crop((i * T, HANG_Y, i * T + T, HANG_Y + T)), (x * T, y * T + T))
+				layer.alpha_composite(sheet.crop((i * T, HANG_Y, i * T + T, HANG_Y + HANG_H)),
+						(x * T, y * T + T))
 	return world, layer
 
 
@@ -158,27 +164,27 @@ def maps() -> None:
 		thumb.alpha_composite(layer)
 		small = reduce(thumb.convert("RGB"), (GRID[0] // THUMB, GRID[1] // THUMB))
 		top, bottom = THUMB_ROWS
-		save(quantize(small.crop((0, top, small.width, bottom)), 32), f"px/card_{map_id}.png")
+		save(quantize(small.crop((0, top, small.width, bottom)), 40), f"px/card_{map_id}.png")
 
 
 def title() -> None:
 	source = punch(Image.open(ART / "bg/key.jpg").convert("RGB"), 1.12, 1.08)
-	save(quantize(reduce(cover(source, GRID), GRID), 32), "px/title.png")
+	save(quantize(reduce(cover(source, GRID), GRID), 48), "px/title.png")
 
 
 def logos() -> None:
 	# The full logo stays in art/ui because the README shows it.
 	source = Image.open(ART / "ui/logo.png").convert("RGBA")
 	for name, width in LOGO.items():
-		height = round(source.height * width / source.width)
+		height = round(source.height * width / source.width / 2) * 2
 		small = source.resize((width, height), Image.Resampling.BOX)
 		alpha = small.getchannel("A").point(lambda a: 255 if a >= 120 else 0)
-		color = quantize(punch(small.convert("RGB"), 1.15, 1.2), 12 if width > 100 else 8)
+		color = quantize(punch(small.convert("RGB"), 1.15, 1.2), 16 if width > 200 else 12)
 		color.putalpha(alpha)
-		# Leave room for the border on every side.
-		framed = Image.new("RGBA", (width + 2, height + 2), (0, 0, 0, 0))
-		framed.paste(color, (1, 1))
-		save(outline(framed), f"px/{name}.png")
+		# Leave room for the border on every side, keeping even dimensions for 0.5x logical layout.
+		framed = Image.new("RGBA", (width + 4, height + 4), (0, 0, 0, 0))
+		framed.paste(color, (2, 2))
+		save(outline(outline(framed)), f"px/{name}.png")
 
 
 def icon() -> None:

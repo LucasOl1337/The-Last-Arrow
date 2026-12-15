@@ -11,8 +11,8 @@ uniform vec4 body : source_color = vec4(0.235, 0.384, 0.580, 1.0);
 uniform vec4 light : source_color = vec4(0.400, 0.600, 0.749, 1.0);
 uniform vec4 foam : source_color = vec4(0.627, 0.808, 0.878, 1.0);
 
-const float MARGIN = 3.0;
-const float STEPS = 8.0;
+const float MARGIN = 6.0;
+const float STEPS = 10.0;
 
 float hash(float n) {
 	return fract(sin(n * 12.9898) * 43758.5453);
@@ -31,26 +31,26 @@ vec4 fall(vec2 p, float axis, float half_width, float top, float bottom, float t
 	float column = floor(p.x);
 	float lane = hash(column * 1.31 + axis);
 	// A ragged lip, and foam whose depth changes per column and step.
-	float foam_top = bottom - 1.0 - floor(hash(column * 0.7 + tick) * 3.0);
-	if (d >= half_width || p.y < top + floor(lane * 3.0) || p.y > bottom) {
+	float foam_top = bottom - 2.0 - floor(hash(column * 0.7 + tick) * 5.0);
+	if (d >= half_width || p.y < top + floor(lane * 5.0) || p.y > bottom) {
 		return vec4(0.0);
 	}
 	if (p.y >= foam_top) {
-		return churn(p, tick) < 0.6 ? vec4(foam.rgb, 1.0) : vec4(light.rgb, 1.0);
+		return churn(p, tick) < 0.62 ? vec4(foam.rgb, 1.0) : vec4(light.rgb, 1.0);
 	}
-	float speed = 3.0 + floor(lane * 3.0);
-	float period = 7.0 + floor(lane * 9.0);
-	float v = mod(p.y - tick * speed + lane * 40.0, period);
+	float speed = 5.0 + floor(lane * 5.0);
+	float period = 13.0 + floor(lane * 17.0);
+	float v = mod(p.y - tick * speed + lane * 80.0, period);
 	// Some columns carry only their streaks, so the water reads as strands
 	// over the backdrop. The outer columns are dithered.
-	bool gap = lane < 0.3;
-	if (d >= half_width - 1.0) {
+	bool gap = lane < 0.28;
+	if (d >= half_width - 2.0) {
 		gap = mod(floor(p.x) + floor(p.y), 2.0) < 1.0;
 	}
-	if (v < 1.0) {
-		return vec4((lane > 0.6 ? foam : light).rgb, 1.0);
+	if (v < 2.0) {
+		return vec4((lane > 0.58 ? foam : light).rgb, 1.0);
 	}
-	if (v < 3.0 && lane > 0.35) {
+	if (v < 5.0 && lane > 0.32) {
 		return vec4(light.rgb, 1.0);
 	}
 	if (gap) {
@@ -63,10 +63,10 @@ vec4 fall(vec2 p, float axis, float half_width, float top, float bottom, float t
 vec4 spray(vec2 p, float axis, float half_width, float bottom, float tick) {
 	float out_x = abs(p.x - axis) - half_width;
 	float rise = bottom - p.y;
-	if (out_x > 4.0 || rise > 4.0 || rise < -1.0) {
+	if (out_x > 8.0 || rise > 8.0 || rise < -2.0) {
 		return vec4(0.0);
 	}
-	float density = 0.32 * (1.0 - max(out_x, 0.0) / 5.0) * (1.0 - max(rise, 0.0) / 5.0);
+	float density = 0.34 * (1.0 - max(out_x, 0.0) / 9.0) * (1.0 - max(rise, 0.0) / 9.0);
 	return churn(p + vec2(0.0, 11.0), tick) < density ? vec4(foam.rgb, 1.0) : vec4(0.0);
 }
 
@@ -81,15 +81,15 @@ void fragment() {
 	float tick = floor(flow_time * STEPS);
 	// Two tiers off the outer temple terraces on each side, then the mouth
 	// of the totem pouring onto the altar, above the middle platform.
-	c = over(c, fall(p, 71.0, 5.0, 110.0, 150.0, tick));
-	c = over(c, fall(p, 71.0, 4.0, 156.0, 200.0, tick));
-	c = over(c, fall(p, 409.0, 5.0, 110.0, 150.0, tick));
-	c = over(c, fall(p, 409.0, 4.0, 156.0, 200.0, tick));
-	c = over(c, fall(p, 240.0, 14.0 + floor((p.y - 142.0) / 12.0), 142.0, 179.0, tick));
-	c = over(c, spray(p, 71.0, 5.0, 150.0, tick));
-	c = over(c, spray(p, 71.0, 4.0, 200.0, tick));
-	c = over(c, spray(p, 409.0, 5.0, 150.0, tick));
-	c = over(c, spray(p, 409.0, 4.0, 200.0, tick));
-	c = over(c, spray(p, 240.0, 17.0, 179.0, tick));
+	c = over(c, fall(p, 142.0, 10.0, 220.0, 300.0, tick));
+	c = over(c, fall(p, 142.0, 8.0, 312.0, 400.0, tick));
+	c = over(c, fall(p, 818.0, 10.0, 220.0, 300.0, tick));
+	c = over(c, fall(p, 818.0, 8.0, 312.0, 400.0, tick));
+	c = over(c, fall(p, 480.0, 28.0 + floor((p.y - 284.0) / 24.0) * 2.0, 284.0, 358.0, tick));
+	c = over(c, spray(p, 142.0, 10.0, 300.0, tick));
+	c = over(c, spray(p, 142.0, 8.0, 400.0, tick));
+	c = over(c, spray(p, 818.0, 10.0, 300.0, tick));
+	c = over(c, spray(p, 818.0, 8.0, 400.0, tick));
+	c = over(c, spray(p, 480.0, 34.0, 358.0, tick));
 	COLOR = vec4(c.rgb, 1.0);
 }

@@ -7,7 +7,8 @@ extends Node2D
 const Maps := preload("res://sim/maps.gd")
 const PixelScreen := preload("res://render/pixel_screen.gd")
 
-const U := PixelScreen.UNIT
+## Campaign sheets are authored on the 480x270 cell grid (2x2 pixels per texel on 960x540).
+const U := PixelScreen.UNIT * 2.0
 const OUTLINE := Color("07181b")
 const FLASH_FILL := Color("fff8e6")
 const FLASH_WARM := Color("ffd783")

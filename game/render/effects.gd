@@ -1,6 +1,6 @@
 extends Node2D
 
-## Effects on the 480×270 pixel grid of the arena (see pixel_screen.gd). Every
+## Effects on the 960×540 pixel grid of the arena (see pixel_screen.gd). Every
 ## shape is built from whole screen pixels: no antialiasing and no soft alpha.
 ## Fades step down a short tone ramp, shrink, thin out or blink instead.
 const Paint := preload("res://ui/palette.gd")
@@ -28,19 +28,19 @@ const SIDES: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vect
 ## Arrow sprites: one version rasterized per direction, tip at the cell center.
 const DIRS := 64
 const COLUMNS := 8
-const CELL := 32
-const HALF_CELL := 16
-const ARROW_LENGTH := 11
-enum { SHAFT, FLETCH, HEAD, TIP }
-## Shaft, fletching, head and tip colors per arrow family.
-## Shaft, fletching, head, tip. Every arrow has a brown wooden shaft and only
-## its fletching takes the shooter's hero color (see _arrow_colors). Heads stay
-## steel grey; bolts keep a cyan head and bombs a red charge to read apart.
+const CELL := 64
+const HALF_CELL := 32
+const ARROW_LENGTH := 22
+enum { SHAFT_DARK, SHAFT, FLETCH_DARK, FLETCH, HEAD_DARK, HEAD, TIP }
+## Shaft (dark/light), fletching (dark/light), head (dark/light) and tip per family.
+## Every arrow has a shaded wooden shaft and only its fletching takes the shooter's
+## hero color (see _arrow_colors). Heads stay steel grey; bolts keep a cyan head
+## and bombs a red charge to read apart.
 const ARROW_COLORS := {
-	"normal": [Color("8a5a32"), Color("d8d2c4"), Color("9aa1a6"), Color("d4d9dc")],
-	"bolt": [Color("8a5a32"), Color("d8d2c4"), Color("63efff"), Color("eaffff")],
-	"bomb": [Color("8a5a32"), Color("d8d2c4"), Color("c8302a"), Color("ffd783")],
-	"drill": [Color("8a5a32"), Color("d8d2c4"), Color("a765da"), Color("f4daff")],
+	"normal": [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6b747c"), Color("a4adb4"), Color("eef3f6")],
+	"bolt":   [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("2294c8"), Color("63efff"), Color("eaffff")],
+	"bomb":   [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("861a18"), Color("d83a2e"), Color("ffe28a")],
+	"drill":  [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6d3b9e"), Color("a765da"), Color("f4daff")],
 }
 const STEEL := Color("eef3ea")
 
@@ -48,20 +48,31 @@ const STEEL := Color("eef3ea")
 enum { SPARSE, QUARTER, HALF }
 const BAYER := [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
 
-## Closed chest, one character per world pixel. Every kind looks alike until
-## it is opened. R.CHEST_REACH was scaled to this 13×11 sprite.
+## Closed chest, one character per world pixel (26×22 on 960×540 = same arena size
+## as 13×11 on 480×270). Every kind looks alike until opened.
 const CHEST := [
-	"  kkkkkkkkk  ",
-	" kLOkmmmkOLk ",
-	"kLOOkbbbkOODk",
-	"kkkkkkkkkkkkk",
-	"kOLOOOkOOOLDk",
-	"kkkkkhyhkkkkk",
-	"kbmmbgkgbmmbk",
-	"kbmmbgkgbmmbk",
-	"kkkkkhghkkkkk",
-	"kOLOOODOOOLDk",
-	"kkkkkkkkkkkkk",
+	"    kkkkkkkkkkkkkkkkkk    ",
+	"  kkLLLOOkmmmmmmkOOLLLkk  ",
+	" kLLOOODkmmmmmmmmkDOOLLLk ",
+	"kLOOODDkmmbbbbbbmmkDDOOOLk",
+	"kLOOODkmbmmmmmmmmbmkDOOOLk",
+	"kLOOSDkmmmmmmmmmmmmkDSOOLk",
+	"kODDDDkbbbbbbbbbbbbkDDDDOk",
+	"kkkkkkkkkkkkkkkkkkkkkkkkkk",
+	"kLLLLOOODkOOOOOOkDOOOLLLLk",
+	"kOOOOOODDkOOLLOOkkDDOOOOOk",
+	"kkkkkkkkkkkyyyykkkkkkkkkkk",
+	"kmbmmmbkkkyyyyyykkkbmbbmbk",
+	"kmmbmmmkkhygkkgyhkkmmbmmbk",
+	"kbmbbbmkkhygkkgyhkkbmbbmbk",
+	"kmbmmmbkkhyggggyhkkmmbmmbk",
+	"kbbbbbbkkhhgggghhkkbbbbbbk",
+	"kmbmmmbkkkhhhhhhkkkbmbbmbk",
+	"kkkkkkkkkkhggggghkkkkkkkkk",
+	"kLOOODDDDkOOOOOOkDDDDDOOLk",
+	"kLOOSDDDDkODDDDOkDDDDSOOLk",
+	"kODDDDDDDkDDDDDDkDDDDDDDOk",
+	"kkkkkkkkkkkkkkkkkkkkkkkkkk",
 ]
 ## Revealed treasures, centered on the pickup position. The dark silhouette
 ## and highlights are shared; the midtones come from the ammunition palette.
@@ -87,39 +98,58 @@ const LOOT := {
 		".kccwddk.", "..kcddk..", "...kdk...", "....k....",
 	],
 }
-## Aim marker while a shot is held: one solid arrow in the player's colour, snapped to
-## the eight directions. Right and up-right; the rest are quarter turns of these.
+## Aim marker while a shot is held: a shaded crisp pixel arrow in the player's
+## colour, snapped to the eight directions. "+" highlights the lit upper bevel,
+## "#" is base colour, "-" shades the underside. Right and up-right; the rest are
+## quarter turns of these.
 const AIM_RIGHT := [
-	"....#...",
-	"....##..",
-	"#######.",
-	"########",
-	"#######.",
-	"....##..",
-	"....#...",
+	"........+.......",
+	"........++......",
+	"........+#+.....",
+	"........+##+....",
+	"+++++++++++++...",
+	"+############+..",
+	"+##############.",
+	"+###############",
+	"-##############.",
+	"-############-..",
+	"-------------...",
+	"........-##-....",
+	"........-#-.....",
+	"........--......",
+	"........-.......",
 ]
 const AIM_DIAGONAL := [
-	"..######",
-	"...#####",
-	"....####",
-	"...#####",
-	"..###.##",
-	".###...#",
-	"###.....",
-	"##......",
+	".....++++++++++#",
+	"......+++++++++#",
+	".......+########",
+	"........+#######",
+	".........+######",
+	"........+#######",
+	".......+########",
+	"......+####-####",
+	".....+####-.-###",
+	"....+####-...-##",
+	"...+####-.....-#",
+	"..+####-.......-",
+	".+####-.........",
+	".-###-..........",
+	"..---...........",
 ]
 ## Marker centre in screen pixels from the archer's centre, along each axis, clear of
 ## the bow: sideways, straight up or down (the body is taller), and diagonal.
-const AIM_SIDE := 16.0
-const AIM_UPRIGHT := 19.0
-const AIM_DIAGONAL_REACH := Vector2(14.0, 14.0)
+const AIM_SIDE := 32.0
+const AIM_UPRIGHT := 38.0
+const AIM_DIAGONAL_REACH := Vector2(28.0, 28.0)
 ## One tile per direction and player colour, including the one-pixel rim.
-const AIM_RADIUS := 5
+const AIM_RADIUS := 10
 const AIM_TILE := 2 * AIM_RADIUS + 1
+## Offset from marker tile center to the arrow tip pixel along each cardinal/diagonal dir.
+const AIM_TIP := 7
 const CHEST_INK := {
-	"k": Color("1c0d08"), "L": Color("f8a04a"), "O": Color("dd7128"), "D": Color("a94a19"),
-	"m": Color("8b3a1f"), "b": Color("5c2414"), "y": Color("ffd75c"), "g": Color("e3a72d"),
-	"h": Color("9b6a17"),
+	"k": Color("1c0d08"), "S": Color("ffdca8"), "L": Color("f8a652"), "O": Color("dd7128"),
+	"D": Color("a44517"), "m": Color("8e3d21"), "b": Color("5c2414"),
+	"y": Color("ffe06c"), "g": Color("e3a72d"), "h": Color("9b6a17"),
 }
 
 var _state: Dictionary = {}
@@ -163,9 +193,9 @@ func record(events: Array) -> void:
 		_rings.append({"ev": e, "age": 0.0, "life": LIFE[e.type]})
 		if motion:
 			if e.type == "kill":
-				_shake = 2.4
+				_shake = 4.8
 			elif e.type in ["explosion", "clash", "catch"]:
-				_shake = maxf(_shake, 1.4)
+				_shake = maxf(_shake, 2.8)
 
 
 func present(state: Dictionary, clock: float, dt: float) -> Vector2:
@@ -176,9 +206,9 @@ func present(state: Dictionary, clock: float, dt: float) -> Vector2:
 		effect.age += dt
 		if effect.age >= effect.life:
 			_rings.remove_at(i)
-	_shake = maxf(0, _shake - dt * 10.0)
+	_shake = maxf(0, _shake - dt * 20.0)
 	queue_redraw()
-	if not motion or _shake < .5:
+	if not motion or _shake < 1.0:
 		return Vector2.ZERO
 	# A new offset 30 times a second, in whole pixels of the arena canvas.
 	var step := float(floori(clock * 30.0))
@@ -208,7 +238,7 @@ func _draw() -> void:
 			# Spawn shield: rotating dashes that blink out in the last quarter second.
 			if f.invuln > .25 or floori(_clock * 16.0) % 2 == 0:
 				for shift in _wrap(f.pos, 48.0):
-					_ring(f.pos + shift, 41.0, 1, Paint.SLOT[f.id], 0.0, PI, 6, _clock * 3.0)
+					_ring(f.pos + shift, 41.0, 2, Paint.SLOT[f.id], 0.0, PI, 6, _clock * 3.0)
 	for arrow in _state.arrows:
 		_arrow(arrow)
 	for entry in _rings:
@@ -334,11 +364,17 @@ func _dither_polygon(points: PackedVector2Array, c: Color, density: int) -> void
 	draw_colored_polygon(points, c, uvs, _dither[density])
 
 
-## Four-point star; `arm` in pixels.
+## Four-point star; `arm` in pixels. Larger stars gain a bright core and diagonal glints.
 func _spark(p: Vector2, c: Color, arm: int, core := Paint.PALE) -> void:
 	var o := _cell(p)
 	_px(o - Vector2i(arm, 0), c, 2 * arm + 1)
 	_px(o - Vector2i(0, arm), c, 1, 2 * arm + 1)
+	if arm >= 4:
+		var inner := maxi(1, arm / 2)
+		_px(o - Vector2i(inner, 0), core, 2 * inner + 1)
+		_px(o - Vector2i(0, inner), core, 1, 2 * inner + 1)
+		for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]:
+			_px(o + d, c)
 	_px(o, core)
 
 
@@ -353,7 +389,7 @@ func _outlined(cells: Array[Vector2i], c: Color) -> void:
 
 ## Jagged lightning between two points, reshaped 15 times a second.
 func _bolt(a: Vector2, b: Vector2, seed: int, c: Color, jitter: float) -> void:
-	var segments := maxi(2, ceili(a.distance_to(b) / (6.0 * U)))
+	var segments := maxi(2, ceili(a.distance_to(b) / (10.0 * U)))
 	var n := (b - a).normalized().orthogonal()
 	var last := a
 	for s in range(1, segments + 1):
@@ -395,8 +431,9 @@ func _sprite(rows: Array, ink: Dictionary, top_left: Vector2i) -> void:
 
 func _lights() -> void:
 	var c := Color("83f9ff") if _state.map in ["totem", "falls", "ice"] else Color("ffdc89")
-	var dim := c.lerp(OUTLINE, .55)
-	for i in 56:
+	var bright := c.lerp(Paint.PALE, .5)
+	var dim := c.lerp(OUTLINE, .52)
+	for i in 64:
 		var t := float(i) + _clock * .73
 		var p := Vector2(fposmod(i * 61.39 + 18 * sin(t) + 29, 1600),
 			fposmod(i * 374.9 + cos(t * .71) * 11 - _clock * (4 + i % 11), 900))
@@ -404,10 +441,18 @@ func _lights() -> void:
 		if strength < .12:
 			continue
 		var q := _cell(p)
-		if strength > .54:
+		if strength > .52:
+			_px(q - Vector2i(2, 0), dim, 5)
+			_px(q - Vector2i(0, 2), dim, 1, 5)
+			_px(q - Vector2i(1, 0), c, 3)
+			_px(q - Vector2i(0, 1), c, 1, 3)
+			_px(q, bright)
+		elif strength > .32:
 			_px(q - Vector2i(1, 0), dim, 3)
 			_px(q - Vector2i(0, 1), dim, 1, 3)
-		_px(q, c if strength > .3 else dim)
+			_px(q, c)
+		else:
+			_px(q, dim)
 
 
 func _chest(p: Vector2) -> void:
@@ -425,9 +470,15 @@ func _loot(p: Vector2, kind: String) -> void:
 	var glint := motion and fposmod(_clock * .85 + p.x * .03, 1.0) < .12
 	for shift in _wrap(p, 26.0):
 		var origin := _cell(p + shift)
-		_sprite(LOOT[kind], colors, origin - Vector2i(4, 4))
+		var rows: Array = LOOT[kind]
+		var top_left := origin - Vector2i(9, 9)
+		for y in rows.size():
+			var row: String = rows[y]
+			for x in row.length():
+				if colors.has(row[x]):
+					_px(top_left + Vector2i(x * 2, y * 2), colors[row[x]], 2, 2)
 		if glint:
-			_spark(_center(origin + Vector2i(5, -5)), c, 1)
+			_spark(_center(origin + Vector2i(10, -10)), c, 2)
 
 
 ## A pair of faceted guards, leaving the fighter and the aim lane clear.
@@ -437,13 +488,13 @@ func _ward(p: Vector2) -> void:
 	for shift in _wrap(p, 48.0):
 		var o := _cell(p + shift)
 		for side: int in [-1, 1]:
-			var edge := o + Vector2i(side * 10, 0)
-			_px(edge - Vector2i(1, 4), OUTLINE, 3, 8)
-			_px(edge - Vector2i(0, 4), WARD, 1, 8)
+			var edge := o + Vector2i(side * 20, 0)
+			_px(edge - Vector2i(2, 8), OUTLINE, 6, 16)
+			_px(edge - Vector2i(0, 8), WARD, 2, 16)
 			for i in 3:
-				_px(edge + Vector2i(-side * (i + 1), 4 + i), WARD)
-				_px(edge - Vector2i(side * (i + 1), 5 + i), WARD)
-			_spark(_center(edge), WARD, 2 if light else 1, Color.WHITE)
+				_px(edge + Vector2i(-side * (i + 1) * 2, 8 + i * 2), WARD, 2, 2)
+				_px(edge - Vector2i(side * (i + 1) * 2, 10 + i * 2), WARD, 2, 2)
+			_spark(_center(edge), WARD, 4 if light else 2, Color.WHITE)
 
 
 static func aim_step(f: Dictionary) -> int:
@@ -476,22 +527,28 @@ static func aim_atlas() -> Image:
 	var image := Image.create(8 * AIM_TILE, colors.size() * AIM_TILE, false, Image.FORMAT_RGBA8)
 	for step in 8:
 		var rows: Array = AIM_RIGHT if step % 2 == 0 else AIM_DIAGONAL
-		var cells: Array[Vector2i] = []
+		var cells := {}
 		for y in rows.size():
 			for x in rows[y].length():
-				if rows[y][x] != "#":
+				var ch: String = rows[y][x]
+				if ch != "#" and ch != "+" and ch != "-":
 					continue
 				var q := Vector2i(x - rows[y].length() / 2, y - rows.size() / 2)
 				for _turn in step / 2:
 					q = Vector2i(q.y, -q.x)
-				cells.append(q)
+				cells[q] = ch
 		for player in colors.size():
+			var base: Color = colors[player]
+			var hi := base.lerp(Paint.PALE, 0.42)
+			var lo := base.lerp(OUTLINE, 0.32)
 			var center := Vector2i(step, player) * AIM_TILE + Vector2i.ONE * AIM_RADIUS
-			for q in cells:
+			for q: Vector2i in cells:
 				for side in SIDES:
-					image.set_pixelv(center + q + side, OUTLINE)
-			for q in cells:
-				image.set_pixelv(center + q, colors[player])
+					if not cells.has(q + side):
+						image.set_pixelv(center + q + side, OUTLINE)
+			for q: Vector2i in cells:
+				var ch: String = cells[q]
+				image.set_pixelv(center + q, hi if ch == "+" else (lo if ch == "-" else base))
 	return image
 
 
@@ -516,8 +573,8 @@ func _arrow(a: Dictionary) -> void:
 		# The simulation keeps a stuck arrow in open air so it stays
 		# recoverable. Draw its head sunk into the wall it hit.
 		var heading := Vector2.from_angle(a.angle)
-		if _blocked(at + heading * 4.0 * U):
-			at += heading * 3.0 * U
+		if _blocked(at + heading * 8.0 * U):
+			at += heading * 6.0 * U
 	for shift in _wrap(at, 82.0):
 		var p: Vector2 = at + shift
 		var tip := _cell(p)
@@ -525,13 +582,13 @@ func _arrow(a: Dictionary) -> void:
 			# Special arrows on the ground glint now and then.
 			var phase := fposmod(_clock * .9 + a.id * .37, 1.0)
 			if phase < .12:
-				_spark(_center(tip) - Vector2.from_angle(a.angle) * 6.0 * U, ARROW[a.kind], 1)
+				_spark(_center(tip) - Vector2.from_angle(a.angle) * 12.0 * U, ARROW[a.kind], 3)
 		elif motion and not a.stuck and a.kind == "drill":
 			var axis := Vector2.from_angle(a.angle)
 			var turn := floori(_clock * 18.0) % 2
 			for side: int in [-1, 1]:
-				var helix := axis.orthogonal() * side * 2.0 - axis * (6 + turn * side)
-				_px(tip + Vector2i(helix.round()), ARROW.drill)
+				var helix := axis.orthogonal() * side * 4.0 - axis * (12 + turn * side * 2)
+				_px(tip + Vector2i(helix.round()), ARROW.drill, 2, 2)
 		draw_texture_rect_region(sheet, Rect2(Vector2(tip - Vector2i(HALF_CELL, HALF_CELL)) * U,
 				Vector2(CELL, CELL) * U), source)
 
@@ -563,7 +620,9 @@ func _arrow_colors(key: String) -> Array:
 	var parts := key.split(":")
 	var colors: Array = ARROW_COLORS.get(parts[0], ARROW_COLORS.normal).duplicate()
 	if parts.size() > 1 and Paint.HERO.has(parts[1]):
-		colors[FLETCH] = Paint.HERO[parts[1]][3]
+		var fletch: Color = Paint.HERO[parts[1]][3]
+		colors[FLETCH] = fletch
+		colors[FLETCH_DARK] = fletch.lerp(OUTLINE, 0.36)
 	return colors
 
 
@@ -588,44 +647,77 @@ func _sheet(key: String) -> ImageTexture:
 	return texture
 
 
-## Pixel lines for the shaft and the swept fletching, a filled head, tip at (0, 0).
+## Shaded 2-px shaft, swept feathered fletching, beveled broadhead (or bomb/drill head),
+## tip at (0, 0).
 static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
 	var d := Vector2.from_angle(angle)
 	var n := d.orthogonal()
 	var at := func(along: float, side: float) -> Vector2i:
 		return Vector2i((d * along + n * side).round())
 	var cells := {}
-	for q in _line_cells(at.call(-ARROW_LENGTH, 0.0), Vector2i.ZERO):
+	# Shaded wooden shaft: dark underside + lit upper grain.
+	for q in _line_cells(at.call(-ARROW_LENGTH, 0.6), at.call(-2.0, 0.6)):
+		cells[q] = SHAFT_DARK
+	for q in _line_cells(at.call(-ARROW_LENGTH, -0.35), Vector2i.ZERO):
 		cells[q] = SHAFT
+	# Swept twin-vane feathered fletching with shaded inner spine.
 	for side: float in [-1.0, 1.0]:
-		for q in _line_cells(at.call(-ARROW_LENGTH - 1.0, side * 2.0), at.call(-ARROW_LENGTH + 2.0, 0.0)):
+		var tone := FLETCH if side < 0.0 else FLETCH_DARK
+		for k in range(3):
+			var back := -ARROW_LENGTH - 2.0 + k * 2.0
+			var front := -ARROW_LENGTH + 3.5 + k * 1.4
+			for q in _line_cells(at.call(back, side * (3.6 - k * 0.45)), at.call(front, side * 0.6)):
+				cells[q] = tone if k < 2 else FLETCH
+		for q in _line_cells(at.call(-ARROW_LENGTH - 1.5, side * 3.8), at.call(-ARROW_LENGTH + 4.5, side * 1.1)):
 			cells[q] = FLETCH
 	if drill:
-		# Two bright diagonal flutes on a long tapered bit.
-		for i in range(1, 6):
-			var width := 1 if i < 4 else 2
+		# Tapered spiral bit with two bright diagonal flutes on the 960x540 grid.
+		for i in range(1, 11):
+			var width := 1.5 if i < 4 else (2.5 if i < 7 else 3.5)
 			for q in _line_cells(at.call(-i, -width), at.call(-i, width)):
-				cells[q] = HEAD
-		for i in [2, 4]:
-			for q in _line_cells(at.call(-i, -1), at.call(-i - 1, 1)):
+				var across := Vector2(q).dot(n)
+				cells[q] = HEAD_DARK if across > 1.0 else HEAD
+		for i in [3, 7]:
+			for q in _line_cells(at.call(-i, -2.5), at.call(-i - 2.0, 2.5)):
 				cells[q] = TIP
+		cells[Vector2i.ZERO] = TIP
+		cells[at.call(-1.0, 0.0)] = TIP
 	elif bomb:
-		# A round charge behind a short spike replaces the head.
-		var core: Vector2i = at.call(-2.0, 0.0)
-		for y in range(-1, 2):
-			for x in range(-1, 2):
-				cells[core + Vector2i(x, y)] = HEAD
-		cells[core + Vector2i(-1, -1)] = TIP
+		# Round explosive charge behind a bright spark tip, shaded for depth.
+		var core := d * -4.2
+		for y in range(-9, 10):
+			for x in range(-9, 10):
+				var v := Vector2(x, y) - core
+				var dist := v.length()
+				if dist <= 3.35:
+					var lit := v.dot(Vector2(-0.7, -0.7))
+					if dist <= 1.4 and lit > 0.25:
+						cells[Vector2i(x, y)] = TIP
+					elif lit < -1.1:
+						cells[Vector2i(x, y)] = HEAD_DARK
+					else:
+						cells[Vector2i(x, y)] = HEAD
+		# Bright lit fuse spark right at the arrow tip.
+		cells[at.call(-0.8, 0.0)] = HEAD
+		cells[Vector2i.ZERO] = TIP
 	else:
-		# Triangle head: every pixel center between the tip and two barbs at ±45°.
-		var barb := 2.4 / sqrt(2.0)
-		var left: Vector2i = at.call(-barb, barb)
-		var right: Vector2i = at.call(-barb, -barb)
-		for y in range(-3, 4):
-			for x in range(-3, 4):
-				if _in_triangle(Vector2i(x, y), Vector2i.ZERO, left, right):
-					cells[Vector2i(x, y)] = HEAD
-	cells[Vector2i.ZERO] = TIP if not bomb else HEAD
+		# Swept barbed broadhead with bright lit upper bevel and shaded lower bevel.
+		var left: Vector2i = at.call(-6.0, -3.5)
+		var right: Vector2i = at.call(-6.0, 3.5)
+		var notch: Vector2i = at.call(-4.2, 0.0)
+		for y in range(-8, 9):
+			for x in range(-8, 9):
+				var p := Vector2i(x, y)
+				if _in_triangle(p, Vector2i.ZERO, left, notch) or _in_triangle(p, Vector2i.ZERO, notch, right):
+					var across := Vector2(p).dot(n)
+					if across < -0.5:
+						cells[p] = TIP
+					elif across > 0.9:
+						cells[p] = HEAD_DARK
+					else:
+						cells[p] = HEAD
+		cells[Vector2i.ZERO] = TIP
+		cells[at.call(-1.0, 0.0)] = TIP
 	return cells
 
 
@@ -663,19 +755,19 @@ func _telegraph(f: Dictionary) -> void:
 		_disc(p, stats.radius, c.lerp(OUTLINE, .45), SPARSE)
 		# The mark at the center grows and blinks faster toward the impact.
 		if fraction < .7 or floori(_clock * 15.0) % 2 == 0:
-			var size := 1 + floori(fraction * 4.0)
+			var size := 2 + floori(fraction * 8.0)
 			var o := _cell(p)
 			for s in size + 1:
 				for corner: Vector2i in [Vector2i(s, size - s), Vector2i(-s, s - size)]:
 					_px(o + corner, light)
 					_px(o + Vector2i(corner.x, -corner.y), light)
 		if f.hero == "storm":
-			for j in 3:
+			for j in 5:
 				var seed := floori(_clock * 15.0) * 7 + j
 				var at: Vector2 = Vector2.from_angle(_noise(seed) * TAU) * stats.radius
-				_bolt(p + at * .82, p + at * 1.06, seed, light, 1.5)
-		_ring(p, stats.radius, 1, c, angle)
-		_ring(p, stats.radius * (1 - fraction), 1, light, angle)
+				_bolt(p + at * .80, p + at * 1.07, seed, light, 2.8)
+		_ring(p, stats.radius, 2, c, angle)
+		_ring(p, stats.radius * (1 - fraction), 2, light, angle)
 
 
 func _effect(e: Dictionary, t: float, age: float) -> void:
@@ -705,10 +797,10 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 		"mob_hit", "mob_down":
 			var down: bool = e.type == "mob_down"
 			if flash:
-				_spark(p, c, 4 if down else 2, Color.WHITE)
+				_spark(p, c, 8 if down else 4, Color.WHITE)
 			if not down:
 				# A short crossed cut, without a label or full-screen shake.
-				var cut := Vector2(1, -1) * (1.0 + 2.0 * k) * U
+				var cut := Vector2(1, -1) * (2.0 + 4.0 * k) * U
 				_line(p - cut, p + cut, _tone(c, fade))
 				return
 			var boss: bool = e.kind == "queen"
@@ -721,21 +813,21 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				for shift in _wrap(p, size):
 					var center := p + shift
 					if fade > .38:
-						_ring(center, (k + .14) * size, 2 if flash else 1, _tone(enamel, fade),
+						_ring(center, (k + .14) * size, 4 if flash else 2, _tone(enamel, fade),
 								0, PI, 6 if boss else 3, t + e.actor)
 					for i in (12 if boss else 4):
 						var ray := Vector2.from_angle(i * TAU / (12 if boss else 4) + .65)
 						var at := center + ray * size * k
-						var tip := at + ray.rotated(t * 4) * (8 if boss else 4) * U * fade
+						var tip := at + ray.rotated(t * 4) * (16 if boss else 8) * U * fade
 						_line(at, tip, _tone(enamel, fade))
-						_px(_cell(at), _tone(Paint.PALE, fade))
+						_px(_cell(at), _tone(Paint.PALE, fade), 2, 2)
 			c = enamel.lerp(c, .32)
 		"shield_break":
 			c = WARD
 			size = 52.0
 			amount = 9
 			if fade > .3:
-				_ring(p, 31.0 + k * 18.0, 1, Paint.PALE if flash else WARD, 0, PI, 8, t * .5)
+				_ring(p, 31.0 + k * 18.0, 2, Paint.PALE if flash else WARD, 0, PI, 8, t * .5)
 		"explosion", "kill":
 			var kind: String = e.get("kind", "")
 			var angle: float = e.get("dir", Vector2.RIGHT).angle()
@@ -745,16 +837,16 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				var q := p + shift
 				if flash:
 					_disc(q, size * (.45 if e.type == "explosion" else .2), Paint.PALE)
-					_spark(q, Paint.PALE, 6 if e.type == "kill" else 3, Color.WHITE)
+					_spark(q, Paint.PALE, 12 if e.type == "kill" else 6, Color.WHITE)
 					continue
-				_ring(q, maxf(U, size * (.27 + .73 * k)), 1 + roundi(2.0 * fade), _tone(c, fade), angle)
+				_ring(q, maxf(U, size * (.27 + .73 * k)), 2 + roundi(4.0 * fade), _tone(c, fade), angle)
 				if fade > .35:
-					_ring(q, maxf(U, size * (.22 + .58 * k)), 1, c.lerp(Paint.PALE, .6), angle)
+					_ring(q, maxf(U, size * (.22 + .58 * k)), 2, c.lerp(Paint.PALE, .6), angle)
 				if kind == "storm" and fade > .3:
-					for j in 5:
-						var seed := floori(age * 15.0) * 5 + j
-						var ray := Vector2.from_angle(j * TAU / 5.0 + _noise(seed) * .9)
-						_bolt(q + ray * size * .15, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 2.0)
+					for j in 7:
+						var seed := floori(age * 15.0) * 7 + j
+						var ray := Vector2.from_angle(j * TAU / 7.0 + _noise(seed) * .8)
+						_bolt(q + ray * size * .14, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 3.6)
 			if flash:
 				return
 		"melee", "echo":
@@ -762,48 +854,53 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			var sweep := float(e.get("radius", 78.0))
 			var r := sweep * (.73 + k * .27)
 			for shift in _wrap(p, sweep):
-				_ring(p + shift, r, 1 + roundi(2.0 * fade), _tone(c, fade), a + t * .5, .96 - t * .5)
+				_ring(p + shift, r, 2 + roundi(4.0 * fade), _tone(c, fade), a + t * .5, .96 - t * .5)
 				if fade > .5:
-					_ring(p + shift, r + U, 1, Paint.PALE, a + t * .5, .7 - t * .5)
+					_ring(p + shift, r + 2.0 * U, 2, Paint.PALE, a + t * .5, .7 - t * .5)
 			return
 		"dash", "boost", "jump":
 			size = 25.0 if e.type == "jump" else 48.0
-			amount = 9
+			amount = 11
 		"catch", "clash":
 			size = 42.0
 			if flash:
-				_spark(p, Paint.PALE, 3, Color.WHITE)
-			_ring(p, 3.0 + 31.0 * k, 1, _tone(c, fade))
+				_spark(p, Paint.PALE, 6, Color.WHITE)
+			_ring(p, 3.0 + 31.0 * k, 2, _tone(c, fade))
 			c = Paint.PALE
 		"chest_open", "chest_spawn":
-			amount = 5 if e.get("physical", false) else 17
+			amount = 5 if e.get("physical", false) else 20
 			size = 49.0
 			if age < FLASH * 2.0:
-				_spark(p, c, 4)
+				_spark(p, c, 8)
 		"crack":
 			c = SHARD
 			size = 36.0
-			amount = 14
+			amount = 18
 			rise = -70.0
 			if flash:
-				_spark(p, Paint.PALE, 3, Color.WHITE)
+				_spark(p, Paint.PALE, 6, Color.WHITE)
 		"impact":
 			size = 26.0
 			if flash:
-				_spark(p, c.lerp(Paint.PALE, .5), 1)
+				_spark(p, c.lerp(Paint.PALE, .5), 3)
 		_: size = 26.0
 	if not motion:
-		amount = 3
-	# Square motes: two pixels wide while fresh, one pixel as they cool.
+		amount = 4
+	# Crisp pixel motes: 3×3 with lit core while fresh, 2×2 mid-life, 1×1 as they cool.
 	for i in amount:
 		var d := Vector2.from_angle(float(i) * 2.39996 + p.x) * size * (.45 + .55 * fposmod(7.1 * i, 1.0))
 		if e.type in ["jump", "boost"]:
 			d.y *= .29
 		var q := p + d * k + Vector2(0, 25 * t * t - rise * t)
 		var ink := _tone(Paint.PALE if i % 4 == 0 else c, fade)
-		if fade > .5:
-			_px(_cell(q - d * .22 * fade), ink.lerp(OUTLINE, .35))
-		if fade > .55 and i % 3 != 2:
-			_px(_cell(q), ink, 2, 2)
+		if fade > .45:
+			var trail := _cell(q - d * .20 * fade)
+			_px(trail, ink.lerp(OUTLINE, .4), 2 if fade > .65 else 1, 2 if fade > .65 else 1)
+		var cell := _cell(q)
+		if fade > .62 and i % 3 != 2:
+			_px(cell - Vector2i(1, 1), ink, 3, 3)
+			_px(cell, Paint.PALE)
+		elif fade > .32 and i % 3 != 2:
+			_px(cell, ink, 2, 2)
 		else:
-			_px(_cell(q), ink)
+			_px(cell, ink)

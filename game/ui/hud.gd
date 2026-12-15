@@ -2,6 +2,7 @@ extends "res://ui/palette.gd"
 
 const Rules := preload("res://sim/rules.gd")
 const Effects := preload("res://render/effects.gd")
+const PixelScreen := preload("res://render/pixel_screen.gd")
 ## Specials go first in the quiver, so the notice says what the next shot does.
 const LOOT_NAMES := {"normal":"+2 FLECHAS", "bolt":"PRÓXIMO TIRO: RAIO", "bomb":"PRÓXIMO TIRO: BOMBA",
 		"drill":"PRÓXIMO TIRO: BROCA", "shield":"ESCUDO"}
@@ -128,9 +129,10 @@ func _draw() -> void:
 			_taken.append(Rect2(feet - Vector2(8 * zoom, h), Vector2(16 * zoom, h)))
 			if f.get("charging", false) or f.action == "aim":
 				# Keep the marker and its black outline visible under every tag.
+				var ratio := PixelScreen.UNIT / PX
 				for cell in Effects.aim_cells(f, Effects.aim_step(f)):
-					var origin := Vector2(cell - Vector2i.ONE * Effects.AIM_RADIUS)
-					_taken.append(Rect2(origin, Vector2.ONE * Effects.AIM_TILE).grow(1))
+					var origin := Vector2(cell - Vector2i.ONE * Effects.AIM_RADIUS) * ratio
+					_taken.append(Rect2(origin, Vector2.ONE * Effects.AIM_TILE * ratio).grow(1))
 	for c: Dictionary in state.chests:
 		if c.get("open", false):
 			_taken.append(Rect2(_screen(c.pos) - Vector2(5, 5), Vector2(11, 11)))

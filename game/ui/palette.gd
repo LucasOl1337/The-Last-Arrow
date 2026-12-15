@@ -5,6 +5,8 @@ extends Control
 ## call px_space() at the start of _draw and use whole pixel coordinates.
 const VIEW := Rect2(0, 0, 1600, 900)
 const GRID := Vector2i(480, 270)
+## Scale from 960×540 baked UI textures onto the 480×270 logical UI grid.
+const ART_SCALE := 0.5
 ## Arena units per interface pixel.
 const PX := 1600.0 / 480.0
 const GOLD := Color("ffd783")
@@ -290,10 +292,14 @@ func divider(cx: float, y: float, half: int, color := GOLD) -> void:
 	gem(Vector2(cx, y), 1, color)
 
 
-## Character portrait baked for cards (26 px) or rows (16 px).
+## Draws a baked 960×540 UI pixel-art texture onto the 480×270 logical UI grid.
+func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
+	draw_texture_rect(tex, Rect2(at.round(), tex.get_size() * ART_SCALE), false, tint)
+
+
+## Character portrait baked at 2x UI density (52 px for 26-unit cards, 32 px for 16-unit rows).
 func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> void:
-	var tex: Texture2D = FACES[hero][1 if small else 0]
-	draw_texture(tex, at.round(), tint)
+	art(FACES[hero][1 if small else 0], at, tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake the archers as pixel art at their final size on the 480x270 arena canvas.
+"""Bake the archers as pixel art at their final size on the 960x540 arena canvas.
 
 Reads the large sheets from tools/cast.mjs (game/art/cast + game/render/cast_atlas.gd)
 and writes game/art/cast_px/<hero>.png and game/art/cast_px/atlas.gd.
@@ -25,21 +25,21 @@ SOURCE_ART = ROOT / "game/art/cast"
 OUT = ROOT / "game/art/cast_px"
 HEROES = ["mizu", "storm"]
 
-# Arena pixels per arena unit (480 / 1600) and the on-screen heights cast.gd used.
-UNIT = 0.3
+# Arena pixels per arena unit (960 / 1600) and the on-screen heights cast.gd used.
+UNIT = 0.6
 SPRITE_HEIGHT = 72.0
 HEIGHTS = {"mizu": 79.0, "storm": 71.0}
 # Crouching Unity heroes were squashed to fit the low collider (rules.gd LOW.y = 19).
 LOW_HALF = 19.0
 SQUASHED_CROUCH = {"mizu", "storm"}
-SHEET_WIDTH = 256
+SHEET_WIDTH = 512
 # Share of a cell the source must fill to become a pixel, and the weaker share
 # that still keeps a thin bow or arrow connected between two solid pixels.
-COVERAGE = 0.42
-BRIDGE = 0.2
+COVERAGE = 0.40
+BRIDGE = 0.16
 # The source outline is redrawn at the new size, so its dark pixels along the
 # silhouette count less. Otherwise thin bows turn into dark blobs.
-LINE_WEIGHT = 0.4
+LINE_WEIGHT = 0.36
 
 # Hand-picked palette per hero. Each material lists its output shades and the source
 # colors that map to each shade; boost favours small features (face, eyes, accent)
@@ -49,26 +49,32 @@ STYLE = {
 	"mizu": {
 		"line": 0.09, "ink": "0d0a12",
 		"materials": [
-			("hair", 0.9, False, [("1f1d2c", ["080508", "181621"]), ("3a3b53", ["2a2b39"])]),
-			("red", 1.0, False, [("6c1219", ["4b0a0c", "601a1b"]), ("c0242c", ["8a0c12", "c01f22"])]),
-			("kimono", 1.0, False, [("284a7e", ["274065"]), ("4a78ae", ["35597f"])]),
-			("skin", 1.6, False, [("a5604b", ["80493b", "af6a56"]), ("eaa97f", ["ce8a66", "e1a87f"])]),
-			("cloth", 1.1, False, [("8f8b96", ["887d79", "afafb0"]), ("e6eef0", ["d3e0e4"])]),
-			("glow", 1.4, False, [("2274e6", ["175eb8", "207def"]), ("86dcff", ["55adeb", "79dbf9"])]),
-			("visor", 3.0, True, [("f29a36", ["d08838"])]),
-			("ghost", 1.0, False, [("b4404a", ["96544e", "ae6662", "843630", "903c3c"]), ("e8857e", ["d88c7c"])]),
+			("hair", 0.95, False, [("181624", ["080508", "14121d", "1c1a28"]), ("34364e", ["282a3b", "34364a"])]),
+			("wood", 1.15, False, [("5c2f20", ["3c2016", "562c1e", "6a3622"]), ("945838", ["7c442a", "925436"])]),
+			("red", 1.0, False, [("7c141d", ["4b0a0c", "600e14", "6e1218"]),
+				("c4242d", ["8a0c12", "9c3638", "b81c22", "c82428"])]),
+			("kimono", 1.05, False, [("213c68", ["1a3052", "243c60"]), ("39659b", ["2e527e", "355b84"]),
+				("5c8ec4", ["44709e", "5684b4"])]),
+			("skin", 1.5, False, [("ad6750", ["9c5d4a", "b26e58"]), ("ebb086", ["ce8e6a", "e1a87f", "ecc09c"])]),
+			("cloth", 1.25, False, [("e8f0f4", ["aeb8c2", "c8d4dc", "dce6ec"])]),
+			("glow", 1.45, False, [("1e74e8", ["175eb8", "207def"]), ("84dfff", ["55adeb", "79dbf9", "a8eeff"])]),
+			("visor", 1.45, True, [("f29a36", ["c87e2e", "d88c38", "f09c3a"])]),
+			("ghost", 1.0, False, [("e47a74", ["bc5c58", "d8847a"])]),
 		],
 	},
 	"storm": {
 		"line": 0.10, "ink": "0b0c1c",
 		"materials": [
-			("navy", 0.9, False, [("1b1d45", ["0c0c1e", "1b1c46", "302b37"]), ("2e3b86", ["2b336d", "334799"])]),
-			("steel", 1.0, False, [("58698f", ["475376", "667899"]), ("8aa5c8", ["7f9dbf"])]),
-			("blue", 1.1, False, [("276ad2", ["1856ce", "3669b0", "2d7dd9"])]),
-			("skin", 1.6, False, [("8c5c5c", ["70525e", "956460"]), ("d6a28e", ["a57d78", "b29893", "e2af97"])]),
-			("glow", 1.3, False, [("44bdf2", ["34a7ea", "6dd1f5"]), ("9af2fb", ["7df2fa"])]),
-			("silver", 1.2, False, [("e2f5fa", ["d4f1f8"])]),
-			("trail", 0.9, False, [("9aaac8", ["a29696", "a29c9c", "a8aeba", "a8a8b4"])]),
+			("navy", 0.95, False, [("16183b", ["0c0c1e", "181940", "222248"]),
+				("283476", ["282f68", "303d82"]), ("3c54a6", ["384e9a", "405ca8"])]),
+			("steel", 1.05, False, [("56688e", ["475376", "647698"]), ("86a2c6", ["7c96bc", "8fa8ca"]),
+				("b6d0e8", ["a4bed8", "b8cde0"])]),
+			("blue", 1.15, False, [("1e5fd0", ["144ec4", "1e60cc"]), ("388ef0", ["2a7de0", "388ce8"])]),
+			("skin", 1.55, False, [("8c5a58", ["70505a", "8e5e5c"]), ("c48c78", ["a6786e", "bc8c7c"]),
+				("e8b69e", ["d6a490", "e6b69e"])]),
+			("glow", 1.35, False, [("48c6f6", ["2caae8", "56ccf4", "6dd6f8"]), ("9ef4ff", ["7ef2fa", "98f6ff"])]),
+			("silver", 1.2, False, [("e6f6fc", ["cceaf4", "d8f2f8", "eaf8fc"])]),
+			("trail", 0.9, False, [("96a6c2", ["9c9498", "a49ea2", "a8aeba"])]),
 		],
 	},
 }
@@ -228,7 +234,7 @@ def convert(weight: np.ndarray, index: np.ndarray, frame: list, sx: float, sy: f
 	blur_m = np.zeros((th, tw))
 	for dy in range(3):
 		for dx in range(3):
-			w = (4.0, 1.0, 0.5)[abs(dy - 1) + abs(dx - 1)]
+			w = (8.0, 1.0, 0.25)[abs(dy - 1) + abs(dx - 1)]
 			same = (pmat[dy:dy + th, dx:dx + tw] == material) & psolid[dy:dy + th, dx:dx + tw]
 			blur_t += w * same * pt[dy:dy + th, dx:dx + tw]
 			blur_m += w * same * pm[dy:dy + th, dx:dx + tw]
