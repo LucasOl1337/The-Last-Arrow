@@ -157,6 +157,9 @@ func _test_versus_setup_and_variants() -> void:
 	await _pad(JOY_BUTTON_X)
 	_check(int(menu.config.teams[0]) == t0_before, "Botão X no controle alterna time em Equipes")
 
+	_check(not menu.items.any(func(i): return i.id == "map"), "Sem seletor de arena nas regras")
+	await _tap(KEY_F5)
+	_check(menu.page == "arena" and menu.focus == "go", "Etapa própria de arena")
 	# Cycle all 11 arenas + rift1 and ensure redraw succeeds for every arena
 	var seen_maps := {}
 	for _i in Palette.MAPS.size():
@@ -167,6 +170,12 @@ func _test_versus_setup_and_variants() -> void:
 	for req_map in ["forge", "court", "moon", "vessel", "abyss"]:
 		_check(seen_maps.has(req_map), "Nova arena %s acessível em Montar Partida" % req_map)
 
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	var selected := menu.config.duplicate(true)
+	await _pad(JOY_BUTTON_B)
+	await _tap(KEY_F5)
+	_check(menu.page == "arena" and menu.config == selected and selected.map == "totem", "Templo e grupo mantidos ao voltar")
+	await _tap(KEY_ESCAPE)
 	# Cycle twice on P1
 	var seen_heroes := {}
 	for _i in 4:
@@ -219,6 +228,7 @@ func _test_versus_setup_and_variants() -> void:
 	menu.config.humans = 1
 	menu.config.bots = 1
 	await _tap(KEY_F5)
+	await _tap(KEY_ENTER)
 	_step(Rules.COUNTDOWN + 5)
 	_check(app.mode == "playing" and app.state.mode == "warlord" and app.state.map == "abyss",
 			"Partida de Cálice no Abismo do Cataclismo iniciada pelo menu")
@@ -366,12 +376,14 @@ func _test_lan_2_heroes_11_arenas() -> void:
 	menu._activate("host")
 	await _frame()
 	_check(menu.page == "setup" and menu.host_setup, "Entrar na configuração de Duelo em Rede")
+	await _tap(KEY_F5)
 	var lan_maps := {}
 	for _i in Protocol.MAPS.size():
 		lan_maps[menu.config.map] = true
 		menu._adjust("map", 1)
 		await _frame()
 	_check(lan_maps.size() == 11, "Todas as 11 arenas disponíveis no Duelo em Rede (%d)" % lan_maps.size())
+	await _tap(KEY_ESCAPE)
 	var lan_heroes := {}
 	for _i in 4:
 		lan_heroes[menu.config.characters[0]] = true

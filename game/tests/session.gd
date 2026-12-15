@@ -130,6 +130,8 @@ func _menus() -> void:
 
 func _match() -> void:
 	await _tap(KEY_F5)
+	_check(app.menu.page == "arena", "F5 avança sem iniciar")
+	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 20)
 	_check(app.mode == "playing" and app.state.phase == "playing" and not app.menu.visible, "F5 inicia")
 	await _tap(KEY_C)

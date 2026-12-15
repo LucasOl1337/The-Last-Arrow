@@ -364,12 +364,12 @@ func _setup() -> void:
 	await _taps([JOY_BUTTON_RIGHT_SHOULDER, DOWN, RIGHT])
 	_check(menu.focus == "p1" and menu.config.characters[1] == _other(original[1])
 			and menu.config.characters[0] == original[0], "controle ainda escolhe o bot")
-	await _taps([LEFT, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT, RIGHT, RIGHT])
+	await _taps([LEFT, JOY_BUTTON_LEFT_SHOULDER, DOWN, RIGHT, RIGHT, RIGHT])
 	_check(menu.config.humans == 4 and menu.config.bots == 0, "quatro assentos")
 	await _taps([START])
 	_check(menu.visible and menu._distribution.missing == 2, "impedir início com assentos sem controle")
 	await _frame("setup-missing")
-	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START])
+	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START, YES])
 	_check(app.mode == "playing" and not menu.visible and not app.players.uses_mouse(), "iniciar somente com controles")
 	_check(app.players.current_distribution().pads == [PS, XBOX] and app.hud.families == ["ps","xbox"], "P1 e P2 mistos")
 	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "storm" and app.state.fighters[1].hero == "storm", "duelo escolhido")
@@ -502,7 +502,7 @@ func _finish() -> void:
 
 
 func _solo() -> void:
-	await _taps([UP, UP, YES, LEFT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, LEFT, START], REPLACEMENT)
+	await _taps([UP, UP, YES, LEFT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, LEFT, START, YES], REPLACEMENT)
 	_check(app.mode == "playing" and app.active_config.humans == 1 and app.players.pad_slot(REPLACEMENT) == 0, "solo pelo controle")
 	_step(Rules.COUNTDOWN + 2)
 	_press(JOY_BUTTON_BACK, REPLACEMENT)
@@ -521,7 +521,7 @@ func _four_pads() -> void:
 	_connect_pad(PS, true)
 	_connect_pad(THIRD, true)
 	await _taps([BACK, UP, UP, YES, RIGHT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER,
-			DOWN, DOWN, RIGHT, RIGHT, RIGHT], REPLACEMENT)
+			DOWN, RIGHT, RIGHT, RIGHT], REPLACEMENT)
 	var ids := [REPLACEMENT, XBOX, PS, THIRD]
 	_check(menu.page == "setup" and menu._distribution.pads == ids and menu.config.bots == 0, "montar partida de quatro")
 	var original: Array = menu.config.characters.duplicate()
@@ -558,7 +558,7 @@ func _four_pads() -> void:
 	_press(LEFT, REPLACEMENT)
 	_check(menu.config.characters == original, "restaurar escolhas de quatro jogadores")
 	await _frame("setup-four")
-	await _taps([START], REPLACEMENT)
+	await _taps([START, YES], REPLACEMENT)
 	_check(app.state.fighters.size() == 4 and app.hud.families == ["ps","xbox","ps","xbox"] and app.hud.triggers,
 			"quatro controles mistos identificados")
 	_check(app.hud.power_family(0) == "ps" and app.hud.power_family(1) == "xbox"

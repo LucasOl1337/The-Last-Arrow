@@ -24,7 +24,7 @@ const PAGE_FOCUS := {
 	"title": "play", "setup": "go", "settings": "layout", "guide": "back",
 	"pause": "continue", "result": "again", "lan": "host", "waiting": "back",
 	"confirm": "back", "credits": "back", "test_pad": "back",
-	"variants": "v_0",
+	"variants": "v_0", "arena": "go",
 }
 signal command(action: String)
 var page := "title"
@@ -302,6 +302,7 @@ func _draw() -> void:
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
+		"arena": _arena_page()
 		"variants": _variants_page()
 		"settings": _settings()
 		"test_pad":
@@ -441,8 +442,8 @@ func _setup() -> void:
 	else:
 		_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
 		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 116)
-		_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 134)
-	_map_preview(Rect2(left, 94, 178, 82))
+		write("Arena depois dos arqueiros", left, 87, MUTED)
+	_landmark(Rect2(left, 94, 178, 82))
 	if coop:
 		_row("humans", "Jogadores locais", str(config.humans), Rect2(left, 181, 178, 15), 60)
 		_row("expedition", "Expedição", EXPEDITION_LABELS[campaign_expedition], Rect2(left, 199, 178, 15), 102)
@@ -530,7 +531,7 @@ func _setup() -> void:
 		gem(Vector2(r.end.x - 19, y0), 1, ink)
 	if dy:
 		_present_archers()
-	var ready_text := "Criar sala" if host_setup else "Assistir" if config.humans == 0 else "Começar"
+	var ready_text := "Começar" if coop else "Escolher arena"
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
 	if needs > 0:
 		ready_text = "Falta 1 controle" if needs == 1 else "Faltam %d controles" % needs
@@ -548,14 +549,14 @@ func _setup() -> void:
 		_button("guide", "Como jogar", Rect2(84, 240, 70, 18))
 	_button("go", ready_text, Rect2(337, 238, 120, 21), true)
 	if using_pad and not status:
-		# Start begins the match from anywhere on this page.
+		# Start advances one page.
 		pad_glyph("menu", Vector2(357, 248), pad_family)
 		var pad_tip := [["lb", "Regras"], ["rb", "Arqueiros"]]
 		if config.mode == "team_deathmatch":
 			pad_tip.append(["x", "Time"])
 		hints(pad_tip, 212 if not coop and not host_setup else 162, 253, pad_family, LEFT)
 	else:
-		var tip_str := status if status else ("T: Time  ·  F5: Iniciar" if config.mode == "team_deathmatch" else "F5 · Iniciar")
+		var tip_str := status if status else ("T: Time  ·  F5: Avançar" if config.mode == "team_deathmatch" else "F5 · Avançar")
 		write(tip_str, 212 if not coop and not host_setup else 162, 253, RED if status else PALE)
 
 
@@ -598,26 +599,24 @@ func _present_archers() -> void:
 	_preview.present({"phase":"preview","fighters":actors,"echoes":[]}, _clock if prefs.motion else 0.0)
 
 
-## Thumbnail of the chosen arena, baked from the game's backdrop and platforms.
-func _map_preview(r: Rect2) -> void:
-	if config.map in Campaign.NAMES:
-		var origin := r.get_center() - Vector2(80, 36)
-		box(r, DARK, EDGE)
-		draw_texture_rect(BACKDROPS[Campaign.THEMES[config.map]], Rect2(origin, Vector2(160, 72)), false, Color(.63, .75, .8))
-		var rows: Array = Campaign.Maps.LAYOUTS[config.map]
-		for y in rows.size():
-			for x in rows[y].length():
-				var tile: String = rows[y][x]
-				if tile in Campaign.Maps.KINDS:
-					var ink := HINT if tile == "#" else GOLD if tile == "x" else PALE
-					fill(origin.x + x * 5, origin.y + y * 4, 5, 3, ink)
-		return
-	var image: Texture2D = card_for(config.map)
-	var size := image.get_size() * ART_SCALE
-	var at := (r.get_center() - size * .5).floor()
-	box(r, DARK, Color("72948780"))
-	box(Rect2(at - Vector2.ONE, size + Vector2(2, 2)), INK, Color(GOLD, .35))
-	art(image, at)
+## Only the background painting, never a playable layout or its thumbnail.
+func _landmark(r: Rect2) -> void:
+	var theme: String = Campaign.THEMES.get(config.map, config.map)
+	box(r.grow(1), INK, GOLD)
+	draw_texture_rect(backdrop_for(theme), r, false)
+
+
+func _arena_page() -> void:
+	var choices: Array = Protocol.MAPS if host_setup else MAPS.keys()
+	var index := choices.find(config.map)
+	_heading("Escolha a arena", "%s   /   %d participantes" % [MODES[config.mode], config.humans + config.bots])
+	_landmark(Rect2(120, 60, 240, 135))
+	for i in choices.size():
+		gem(Vector2(240 + (i - (choices.size() - 1) * .5) * 12, 186), 3 if i == index else 2, GOLD if i == index else TEXT, i != index)
+	_row("map", "%02d / %02d" % [index + 1, choices.size()], MAPS[config.map], Rect2(105, 201, 270, 22), 204)
+	_button("back", "Voltar", Rect2(23, 236, 70, 22))
+	_button("go", "Criar sala" if host_setup else "Assistir" if not config.humans else "Começar", Rect2(337, 236, 120, 22), true)
+	write(status if status else "Esquerda e direita para escolher", 215, 251, RED if status else PALE, 1, CENTER)
 
 
 func _settings() -> void:
@@ -871,9 +870,10 @@ func _adjust(id: String, direction: int) -> void:
 			_:
 				prefs[id] = not prefs[id]
 		command.emit("preferences")
+	elif page == "arena" and id == "map":
+		config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
 	elif page == "setup":
 		match id:
-			"map": config.map = _cycle(Protocol.MAPS if host_setup else MAPS.keys(), config.map, direction)
 			"mode":
 				if _is_coop_config():
 					var cur_tier := clampi(int(config.get("difficulty_tier", 1 if bool(config.get("hardcore", false)) else 0)), 0, 2)
@@ -932,7 +932,7 @@ func _back() -> void:
 		"pause": command.emit("continue")
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
-		"variants": open("setup")
+		"variants", "arena": open("setup")
 		"waiting": command.emit("cancel_network")
 		"setup": open("lan" if host_setup else "title")
 		"result": command.emit("home")
@@ -949,12 +949,14 @@ func _activate(id: String) -> void:
 		"campaign": _campaign_setup()
 		"guide", "settings", "credits", "lan", "test_pad", "variants": open(id)
 		"host": open("setup")
-		"back", "arch_back": _back()
+		"back": _back()
 		"quit": open("confirm")
 		"go":
 			if not host_setup and _distribution.get("missing", 0) > 0:
 				status = "Conecte os controles ou reduza os jogadores."
 				queue_redraw()
+			elif page == "setup" and not _is_coop_config():
+				open("arena")
 			else:
 				command.emit("host" if host_setup else "start")
 		"ip", "join":
@@ -986,7 +988,11 @@ func _key(action: String) -> void:
 		return
 	if page == "variants" and _variant_key(action):
 		return
-	if action == "quick" and page == "setup":
+	if page == "arena" and action in ["left", "right"]:
+		_set_focus("go")
+		_adjust("map", -1 if action == "left" else 1)
+		return
+	if action == "quick" and page in ["setup", "arena"]:
 		_activate("go")
 		return
 	if action in ["up", "down"]:
