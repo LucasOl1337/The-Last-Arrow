@@ -139,8 +139,8 @@ func _voice_policy(audio: Mixer) -> void:
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
-	# All 32 SFX banks load cleanly and expose distinct streams.
-	_check(Mixer.SFX_BANKS.size() == 32, "Todos os 32 bancos de SFX carregados")
+	# All 52 SFX banks load cleanly and expose distinct streams.
+	_check(Mixer.SFX_BANKS.size() == 52, "Todos os 52 bancos de SFX carregados")
 	for id in Mixer.SFX_BANKS:
 		_check(not audio.streams_for(id).is_empty(), "Banco carregado: " + id)
 	# Simultaneous jump + shoot fire on two distinct voices without queuing.
@@ -177,6 +177,93 @@ func _voice_policy(audio: Mixer) -> void:
 			"Captura protegida sob saturação de vozes")
 	for p in audio._pool:
 		p.stop()
+	audio._next = 0
+
+
+func _rea_banks(audio: Mixer) -> void:
+	var versus := {"mode":"versus", "phase":"playing", "map":"forge",
+			"fighters":[{"hero":"kazan", "id":0, "grounded":true, "alive":true},
+			{"hero":"nyx", "id":1, "grounded":true, "alive":true}]}
+	var routes := [
+		[{"type":"shoot", "actor":0, "kind":"laser"}, "laser_shot", 1],
+		[{"type":"impact", "actor":0, "kind":"laser"}, "laser_bounce", 0],
+		[{"type":"bramble", "actor":0, "kind":"bramble"}, "bramble_grow", 0],
+		[{"type":"prism", "actor":0, "kind":"prism"}, "prism_lock", 0],
+		[{"type":"prism_break", "actor":0, "kind":"prism"}, "prism_shatter", 0],
+		[{"type":"impact", "actor":0, "kind":"trigger"}, "trigger_beep", 0],
+		[{"type":"explosion", "actor":0, "kind":"trigger"}, "trigger_boom", 0],
+		[{"type":"flap", "actor":0}, "wings_flap", 0],
+		[{"type":"orb", "actor":0, "kind":"time_orb"}, "orb_time", 0],
+		[{"type":"orb", "actor":0, "kind":"dark_orb"}, "orb_dark", 0],
+		[{"type":"orb", "actor":0, "kind":"lava_orb"}, "orb_lava", 0],
+		[{"type":"orb", "actor":0, "kind":"space_orb"}, "orb_space", 0],
+		[{"type":"orb", "actor":0, "kind":"chaos_orb"}, "orb_chaos", 0],
+		[{"type":"boost", "actor":0, "kind":"jump_pad"}, "jump_pad", 0],
+		[{"type":"icicle_fall", "actor":-1}, "icicle_fall", 0],
+		[{"type":"switch_toggle", "actor":-1}, "switch_toggle", 0],
+		[{"type":"revive", "actor":0, "target":1}, "revive_chime", 0],
+		[{"type":"mob_down", "actor":0, "kind":"target"}, "trial_target", 0],
+	]
+	for entry: Array in routes:
+		for p in audio._pool:
+			p.stop()
+		audio._next = 0
+		audio.record([entry[0]], versus)
+		var slot: int = entry[2]
+		_check(audio._pool[slot].playing and audio.is_cue(audio._pool[slot].stream, entry[1]),
+				"Rota REA usa banco dedicado: " + String(entry[1]))
+	# Trials victory plays medal_win; new Dark World bosses roar with boss_roar.
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	var trial_view := {"mode":"trials", "phase":"matchover", "map":"moss", "fighters":[{"hero":"mizu", "id":0, "grounded":true, "alive":true}]}
+	audio.record([{"type":"victory", "actor":0}], trial_view)
+	_check(audio._pool[0].playing and audio.is_cue(audio._pool[0].stream, "medal_win"),
+			"Vitória nas Provas toca medal_win")
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	var boss_view := {"mode":"dark_world", "phase":"playing", "round":1, "wave":1, "tick":900,
+			"monsters":[{"kind":"king_reaper", "id":77, "state":"roar"}], "fighters":[]}
+	audio.record([], boss_view)
+	_check(audio._pool[0].playing and audio.is_cue(audio._pool[0].stream, "boss_roar"),
+			"Novo chefe em fase roar toca boss_roar")
+	# Decisive REA cues survive combat voice saturation.
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	audio.play("boss_roar")
+	var roar_stream := audio._pool[0].stream
+	audio.play("revive_chime")
+	var rev_stream := audio._pool[1].stream
+	audio.play("orb_chaos")
+	var chaos_stream := audio._pool[2].stream
+	for i in 28:
+		audio.play("wings_flap")
+	_check(audio._pool[0].playing and audio._pool[0].stream == roar_stream,
+			"boss_roar protegido sob saturação de vozes")
+	_check(audio._pool[1].playing and audio._pool[1].stream == rev_stream,
+			"revive_chime protegido sob saturação de vozes")
+	_check(audio._pool[2].playing and audio._pool[2].stream == chaos_stream,
+			"orb_chaos protegido sob saturação de vozes")
+	# Every new Ogg bank produces audible non-clipping signal through the real mixer.
+	var new_banks := [
+		"laser_shot", "laser_bounce", "bramble_grow", "prism_lock", "prism_shatter",
+		"trigger_beep", "trigger_boom", "wings_flap", "orb_time", "orb_dark",
+		"orb_lava", "orb_space", "orb_chaos", "jump_pad", "icicle_fall",
+		"switch_toggle", "revive_chime", "trial_target", "medal_win", "boss_roar",
+	]
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	for id: String in new_banks:
+		bus.clear_buffer()
+		audio.play(id)
+		await create_timer(.12).timeout
+		var pk := _peak()
+		_check(pk > .008 and pk <= 1.0, "Novo banco Ogg audível e limpo: " + id)
+		for p in audio._pool:
+			p.stop()
 	audio._next = 0
 
 
@@ -231,6 +318,7 @@ func _run() -> void:
 	await _swarm_burst(audio)
 	await _campaign(audio)
 	_voice_policy(audio)
+	await _rea_banks(audio)
 	var cursor := audio._next
 	var front := audio._front
 	prefs.muted = true

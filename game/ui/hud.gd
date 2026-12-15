@@ -189,7 +189,7 @@ func _draw() -> void:
 	elif state.phase == "roundover":
 		_round()
 	elif state.phase == "playing":
-		var caption: String = MAPS.get(state.map, state.map)
+		var caption: String = map_title(state.map)
 		if LEVEL_NAMES.has(state.get("level", "")):
 			caption += "   ·   " + LEVEL_NAMES[state.level]
 		var no_limit: bool = "NoTimeLimit" in state.get("variants_active", [])
@@ -366,10 +366,14 @@ func _campaign() -> void:
 		elif not active_boss.is_empty():
 			var btitle: String = Bosses.TITLES.get(active_boss.kind, "Chefe")
 			caption = "%s   ·   %d / 3   ·   %d/%d HP" % [btitle, int(active_boss.get("phase", 1)), int(active_boss.hp), int(active_boss.get("max_hp", active_boss.hp))]
-			if active_boss.kind == "queen" and active_boss.state == "windup":
-				caption += "   ·   " + {"fan":"Leque", "ring":"Anel", "brood":"Enxame",
-						"dive":"Mergulho", "spiral":"Espiral"}.get(active_boss.pattern_name, "")
-			elif active_boss.state == "stun":
+			if active_boss.get("state", "") == "windup":
+				var pname: String = String(active_boss.get("pattern_name", ""))
+				var pmap := {"fan":"Leque", "ring":"Anel", "brood":"Enxame",
+						"dive":"Mergulho", "spiral":"Espiral", "beam":"Feixe Astral",
+						"bombs":"Bombas", "slam":"Esmagamento", "tentacles":"Tentáculos"}
+				if pmap.has(pname):
+					caption += "   ·   " + pmap[pname]
+			elif active_boss.get("state", "") == "stun":
 				caption += "   ·   Atordoado"
 		elif not state.hardcore and state.remaining > 76.0 and state.remaining <= 80.0:
 			caption = _tactic()

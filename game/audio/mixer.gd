@@ -136,6 +136,86 @@ const SFX_BANKS := {
 	"curtain": [
 		preload("res://audio/clips/sfx/curtain_1.ogg"),
 	],
+	"laser_shot": [
+		preload("res://audio/clips/sfx/laser_shot_1.ogg"),
+		preload("res://audio/clips/sfx/laser_shot_2.ogg"),
+	],
+	"laser_bounce": [
+		preload("res://audio/clips/sfx/laser_bounce_1.ogg"),
+		preload("res://audio/clips/sfx/laser_bounce_2.ogg"),
+	],
+	"bramble_grow": [
+		preload("res://audio/clips/sfx/bramble_grow_1.ogg"),
+		preload("res://audio/clips/sfx/bramble_grow_2.ogg"),
+	],
+	"prism_lock": [
+		preload("res://audio/clips/sfx/prism_lock_1.ogg"),
+		preload("res://audio/clips/sfx/prism_lock_2.ogg"),
+	],
+	"prism_shatter": [
+		preload("res://audio/clips/sfx/prism_shatter_1.ogg"),
+		preload("res://audio/clips/sfx/prism_shatter_2.ogg"),
+	],
+	"trigger_beep": [
+		preload("res://audio/clips/sfx/trigger_beep_1.ogg"),
+		preload("res://audio/clips/sfx/trigger_beep_2.ogg"),
+	],
+	"trigger_boom": [
+		preload("res://audio/clips/sfx/trigger_boom_1.ogg"),
+		preload("res://audio/clips/sfx/trigger_boom_2.ogg"),
+	],
+	"wings_flap": [
+		preload("res://audio/clips/sfx/wings_flap_1.ogg"),
+		preload("res://audio/clips/sfx/wings_flap_2.ogg"),
+	],
+	"orb_time": [
+		preload("res://audio/clips/sfx/orb_time_1.ogg"),
+		preload("res://audio/clips/sfx/orb_time_2.ogg"),
+	],
+	"orb_dark": [
+		preload("res://audio/clips/sfx/orb_dark_1.ogg"),
+		preload("res://audio/clips/sfx/orb_dark_2.ogg"),
+	],
+	"orb_lava": [
+		preload("res://audio/clips/sfx/orb_lava_1.ogg"),
+		preload("res://audio/clips/sfx/orb_lava_2.ogg"),
+	],
+	"orb_space": [
+		preload("res://audio/clips/sfx/orb_space_1.ogg"),
+		preload("res://audio/clips/sfx/orb_space_2.ogg"),
+	],
+	"orb_chaos": [
+		preload("res://audio/clips/sfx/orb_chaos_1.ogg"),
+		preload("res://audio/clips/sfx/orb_chaos_2.ogg"),
+	],
+	"jump_pad": [
+		preload("res://audio/clips/sfx/jump_pad_1.ogg"),
+		preload("res://audio/clips/sfx/jump_pad_2.ogg"),
+	],
+	"icicle_fall": [
+		preload("res://audio/clips/sfx/icicle_fall_1.ogg"),
+		preload("res://audio/clips/sfx/icicle_fall_2.ogg"),
+	],
+	"switch_toggle": [
+		preload("res://audio/clips/sfx/switch_toggle_1.ogg"),
+		preload("res://audio/clips/sfx/switch_toggle_2.ogg"),
+	],
+	"revive_chime": [
+		preload("res://audio/clips/sfx/revive_chime_1.ogg"),
+		preload("res://audio/clips/sfx/revive_chime_2.ogg"),
+	],
+	"trial_target": [
+		preload("res://audio/clips/sfx/trial_target_1.ogg"),
+		preload("res://audio/clips/sfx/trial_target_2.ogg"),
+	],
+	"medal_win": [
+		preload("res://audio/clips/sfx/medal_win_1.ogg"),
+		preload("res://audio/clips/sfx/medal_win_2.ogg"),
+	],
+	"boss_roar": [
+		preload("res://audio/clips/sfx/boss_roar_1.ogg"),
+		preload("res://audio/clips/sfx/boss_roar_2.ogg"),
+	],
 }
 # Legacy aliases kept for direct callers and hero-specific tuning.
 const ALIASES := {
@@ -143,6 +223,9 @@ const ALIASES := {
 	"mizu_dash": "dash", "storm_dash": "dash", "kazan_dash": "dash", "nyx_dash": "dash",
 	"mizu_melee": "melee", "storm_melee": "melee", "kazan_melee": "melee", "nyx_melee": "melee",
 	"mizu": "mizu_ult", "kazan": "kazan_ult", "nyx": "nyx_ult", "impact": "impact_stone",
+	"laser": "laser_shot", "bramble": "bramble_grow", "prism": "prism_lock",
+	"prism_break": "prism_shatter", "flap": "wings_flap", "revive": "revive_chime",
+	"orb": "orb_time", "orb_activate": "orb_time",
 }
 # All sfx/*.ogg peak at -1 dBFS; per-cue trim balances combat clarity against music.
 const GAIN := {
@@ -151,7 +234,7 @@ const GAIN := {
 	"melee": -13.0, "mizu_melee": -13.0, "storm_melee": -13.5, "kazan_melee": -12.5, "nyx_melee": -13.0,
 	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0,
 	"kazan_ult": -11.5, "kazan": -11.5, "nyx_ult": -11.5, "nyx": -11.5,
-	"jump": -17.0, "boost": -14.0,
+	"jump": -17.0, "boost": -14.0, "jump_pad": -13.0,
 	"land_stone": -21.0, "land_wood": -20.5, "land_ice": -20.0,
 	"impact": -17.0, "impact_stone": -17.0, "impact_wood": -16.5, "impact_ice": -16.0,
 	"pickup": -16.5, "catch": -11.0, "clash": -11.5, "parry": -11.5,
@@ -159,18 +242,28 @@ const GAIN := {
 	"crack": -13.5, "chest_spawn": -14.5, "chest_open": -12.5,
 	"count": -13.0, "start": -11.5, "round": -11.5, "victory": -11.0,
 	"navigate": -18.0, "accept": -15.0, "curtain": -11.0,
+	"laser_shot": -12.5, "laser_bounce": -13.5, "bramble_grow": -13.0,
+	"prism_lock": -12.5, "prism_shatter": -11.5, "trigger_beep": -14.0, "trigger_boom": -11.0,
+	"wings_flap": -16.0, "orb_time": -11.5, "orb_dark": -11.5, "orb_lava": -11.0,
+	"orb_space": -11.5, "orb_chaos": -10.5, "icicle_fall": -13.5, "switch_toggle": -13.5,
+	"revive_chime": -11.0, "trial_target": -12.5, "medal_win": -10.5, "boss_roar": -10.0,
 }
 # Subtle pitch jitter only on high-frequency combat actions (never on UI or stings).
 const JITTER := {
 	"shoot": 0.04, "jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
 	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
 	"dash": 0.04, "melee": 0.04, "pickup": 0.04, "clash": 0.04, "parry": 0.04,
+	"laser_shot": 0.03, "laser_bounce": 0.04, "bramble_grow": 0.04, "wings_flap": 0.05,
+	"jump_pad": 0.03, "icicle_fall": 0.04, "trial_target": 0.03,
 }
 # Decisive cues protected from voice stealing when all combat voices are busy.
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
-	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
+	"explosion": true, "trigger_boom": true, "prism_shatter": true,
+	"storm_ult": true, "mizu_ult": true, "mizu": true,
 	"kazan_ult": true, "kazan": true, "nyx_ult": true, "nyx": true,
+	"orb_time": true, "orb_dark": true, "orb_lava": true, "orb_space": true, "orb_chaos": true,
+	"revive_chime": true, "medal_win": true, "boss_roar": true,
 	"round": true, "victory": true, "start": true, "ally_fall": true,
 }
 # Compact procedural cues kept for campaign-only mechanics without dedicated samples.
@@ -178,10 +271,8 @@ const NOTES := {
 	"drill": [1120, 145, .24, .36], "shield": [660, 1320, .42, .02],
 	"shield_break": [1810, 284, .28, .5], "mob_hit": [462, 156, .085, .34],
 	"mob_down": [294, 65, .25, .21],
-	"laser": [1680, 740, .14, .08], "feather": [1420, 1980, .11, .05],
-	"bramble": [340, 190, .20, .35], "prism": [980, 1560, .26, .04],
-	"prism_break": [1940, 420, .22, .32], "shock": [1320, 220, .24, .42],
-	"orb": [440, 880, .36, .06], "flap": [420, 610, .09, .24],
+	"feather": [1420, 1980, .11, .05],
+	"shock": [1320, 220, .24, .42],
 	"ledge": [280, 380, .07, .20], "toy": [520, 960, .10, .12],
 }
 # Miniature scores rendered once, not one AudioStreamPlayer per partial.
@@ -209,12 +300,26 @@ const CALLS := {
 			[.20, .25, 587, 587, .67, "pluck"], [.36, .42, 740, 740, .53, "glass"],
 			[.36, .47, 1175, 1175, .39, "glass"]],
 }
-const URGENCY := {"wisp": 1, "seer": 2, "ram": 3, "queen": 4}
+const URGENCY := {
+	"wisp": 1, "seer": 2, "ram": 3, "queen": 4,
+	"cataclysm_core": 4, "king_reaper": 4, "amaranth_captain": 4,
+	"root_hydra": 4, "stone_colossus": 4,
+}
+const BOSS_KINDS := {
+	"cataclysm_core": true, "king_reaper": true, "amaranth_captain": true,
+	"root_hydra": true, "stone_colossus": true,
+}
+const ORB_CUES := {
+	"time_orb": "orb_time", "dark_orb": "orb_dark", "lava_orb": "orb_lava",
+	"space_orb": "orb_space", "chaos_orb": "orb_chaos",
+}
 # Minimum separation in 120 Hz simulation ticks. Several identical sounds
 # in the same mixer block would sum in phase, even on distinct game ticks.
 const SPACING := {"clash":8, "parry":8, "crack":10, "impact":5, "pickup":6, "explosion":8,
 		"jump":4, "dash":4, "shoot":3, "melee":4, "echo":6, "ult":6, "catch":4,
-		"shield_break":8, "mob_hit":5, "fall":6, "kill":10, "call":14, "land":6}
+		"shield_break":8, "mob_hit":5, "fall":6, "kill":10, "call":14, "land":6,
+		"laser_bounce":4, "bramble":6, "flap":4, "jump_pad":6, "icicle_fall":6,
+		"switch_toggle":6, "trial_target":3}
 const VOICES := 20
 var _last_tick := -1
 var _last_phase := ""
@@ -453,7 +558,7 @@ func play(id: String, pitch := 1.0, gain := 0.0) -> void:
 	_serial += 1
 	var jitter: float = JITTER.get(canonical, 0.0)
 	var final_pitch := pitch * (1.0 + _rng.randf_range(-jitter, jitter)) if jitter > 0.0 else pitch
-	if _time_rate < 0.99 and not CALLS.has(id) and id not in ["navigate", "accept", "count", "start", "round", "victory"]:
+	if _time_rate < 0.99 and not CALLS.has(id) and id not in ["navigate", "accept", "count", "start", "round", "victory", "medal_win", "orb_time"]:
 		final_pitch *= lerpf(1.0, _time_rate, 0.5)
 	player.stream = _pick_stream(id)
 	player.pitch_scale = maxf(0.25, final_pitch)
@@ -496,7 +601,12 @@ func _threats(state: Dictionary) -> void:
 		var rank: int = URGENCY.get(mob.kind, 0)
 		if rank > priority:
 			priority = rank
-			cue = mob.kind + ("_roar" if action == "roar" else "_call")
+			if action == "roar":
+				cue = "queen_roar" if mob.kind == "queen" else "boss_roar"
+			elif BOSS_KINDS.has(mob.kind):
+				cue = "queen_call"
+			else:
+				cue = mob.kind + "_call"
 	if cue and (_allow("call") or priority == URGENCY.queen):
 		play(cue, 1.10 if state.get("hardcore", false) else 1.0, 0.0 if priority >= 3 else -2.5)
 
@@ -574,9 +684,15 @@ func record(events: Array, state: Dictionary) -> void:
 			if not _allow(e.type, variant):
 				continue
 		match e.type:
-			"mob_hit": hit = true
+			"mob_hit":
+				if e.get("kind") == "target":
+					play("trial_target", 0.92, -1.5)
+				else:
+					hit = true
 			"mob_down":
-				if URGENCY.get(e.get("kind"), 0) > URGENCY.get(fallen, -1):
+				if e.get("kind") == "target":
+					play("trial_target", 1.08, 0.5)
+				elif URGENCY.get(e.get("kind"), 0) > URGENCY.get(fallen, -1):
 					fallen = e.get("kind", "mob")
 			"chest_open", "pickup":
 				if e.get("physical", false):
@@ -592,16 +708,49 @@ func record(events: Array, state: Dictionary) -> void:
 				var family := hero if hero in ["mizu", "storm", "kazan", "nyx"] else "mizu"
 				var hero_pitch: float = {"mizu": 1.04, "storm": 0.94, "kazan": 0.98, "nyx": 1.09}[family]
 				play(family + "_" + e.type, hero_pitch)
-				if e.get("kind") in ["bolt", "drill", "laser", "feather", "prism", "toy"]:
-					play(e.kind)
+				var akind: String = e.get("kind", "")
+				if akind == "laser":
+					play("laser_shot")
+				elif akind == "prism":
+					play("prism_lock", 1.08, -2.5)
+				elif akind == "trigger":
+					play("trigger_beep", 0.96, -3.0)
+				elif akind in ["bolt", "drill", "feather", "toy"]:
+					play(akind)
 			"ult":
 				var ult_cue := hero + "_ult" if hero in ["mizu", "storm", "kazan", "nyx"] else "mizu_ult"
 				play(ult_cue)
 			"explosion":
 				if e.kind == "kazan":
 					play(e.type, 1.12, -2.5)
+				elif e.kind == "trigger":
+					play("trigger_boom")
 				elif e.kind not in ["storm", "nyx"]:
 					play(e.type, 0.85 if e.kind == "super_bomb" else 1.05, -1.0 if e.kind == "super_bomb" else -2.0)
+			"orb":
+				play(ORB_CUES.get(e.get("kind", ""), "orb_time"))
+			"bramble":
+				play("bramble_grow")
+			"prism":
+				play("prism_lock")
+			"prism_break":
+				play("prism_shatter")
+			"flap":
+				play("wings_flap")
+			"revive":
+				play("revive_chime")
+			"boost":
+				play("jump_pad" if e.get("kind", "") == "jump_pad" else "boost")
+			"icicle_fall":
+				play("icicle_fall")
+			"switch_toggle":
+				play("switch_toggle")
+			"victory":
+				play("medal_win" if state.get("mode") == "trials" else "victory")
+			"medal_win":
+				play("medal_win")
+			"boss_roar":
+				play("boss_roar")
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)
 			"clash":
@@ -610,11 +759,19 @@ func record(events: Array, state: Dictionary) -> void:
 				else:
 					var cue := "parry" if e.get("kind") == "melee" else "clash"
 					play(cue, 1.0, -2.0 if _campaign else 1.0)
-			"impact": play("impact_" + mat)
+			"impact":
+				var ikind: String = e.get("kind", "")
+				if ikind == "laser":
+					play("laser_bounce")
+				elif ikind == "trigger":
+					play("trigger_beep")
+				else:
+					play("impact_" + mat)
 			"jump": play("jump")
 			_: play(e.type)
 	if fallen:
-		if fallen == "queen" or _allow("fall"):
-			play(fallen + "_fall" if URGENCY.has(fallen) else "mob_down", 1.0, .5)
+		if fallen == "queen" or BOSS_KINDS.has(fallen) or _allow("fall"):
+			var fall_cue := "queen_fall" if BOSS_KINDS.has(fallen) else (fallen + "_fall" if URGENCY.has(fallen) else "mob_down")
+			play(fall_cue, 1.0, .5)
 	elif hit:
 		play("mob_hit", 1.0, -2.0)

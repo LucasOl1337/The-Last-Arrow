@@ -89,6 +89,15 @@ const LEVEL_NAMES := {
 static var _card_cache: Dictionary = {}
 
 
+static func map_title(id: String) -> String:
+	if MAPS.has(id):
+		return MAPS[id]
+	var prefix := id.split("_")[0]
+	if MAPS.has(prefix):
+		return MAPS[prefix]
+	return id
+
+
 static func _theme_id(id: String) -> String:
 	if BACKDROPS.has(id):
 		return id

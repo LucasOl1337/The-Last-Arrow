@@ -1412,6 +1412,9 @@ func _step_switch_blocks(state: Dictionary, combat: Variant) -> void:
 		data.switch_flash -= 1
 		if data.switch_flash == 0:
 			data.switch_active = "blue" if data.switch_active == "red" else "red"
+			events.append({"type": "switch_toggle", "actor": -1,
+					"pos": Vector2(Maps.WIDTH * 0.5, Maps.HEIGHT * 0.5),
+					"active": data.switch_active})
 			if data.switch_auto:
 				data.switch_timer = SWITCH_AUTO_TICKS
 			for blk: Dictionary in data.switch_blocks:
@@ -1668,7 +1671,7 @@ func _step_jump_pads(state: Dictionary, runtime: Array) -> void:
 			pad.anim = JUMP_PAD_ANIM
 			if pad.cooldown == 0:
 				pad.cooldown = 14
-				events.append({"type": "boost", "actor": f.id, "pos": pad.pos, "dir": dir})
+				events.append({"type": "boost", "actor": f.id, "pos": pad.pos, "dir": dir, "kind": "jump_pad"})
 		# Launch dropped/stuck arrows and chests too!
 		for a: Dictionary in state.arrows:
 			if a.stuck and prect.grow(10.0).has_point(a.pos) and a.vel.y >= -50.0:
@@ -1732,6 +1735,7 @@ func _step_icicles(state: Dictionary, combat: Variant) -> void:
 					ic.state = "falling"
 					ic.vy = 140.0
 					ic.shake = 0.0
+					events.append({"type": "icicle_fall", "actor": -1, "pos": ic.pos})
 			"falling":
 				ic.vy = minf(ic.vy + ICICLE_GRAVITY * R.DT, ICICLE_MAX_FALL)
 				var next_y: float = ic.pos.y + ic.vy * R.DT

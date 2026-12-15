@@ -460,8 +460,8 @@ func _setup() -> void:
 			_row("stage", "Fenda %d/12" % config.stage, Campaign.stage_name_for(config.stage), Rect2(left, 76, 178, 15), 116)
 	else:
 		_heading("Duelo em rede" if host_setup else "Montar partida", MODE_INFO[config.mode])
-		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 100)
-		_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 100)
+		_row("mode", "Regras", MODES[config.mode], Rect2(left, 58, 178, 15), 116)
+		_row("map", "Arena", MAPS[config.map], Rect2(left, 76, 178, 15), 134)
 	_map_preview(Rect2(left, 94, 178, 82))
 	if coop:
 		_row("humans", "Jogadores locais", str(config.humans), Rect2(left, 181, 178, 15), 60)
@@ -1400,14 +1400,14 @@ func _variants_page() -> void:
 	for i in Variants.CATEGORIES.size():
 		var c: Dictionary = Variants.CATEGORIES[i]
 		var w := 58.0 if i < 6 else 74.0
-		var r := Rect2(tx, 56, w, 13)
+		var r := Rect2(tx, 55, w, 14)
 		var cid := "vcat_%d" % i
 		items.append({"id": cid, "rect": to_units(r), "cycle": false})
 		var selected := i == variant_cat
 		var hot := focus == cid
 		box(r, Color("f1bf63") if hot else (Color("1a4440") if selected else Color("091e22")),
 				PALE if hot else (GOLD if selected else EDGE))
-		tiny(c.name.to_upper(), r.get_center().x, r.position.y + 9,
+		tiny(c.name.to_upper(), r.get_center().x, r.position.y + 10,
 				DARK if hot else (GOLD if selected else MUTED), CENTER)
 		tx += w + 2.0
 	# Presets bar

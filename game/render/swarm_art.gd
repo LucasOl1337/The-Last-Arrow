@@ -881,10 +881,22 @@ func _draw_monster_extras(m: Dictionary, kind: String, sub: String) -> void:
 			var c := _cell(fp)
 			var hw := roundi(half.x / U)
 			var hh := roundi(half.y / U)
+			var hot: bool = fist.state in ["telegraph", "slam", "sweep"]
 			_px(c - Vector2i(hw + 1, hh + 1), OUTLINE, hw * 2 + 2, hh * 2 + 2)
-			var col := Color("ff6e42") if fist.state in ["telegraph", "slam", "sweep"] else Color("9e8c73")
-			_px(c - Vector2i(hw, hh), col, hw * 2, hh * 2)
-			_px(c - Vector2i(hw, hh), Color("e6d4b3"), hw * 2, 2)
+			var stone_dark := Color("5e4b3d") if not hot else Color("9e2e1e")
+			var stone_mid := Color("8c7a63") if not hot else Color("ff6e42")
+			var stone_hi := Color("e6d4b3") if not hot else Color("ffe09e")
+			_px(c - Vector2i(hw, hh), stone_dark, hw * 2, hh * 2)
+			_px(c - Vector2i(hw, hh), stone_mid, hw * 2 - 2, hh * 2 - 2)
+			_px(c - Vector2i(hw, hh), stone_hi, hw * 2 - 2, 2)
+			# Carved stone knuckle grooves & glowing ancient rune core.
+			for k: int in [-1, 0, 1]:
+				var kx: int = c.x + k * maxi(3, hw / 2)
+				_px(Vector2i(kx, c.y + hh - 5), OUTLINE, 1, 5)
+			var rune_c := Color("ff4824") if hot else Color("ffd452")
+			_px(c - Vector2i(3, 3), OUTLINE, 7, 7)
+			_px(c - Vector2i(2, 2), rune_c, 5, 5)
+			_px(c - Vector2i(1, 1), Color("fff9e0"), 3, 3)
 			if fist.state == "telegraph":
 				_line(fp, Vector2(fp.x, Maps.HEIGHT - 60.0), Color("ff9e5e"), 3)
 

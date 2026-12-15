@@ -27,8 +27,9 @@ const LAVA_PHASES := ["idle", "rise", "hold", "recede"]
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
 		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack",
 		"shield_break", "shock", "orb", "prism", "prism_break", "bramble", "flap", "ledge",
-		"empty_shot", "hat_pop", "revive", "chalice_capture", "ghost_banish"]
-const KINDS := PICKUPS + HEROES + ["melee", "shock", "corpse_bomb"]
+		"empty_shot", "hat_pop", "revive", "chalice_capture", "ghost_banish",
+		"switch_toggle", "icicle_fall"]
+const KINDS := PICKUPS + HEROES + ["melee", "shock", "corpse_bomb", "jump_pad"]
 const HAZARD_CAUSES := ["curtain", "lava", "bomb_trap", "squish", "icicle", "spikeball", "fire", "orb", "chalice", "ghost"]
 const CAUSES := ["arrow", "bolt", "bomb", "super_bomb", "laser", "bramble", "drill", "feather",
 		"trigger", "prism", "shock", "stomp", "echo", "melee",
@@ -252,7 +253,7 @@ func _event(e: Dictionary) -> Dictionary:
 	if event.type == "explosion" and event.get("kind") not in ["bomb", "super_bomb", "trigger", "bomb_trap", "corpse_bomb", "storm", "kazan", "nyx", "shock"]:
 		_valid = false
 	# Environmental kills (curtain, lava, bomb_trap, arena hazards) have no player attacker.
-	if event.actor == -1 and event.type not in ["chest_spawn", "chest_open", "round", "victory", "crack", "orb", "explosion"] \
+	if event.actor == -1 and event.type not in ["chest_spawn", "chest_open", "round", "victory", "crack", "orb", "explosion", "switch_toggle", "icicle_fall"] \
 			and not (event.type == "kill" and event.get("cause") in HAZARD_CAUSES):
 		_valid = false
 	if event.type == "kill" and not event.has_all(["target", "cause"]):

@@ -152,10 +152,13 @@ static func draw_arrow_extras(canvas: CanvasItem, a: Dictionary, clock: float, m
 	elif not a.stuck and motion:
 		var dir := Vector2.from_angle(a.angle)
 		if kind == "laser":
-			var tail := pos - dir * 48.0
-			for shift in _wrap(pos, 56.0):
-				canvas.draw_line(pos + shift, tail + shift, Color("48fff4"), U * 2.0)
+			var tail := pos - dir * 72.0
+			for shift in _wrap(pos, 80.0):
+				canvas.draw_line(pos + shift, tail + shift, Color(0.28, 1.0, 0.96, 0.35), U * 4.5)
+				canvas.draw_line(pos + shift, tail + shift, Color("48fff4"), U * 2.2)
 				canvas.draw_line(pos + shift, tail + shift, Paint.PALE, U)
+				var q := _cell(pos + shift)
+				_px(canvas, q - Vector2i(1, 1), Paint.PALE, 3, 3)
 		elif kind == "feather":
 			for k in 4:
 				var q := _cell(pos - dir * (10.0 + k * 9.0))
@@ -224,21 +227,39 @@ static func _draw_brambles(canvas: CanvasItem, brambles: Array, clock: float) ->
 		if b.get("delay", 0.0) > 0.0:
 			continue
 		var fade := clampf(b.life / 1.5, 0.0, 1.0)
+		var bark := Color("1b4d2b") if fade > 0.5 else Color("2c4728")
 		var vine := Color("2e8f4b") if fade > 0.5 else Color("4a6e3e")
-		var thorn := Color("a84cff")
 		var hi := Color("7bf088")
-		for shift in _wrap(b.pos, b.radius + 8.0):
-			var q := _cell(b.pos + shift)
-			var r := roundi(b.radius / U * (0.75 if fade < 0.35 else 1.0))
-			_px(canvas, q - Vector2i(r, r - 2), OUTLINE, r * 2 + 1, r * 2 - 3)
-			_px(canvas, q - Vector2i(r - 2, r), OUTLINE, r * 2 - 3, r * 2 + 1)
-			_px(canvas, q - Vector2i(r - 1, r - 2), vine, r * 2 - 1, r * 2 - 3)
-			_px(canvas, q - Vector2i(r - 2, r - 1), vine, r * 2 - 3, r * 2 - 1)
-			_px(canvas, q - Vector2i(2, 2), hi, 3, 2)
-			# Sharp thorns protruding on 4 diagonals.
+		var thorn := Color("d65cff")
+		var tip := Color("ffd6ff")
+		for shift in _wrap(b.pos, b.radius + 10.0):
+			var center: Vector2 = b.pos + shift
+			var q := _cell(center)
+			var r := roundi(b.radius / U * (0.78 if fade < 0.35 else 1.0))
 			var sway := 1 if int(floorf(clock * 4.0 + b.pos.x * 0.05)) % 2 == 0 else 0
-			for d: Vector2i in [Vector2i(r, -r + sway), Vector2i(-r, r - sway), Vector2i(-r, -r), Vector2i(r, r)]:
+			# Intertwined thorny briar stems crossing diagonally + horizontally.
+			var span := float(r) * U
+			canvas.draw_line(center + Vector2(-span, span * 0.65), center + Vector2(span, -span * 0.65), OUTLINE, U * 3.0)
+			canvas.draw_line(center + Vector2(-span, -span * 0.65), center + Vector2(span, span * 0.65), OUTLINE, U * 3.0)
+			canvas.draw_line(center + Vector2(-span, span * 0.65), center + Vector2(span, -span * 0.65), bark, U * 1.8)
+			canvas.draw_line(center + Vector2(-span, -span * 0.65), center + Vector2(span, span * 0.65), vine, U * 1.6)
+			# Central knotted foliage cluster (organic stepped cross, not a flat square).
+			_px(canvas, q - Vector2i(r - 2, r - 4), OUTLINE, (r - 2) * 2 + 1, (r - 4) * 2 + 1)
+			_px(canvas, q - Vector2i(r - 4, r - 2), OUTLINE, (r - 4) * 2 + 1, (r - 2) * 2 + 1)
+			_px(canvas, q - Vector2i(r - 3, r - 4), bark, (r - 3) * 2 + 1, (r - 4) * 2 + 1)
+			_px(canvas, q - Vector2i(r - 4, r - 3), vine, (r - 4) * 2 + 1, (r - 3) * 2 + 1)
+			_px(canvas, q - Vector2i(3, 3), hi, 3, 2)
+			_px(canvas, q + Vector2i(1, 0), hi, 2, 2)
+			# Sharp protruding thorns on cardinal & diagonal spikes.
+			for d: Vector2i in [
+				Vector2i(r, -r + sway), Vector2i(-r, r - sway),
+				Vector2i(-r, -r), Vector2i(r, r),
+				Vector2i(0, -r - 1), Vector2i(0, r),
+				Vector2i(-r - 1, 0), Vector2i(r, 0),
+			]:
+				_px(canvas, q + d - Vector2i(1, 1), OUTLINE, 3, 3)
 				_px(canvas, q + d, thorn, 2, 2)
+				_px(canvas, q + d, tip, 1, 1)
 
 
 static func _draw_prisms(canvas: CanvasItem, prisms: Array, clock: float) -> void:
