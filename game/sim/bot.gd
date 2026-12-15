@@ -170,19 +170,20 @@ func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -
 		if dist < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
 			return d.normalized()
 	elif f.hero == "kazan":
-		if dist > 20.0 and dist < stats.range + stats.radius * 0.65:
-			return d.normalized()
+		if dist > 55.0 and dist < stats.range + stats.radius * 0.40:
+			var lead_d: Vector2 = d + rival.vel * 0.06
+			return lead_d.normalized() if not lead_d.is_zero_approx() else d.normalized()
 	elif f.hero == "nyx":
 		if dist < 56.0:
 			# Close-range escape blink away from threat while leaving a lunar vortex!
 			var away := (-d).normalized() if dist > 1.0 else Vector2(-f.facing, -0.5).normalized()
 			return away
-		if dist >= stats.range - stats.radius * 0.85 and dist <= stats.range + stats.radius * 0.80:
+		if dist >= stats.range - stats.radius * 0.65 and dist <= stats.range + stats.radius * 0.65:
 			var heading := d.normalized()
 			var dest := Maps.wrap_pos(f.pos + heading * stats.range)
-			if not grid.blocked(dest, f.half) and Maps.delta(dest, rival.pos).length() <= stats.radius * 0.92:
+			if not grid.blocked(dest, f.half) and Maps.delta(dest, rival.pos).length() <= stats.radius * 0.85:
 				return heading
-	elif dist < stats.range + 12.0:
+	elif dist < stats.range + 36.0:
 		return d.normalized()
 	return Vector2.ZERO
 
@@ -281,7 +282,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 226.0, "mizu": 290.0, "kazan": 248.0, "nyx": 310.0}[f.hero] + preferred
+		var stance: float = {"storm": 210.0, "mizu": 240.0, "kazan": 248.0, "nyx": 285.0}[f.hero] + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))
@@ -387,7 +388,8 @@ func _perch(f: Dictionary) -> Vector2:
 
 ## How far the curtain will reach shortly, or -1 while it is not coming yet.
 func _curtain(world: Dictionary) -> float:
-	if world.mode not in R.CURTAIN_MODES or world.phase != "playing" \
+	if (world.mode not in R.CURTAIN_MODES and world.mode not in R.EXTRA_CURTAIN_MODES) \
+			or world.phase != "playing" or "NoTimeLimit" in world.get("variants_active", []) \
 			or world.remaining > R.CURTAIN_TIME + CURTAIN_WARN:
 		return -1.0
 	return R.curtain(world.mode, world.phase, world.remaining - CURTAIN_LOOK)

@@ -1511,8 +1511,8 @@ func _step_rotate_platforms(state: Dictionary) -> void:
 		var old_rect := Rect2(plat.pos - plat.size * 0.5, plat.size)
 		var ang: float = center.angle + plat.offset_angle
 		plat.angle = ang
-		var next_pos: Vector2 = center.center + Vector2(cos(ang), sin(ang)) * center.radius
-		var mv: Vector2 = next_pos - plat.pos
+		var next_pos: Vector2 = Maps.wrap_pos(center.center + Vector2(cos(ang), sin(ang)) * center.radius)
+		var mv: Vector2 = Maps.delta(plat.pos, next_pos)
 		plat.pos = next_pos
 		plat.delta = mv
 		_carry_riders(old_rect, mv, state)
@@ -1962,7 +1962,7 @@ func _carry_riders(old_rect: Rect2, mv: Vector2, state: Dictionary) -> void:
 			var dx := absf(Maps.delta(Vector2(old_rect.get_center().x, 0), Vector2(f.pos.x, 0)).x)
 			if dx < old_rect.size.x * 0.5 + f.half.x - 1.0:
 				var target_p := Maps.wrap_pos(f.pos + mv)
-				if not grid.blocked(target_p, f.half):
+				if not grid.blocked(target_p, f.half) and not blocked_dynamic(target_p, f.half):
 					f.pos = target_p
 	for a: Dictionary in state.arrows:
 		if a.stuck and a.vel == Vector2.ZERO and old_rect.grow(10.0).has_point(a.pos):

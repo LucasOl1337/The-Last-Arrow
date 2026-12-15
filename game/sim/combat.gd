@@ -454,7 +454,7 @@ func _nyx_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 				continue
 			var hit_dest: bool = Maps.delta(dest, target.pos).length_squared() <= stats.radius * stats.radius \
 					and grid.clear_line(dest, target.pos)
-			var hit_orig: bool = Maps.delta(origin, target.pos).length_squared() <= 60.0 * 60.0 \
+			var hit_orig: bool = Maps.delta(origin, target.pos).length_squared() <= 52.0 * 52.0 \
 					and grid.clear_line(origin, target.pos)
 			if hit_dest or hit_orig:
 				_hit(target, f.id, "nyx", m)

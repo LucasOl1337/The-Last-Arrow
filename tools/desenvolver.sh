@@ -17,7 +17,7 @@ case "$command" in
         "$godot" --headless --path game --import
         for suite in controls cast sim_mechanics sim_terrain sim_combat novos_personagens \
                 arsenal_rea arenas_gimmicks_rea bestiary_bosses_rea variants_rea trials_rea modes_awards_rea \
-                swarm campaign encounters audio replay net_protocol; do
+                swarm campaign encounters audio replay net_protocol stress_v1_rea; do
             "$godot" --headless --path game --script "res://tests/$suite.gd"
         done
         "$godot" --headless --path game --script "$PWD/tools/poses.gd" --quit-after 3

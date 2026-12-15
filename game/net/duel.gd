@@ -4,6 +4,7 @@ extends RefCounted
 ## covers the match. Only host() opens a listening room.
 const Protocol = preload("res://net/protocol.gd")
 const Maps = preload("res://sim/maps.gd")
+const Gimmicks = preload("res://sim/gimmicks.gd")
 const PORT := 27947
 const PEER_FILE := "user://duelo.cfg"
 const CONNECT_MS := 8000
@@ -247,14 +248,28 @@ func _receive(data: PackedByteArray) -> bool:
 			s["map"] = _config.map
 			s["mode"] = _config.mode
 			s["target"] = _config.target
-			s["platforms"] = _geometry(s.level, s.broken)
+			s["platforms"] = _geometry(s.level, s.broken, s.round)
 			for i in 2:
 				s.fighters[i]["hero"] = _config.characters[i]
 			received.emit(s, packet.events)
 	return true
 
 
-func _geometry(level: String, broken: int) -> Array:
+func _geometry(level: String, broken: int, round_num: int = 1) -> Array:
+	if _config.get("map", "") in Maps.PROCEDURAL_ARENAS:
+		var pkey := "proc:%d:%d:%d" % [int(_config.get("seed", 1)), round_num, broken]
+		if not _platforms.has(pkey):
+			var tmp_map := Maps.new(level)
+			var tmp_gim := Gimmicks.new(tmp_map, [])
+			tmp_gim.generate_cataclysm(int(_config.get("seed", 1)), round_num)
+			for i in tmp_map.fragile.size():
+				if broken & (1 << i):
+					var c: Vector2i = tmp_map.fragile[i]
+					tmp_map.cells[c.y * Maps.COLS + c.x] = 0
+			tmp_map.broken = broken
+			tmp_map._index()
+			_platforms[pkey] = tmp_map.blocks.duplicate()
+		return _platforms[pkey].duplicate()
 	var key := "%s:%d" % [level, broken]
 	if not _platforms.has(key):
 		_platforms[key] = Maps.platforms(level, broken)

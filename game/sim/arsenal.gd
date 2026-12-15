@@ -461,7 +461,7 @@ static func step_orbs(state: Dictionary, events: Array, grid: Maps, combat: Obje
 			dir = Vector2.RIGHT
 		var shift: Vector2 = dir * orbs.space_speed * R.DT
 		orbs.space_offset = Maps.wrap_pos(orbs.space_offset + shift)
-		_apply_space_scroll(state, grid, shift, curtain_reach)
+		_apply_space_scroll(state, grid, shift, curtain_reach, combat.gimmicks if combat != null else null)
 	elif orbs.space_speed > 0.0:
 		orbs.space_speed = maxf(0.0, orbs.space_speed - SPACE_SCROLL_ACCEL * 2.0 * R.DT)
 	if orbs.time <= 0.0 and orbs.dark <= 0.0 and orbs.lava_phase == "idle" and orbs.space <= 0.0:
@@ -508,9 +508,9 @@ static func _apply_lava(state: Dictionary, events: Array, grid: Maps, combat: Ob
 
 
 static func _apply_space_scroll(state: Dictionary, grid: Maps, shift: Vector2,
-		curtain_reach: float) -> void:
+		curtain_reach: float, gimmicks: Variant = null) -> void:
 	# Gently drift airborne fighters and free projectiles with the cosmic tide,
-	# never pushing into solid walls or across an active closing curtain.
+	# never pushing into static/dynamic solid walls or across an active closing curtain.
 	var fighter_shift := shift * 0.45
 	if curtain_reach > 0.0:
 		fighter_shift.x = 0.0
@@ -518,12 +518,12 @@ static func _apply_space_scroll(state: Dictionary, grid: Maps, shift: Vector2,
 		if not f.alive or f.grounded or f.get("imprisoned", false):
 			continue
 		var next_pos := Maps.wrap_pos(f.pos + fighter_shift)
-		if not grid.blocked(next_pos, f.half):
+		if not grid.blocked(next_pos, f.half) and (gimmicks == null or not gimmicks.blocked_dynamic(next_pos, f.half)):
 			f.pos = next_pos
 	for a: Dictionary in state.arrows:
 		if not a.stuck and a.vel != Vector2.ZERO:
 			var next_a := Maps.wrap_pos(a.pos + shift * 0.25)
-			if not grid.solid(next_a):
+			if not grid.solid(next_a) and (gimmicks == null or not gimmicks.solid_at(next_a)):
 				a.pos = next_a
 
 

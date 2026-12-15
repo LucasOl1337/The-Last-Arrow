@@ -331,8 +331,11 @@ static func _draw_space_orb(canvas: CanvasItem, orbs: Dictionary, clock: float) 
 static func _draw_dark_orb(canvas: CanvasItem, state: Dictionary, dark_left: float) -> void:
 	var lights: Array[Dictionary] = []
 	for f: Dictionary in state.get("fighters", []):
-		if f.alive:
-			lights.append({"pos": f.pos, "r": 175.0})
+		if not f.alive or f.get("stealth", false):
+			continue
+		if f.get("mirror", false) and float(f.get("cloak_alpha", 1.0)) <= 0.30:
+			continue
+		lights.append({"pos": f.pos, "r": 175.0})
 	for a: Dictionary in state.get("arrows", []):
 		if a.kind in ["laser", "bolt", "bomb", "super_bomb", "trigger", "prism"] or a.get("armed", false):
 			lights.append({"pos": a.pos, "r": 115.0})

@@ -42,8 +42,11 @@ class DarkOverlay extends Node2D:
 		for pool: Dictionary in g.get("fire_pools", []):
 			lights.append({"pos": pool.pos - Vector2(0, 12), "r": pool.light_radius, "warm": true})
 		for f: Dictionary in state.get("fighters", []):
-			if f.alive:
-				lights.append({"pos": f.pos, "r": 165.0 if orb_dark > g_dark else 135.0, "warm": false})
+			if not f.alive or f.get("stealth", false):
+				continue
+			if f.get("mirror", false) and float(f.get("cloak_alpha", 1.0)) <= 0.30:
+				continue
+			lights.append({"pos": f.pos, "r": 165.0 if orb_dark > g_dark else 135.0, "warm": false})
 		for a: Dictionary in state.get("arrows", []):
 			if not a.stuck or a.kind != "normal" or a.get("armed", false):
 				var glowing: bool = a.kind in ["laser", "bolt", "bomb", "super_bomb", "trigger", "prism"] or a.get("armed", false)

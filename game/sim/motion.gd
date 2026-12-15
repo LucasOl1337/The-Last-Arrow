@@ -28,6 +28,7 @@ static func fresh() -> Dictionary:
 		"detonate": false, "trigger_cd": 0, "prism_move": 0.0,
 		"air_jump": true, "dash_saved": false, "dash_was_active": false, "frozen": 0,
 		"regen_arrow": 0, "regen_shield": 0, "corpse_fuse": -1, "corpse_used": false,
+		"ghost_spawned": false,
 		"cursed_kill": "", "clumsy_drop": "",
 	}
 
@@ -137,13 +138,15 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			_jump(f, m, stats, true)
 
 	if m.ult >= 0 and f.hero == "mizu" and m.ult < stats.impact + R.LUNGE:
+		if m.ult == stats.impact:
+			f.invuln = maxf(f.invuln, 0.10)
 		f.vel = f.aim * (stats.range / (R.LUNGE * R.DT)) if m.ult >= stats.impact else Vector2.ZERO
 	elif m.ult >= 0 and f.hero == "kazan" and m.ult < stats.impact + R.KAZAN_SURGE and not m.kazan_wall:
 		if m.ult < stats.impact:
 			f.vel *= 0.72
 		else:
 			if m.ult == stats.impact:
-				f.invuln = maxf(f.invuln, 0.14)
+				f.invuln = maxf(f.invuln, 0.10)
 			f.vel = f.aim * (stats.range / (R.KAZAN_SURGE * R.DT))
 			f.grounded = false
 	elif m.ult >= 0 and f.hero == "nyx" and m.ult <= stats.impact:
@@ -159,10 +162,11 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			f.vel = f.aim * 180.0
 			f.grounded = false
 			m.air_dash = true
-			f.invuln = maxf(f.invuln, 0.12)
+			f.invuln = maxf(f.invuln, 0.06)
 	elif m.dash <= 0 or m.boost:
 		if f.hero == "mizu" and m.ult == stats.impact + R.LUNGE:
 			f.vel = Vector2.ZERO
+			m.air_dash = true
 		elif f.hero == "kazan" and m.ult == stats.impact + R.KAZAN_SURGE:
 			f.vel *= 0.32
 			m.air_dash = true
@@ -184,6 +188,8 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	elif f.get("hyper", false) and f.vel.length() < Arsenal.HYPER_THRESHOLD * 0.75:
 		f["hyper"] = false
 	if m.ult >= 0 and f.hero == "storm":
+		if m.ult == stats.impact:
+			f.invuln = maxf(f.invuln, 0.06)
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
 	_update_cloak(f, m, jump)

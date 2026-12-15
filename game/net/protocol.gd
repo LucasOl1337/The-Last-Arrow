@@ -12,7 +12,7 @@ const MAX_EVENTS := 64
 enum { START, INPUT, SNAPSHOT, REMATCH }
 
 const HEROES := Rules.ROSTER
-const MODES := ["versus", "last", "headhunter"]
+const MODES := ["versus", "last", "headhunter", "team_deathmatch", "warlord"]
 const DIFFICULTIES := ["easy", "normal", "hard"]
 const MAPS := ["moss", "totem", "canopy", "falls", "roots", "ice", "forge", "court", "moon", "vessel", "abyss"]
 const TARGETS := [3, 5, 7]
@@ -23,14 +23,16 @@ const ACTIONS := ["idle", "run", "jump", "fall", "dash", "aim", "shoot", "melee"
 const ARROWS := Arsenal.ARROW_TYPES
 const PICKUPS := Arsenal.ALL_PICKUPS
 const CHEST_TYPES := Arsenal.CHEST_TYPES
+const LAVA_PHASES := ["idle", "rise", "hold", "recede"]
 const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "impact", "melee",
 		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack",
 		"shield_break", "shock", "orb", "prism", "prism_break", "bramble", "flap", "ledge",
-		"empty_shot", "hat_pop"]
-const KINDS := PICKUPS + HEROES + ["melee", "shock"]
-const HAZARD_CAUSES := ["curtain", "lava", "bomb_trap", "squish", "icicle", "spikeball", "fire", "orb"]
+		"empty_shot", "hat_pop", "revive", "chalice_capture", "ghost_banish"]
+const KINDS := PICKUPS + HEROES + ["melee", "shock", "corpse_bomb"]
+const HAZARD_CAUSES := ["curtain", "lava", "bomb_trap", "squish", "icicle", "spikeball", "fire", "orb", "chalice", "ghost"]
 const CAUSES := ["arrow", "bolt", "bomb", "super_bomb", "laser", "bramble", "drill", "feather",
-		"trigger", "prism", "shock", "stomp", "echo", "melee"] + HEROES + HAZARD_CAUSES
+		"trigger", "prism", "shock", "stomp", "echo", "melee",
+		"corpse_bomb", "cursed_bow", "cursed_dodge"] + HEROES + HAZARD_CAUSES
 const OPTIONAL := ["target", "kind", "cause", "dir", "point", "radius", "delay"]
 
 var _io := StreamPeerBuffer.new()
@@ -103,7 +105,7 @@ func _snapshot(s: Dictionary) -> Dictionary:
 	if not _reading and fighters.size() != 2:
 		_valid = false
 		return {}
-	return {
+	var snap := {
 		"tick": _number(s.get("tick", 0), 0x7fffffff),
 		"round": _number(s.get("round", 0), 0x7fffffff, 1),
 		"phase": _choice(s.get("phase"), PHASES),
@@ -118,6 +120,35 @@ func _snapshot(s: Dictionary) -> Dictionary:
 		"echoes": _list(s.get("echoes", []), 2, _echo),
 		"slowmo_rate": _float(s.get("slowmo_rate", 1.0), 0.1, 2.0),
 		"orbs": _orbs(s.get("orbs", Arsenal.fresh_orbs())),
+	}
+	var extra_mask := (1 if s.has("team_scores") else 0) | (2 if s.has("chalice") else 0)
+	extra_mask = _number(extra_mask, 3)
+	if (extra_mask & 1) != 0:
+		var ts: Array = s.get("team_scores", [0, 0])
+		snap["team_scores"] = [
+			_number(0 if _reading else int(ts[0]), 255),
+			_number(0 if _reading else int(ts[1]), 255),
+		]
+		snap["winner_team"] = _number(s.get("winner_team", -1), 1, -1)
+	if (extra_mask & 2) != 0:
+		snap["chalice"] = _chalice(s.get("chalice", {}))
+	return snap
+
+
+func _chalice(ch: Dictionary) -> Dictionary:
+	return {
+		"pos": _position(ch),
+		"holder": _number(ch.get("holder", -1), 1, -1),
+		"progress": _float(ch.get("progress", 0.0), 0.0, 1.0),
+		"ghosts": _list(ch.get("ghosts", []), 4, _chalice_ghost),
+	}
+
+
+func _chalice_ghost(g: Dictionary) -> Dictionary:
+	return {
+		"pos": _position(g),
+		"vel": _vector(g.get("vel", Vector2.ZERO), 4096.0),
+		"radius": _float(g.get("radius", 18.0), 1.0, 64.0),
 	}
 
 
@@ -137,6 +168,7 @@ func _fighter(f: Dictionary, slot: int) -> Dictionary:
 	for field in ["anim", "invuln", "dash_cd", "melee_cd", "ult_cd", "respawn"]:
 		result[field] = _float(f.get(field, 0.0), 0.0, 180.0)
 	result["score"] = _number(f.get("score", 0), 0x7fffffff, -128)
+	result["team"] = _number(f.get("team", -1), 1, -1)
 	for field in ["kills", "catches", "stomps"]:
 		result[field] = _number(f.get(field, 0), 0x7fffffff)
 	var ammo: Array = f.get("ammo", [])
@@ -170,11 +202,12 @@ func _chest(c: Dictionary) -> Dictionary:
 
 func _orbs(o: Dictionary) -> Dictionary:
 	return {
-		"time": _float(o.get("time", 0.0), 0.0, 30.0),
+		"time": _float(o.get("time", 0.0), 0.0, 1000.0),
 		"time_rate": _float(o.get("time_rate", 1.0), 0.1, 2.0),
-		"dark": _float(o.get("dark", 0.0), 0.0, 30.0),
+		"dark": _float(o.get("dark", 0.0), 0.0, 1000.0),
 		"lava_y": _float(o.get("lava_y", Maps.HEIGHT), 0.0, Maps.HEIGHT),
-		"space": _float(o.get("space", 0.0), 0.0, 30.0),
+		"lava_phase": _choice(o.get("lava_phase", "idle"), LAVA_PHASES),
+		"space": _float(o.get("space", 0.0), 0.0, 1000.0),
 		"space_offset": _position(o, "space_offset"),
 		"chaos": bool(_number(int(o.get("chaos", false)), 1)),
 	}
@@ -216,7 +249,7 @@ func _event(e: Dictionary) -> Dictionary:
 	if event.type in ["shoot", "impact", "catch"] \
 			and event.get("kind") not in ARROWS:
 		_valid = false
-	if event.type == "explosion" and event.get("kind") not in ["bomb", "super_bomb", "trigger", "bomb_trap", "storm", "kazan", "nyx", "shock"]:
+	if event.type == "explosion" and event.get("kind") not in ["bomb", "super_bomb", "trigger", "bomb_trap", "corpse_bomb", "storm", "kazan", "nyx", "shock"]:
 		_valid = false
 	# Environmental kills (curtain, lava, bomb_trap, arena hazards) have no player attacker.
 	if event.actor == -1 and event.type not in ["chest_spawn", "chest_open", "round", "victory", "crack", "orb", "explosion"] \

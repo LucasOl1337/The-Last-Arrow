@@ -101,23 +101,23 @@ const ROSTER := ["mizu", "storm", "kazan", "nyx"]
 const HEROES := {
 	"mizu": {
 		"run": 465.0, "jump": 850.0, "gravity": 1460.0, "dash": 1090.0, "inherit": 1.0,
-		"shot": 18, "melee": 19, "melee_cd": 0.30, "reach": 74.0,
-		"ult": 48, "impact": 12, "radius": 64.0, "range": 132.0,
+		"shot": 17, "melee": 19, "melee_cd": 0.28, "reach": 78.0,
+		"ult": 42, "impact": 12, "radius": 64.0, "range": 132.0,
 	},
 	"storm": {
-		"run": 342.0, "jump": 860.0, "gravity": 1760.0, "dash": 865.0, "inherit": 0.45,
-		"shot": 24, "melee": 50, "melee_cd": 0.68, "reach": 98.0,
-		"ult": 54, "impact": 29, "radius": 155.0, "range": 0.0,
+		"run": 370.0, "jump": 860.0, "gravity": 1760.0, "dash": 920.0, "inherit": 0.45,
+		"shot": 21, "melee": 38, "melee_cd": 0.52, "reach": 98.0,
+		"ult": 44, "impact": 19, "radius": 155.0, "range": 0.0,
 	},
 	"kazan": {
 		"run": 415.0, "jump": 875.0, "gravity": 1560.0, "dash": 985.0, "inherit": 0.78,
-		"shot": 20, "melee": 26, "melee_cd": 0.42, "reach": 84.0,
-		"ult": 46, "impact": 10, "radius": 104.0, "range": 220.0,
+		"shot": 20, "melee": 26, "melee_cd": 0.45, "reach": 84.0,
+		"ult": 46, "impact": 13, "radius": 96.0, "range": 220.0,
 	},
 	"nyx": {
-		"run": 435.0, "jump": 845.0, "gravity": 1410.0, "dash": 1030.0, "inherit": 0.85,
-		"shot": 17, "melee": 21, "melee_cd": 0.34, "reach": 78.0,
-		"ult": 44, "impact": 10, "radius": 78.0, "range": 240.0,
+		"run": 430.0, "jump": 845.0, "gravity": 1410.0, "dash": 1020.0, "inherit": 0.85,
+		"shot": 19, "melee": 21, "melee_cd": 0.34, "reach": 78.0,
+		"ult": 50, "impact": 20, "radius": 72.0, "range": 240.0,
 	},
 }
 

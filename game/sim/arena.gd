@@ -240,12 +240,32 @@ func _setup_chalice() -> void:
 	var best := Vector2(Maps.WIDTH * 0.5, Maps.HEIGHT * 0.5)
 	var best_d := INF
 	var center := Vector2(Maps.WIDTH * 0.5, Maps.HEIGHT * 0.5)
+	var lava_y: float = float(state.get("lava_y", -1.0))
+	if _gimmicks != null and _gimmicks.data.lava.active:
+		lava_y = minf(lava_y, float(_gimmicks.data.lava.min_y)) if lava_y > 0.0 else float(_gimmicks.data.lava.min_y)
+	# First pass: prefer safe, open ground clear of dynamic solid blocks and lava.
 	for foot: Vector2 in _map.safe_feet:
-		var p := foot - Vector2(0, 26.0)
+		var p := Maps.wrap_pos(foot - Vector2(0, 26.0))
+		if _map.blocked(p, R.HALF):
+			continue
+		if _gimmicks != null and _gimmicks.blocked_dynamic(p, R.HALF):
+			continue
+		if lava_y > 0.0 and p.y + R.HALF.y >= lava_y - 16.0:
+			continue
 		var d := Maps.delta(p, center).length_squared()
 		if d < best_d:
 			best_d = d
 			best = p
+	# Fallback pass: any non-solid safe foot.
+	if best_d == INF:
+		for foot: Vector2 in _map.safe_feet:
+			var p := Maps.wrap_pos(foot - Vector2(0, 26.0))
+			if _map.blocked(p, R.HALF):
+				continue
+			var d := Maps.delta(p, center).length_squared()
+			if d < best_d:
+				best_d = d
+				best = p
 	state["chalice"] = {"pos": best, "holder": -1, "progress": 0.0, "ghosts": []}
 
 
@@ -469,15 +489,14 @@ func _step_arena_variants(orders: Array) -> void:
 				_combat._kill(f, -1, "lava")
 	if Variants.is_active(_variants, "AlwaysScrolling"):
 		state.scroll_offset = Vector2(fposmod(state.scroll_offset.x + 65.0 * DT, Maps.WIDTH), 0.0)
-	# ReturnAsGhosts: dead fighters return as controllable PlayerGhosts.
+	# ReturnAsGhosts: dead fighters return once per death as controllable PlayerGhosts.
 	for f: Dictionary in state.fighters:
 		if not f.alive and Variants.is_active(_variants, "ReturnAsGhosts", f.id):
-			var exists := false
-			for g: Dictionary in state.ghosts:
-				if g.owner == f.id:
-					exists = true
-					break
-			if not exists and f.anim >= 0.65:
+			var rm: Dictionary = _runtime[f.id]
+			if rm.get("ghost_spawned", false):
+				continue
+			if f.anim >= 0.65:
+				rm["ghost_spawned"] = true
 				state.ghosts.append({"owner": f.id, "pos": f.pos, "vel": Vector2.ZERO, "radius": 18.0, "kind": "player_ghost"})
 	# DarkPortals: spawn hostile ghost spirit periodically.
 	if Variants.is_active(_variants, "DarkPortals"):
@@ -597,8 +616,15 @@ func _step_revivers() -> void:
 
 
 func _complete_revive(fallen: Dictionary, savior: Dictionary) -> void:
-	var feet: Vector2 = fallen.pos + Vector2(0, R.HALF.y)
+	var feet: Vector2 = fallen.pos + Vector2(0, fallen.get("half", R.HALF).y)
+	var center := Maps.wrap_pos(feet - Vector2(0, R.HALF.y))
+	if _map.blocked(center, R.HALF) or (_gimmicks != null and _gimmicks.blocked_dynamic(center, R.HALF)):
+		feet = savior.pos + Vector2(0, savior.get("half", R.HALF).y)
 	_spawn(fallen, feet)
+	# Banish any PlayerGhost belonging to the newly revived fighter immediately.
+	for gi in range(state.ghosts.size() - 1, -1, -1):
+		if state.ghosts[gi].get("owner", -1) == fallen.id:
+			state.ghosts.remove_at(gi)
 	fallen.invuln = 0.5
 	fallen.ammo = ["normal", "normal"]
 	_runtime[fallen.id].frozen = R.REVIVE_FROZEN
@@ -611,7 +637,7 @@ func _complete_revive(fallen: Dictionary, savior: Dictionary) -> void:
 				var push := d.normalized() if d.length_squared() > 1.0 else Vector2.UP
 				other.vel = push * 680.0
 	for a: Dictionary in state.arrows:
-		if not a.stuck and a.owner >= 0 and state.fighters[a.owner].team != fallen.team:
+		if not a.stuck and a.owner >= 0 and a.owner < state.fighters.size() and state.fighters[a.owner].team != fallen.team:
 			if Maps.delta(fallen.pos, a.pos).length_squared() <= R.SHOCK_RADIUS * R.SHOCK_RADIUS:
 				_combat._drop(a, signf(a.vel.x) * -120.0)
 	events.append({"type": "revive", "actor": savior.id, "target": fallen.id,
@@ -868,13 +894,17 @@ func _threatened(survivor: int) -> bool:
 
 func _threatened_team(team: int) -> bool:
 	for a: Dictionary in state.arrows:
-		if (not a.stuck or a.get("armed", false)) and a.owner >= 0 and state.fighters[a.owner].team != team:
+		if (not a.stuck or a.get("armed", false)) and a.owner >= 0 and a.owner < state.fighters.size() and state.fighters[a.owner].team != team:
 			return true
 	for e: Dictionary in state.echoes:
-		if e.owner >= 0 and state.fighters[e.owner].team != team:
+		if e.owner >= 0 and e.owner < state.fighters.size() and state.fighters[e.owner].team != team:
 			return true
 	if not state.get("traps", []).is_empty():
 		return true
+	if _has_variants:
+		for f: Dictionary in state.fighters:
+			if not f.alive and _runtime[f.id].get("corpse_fuse", -1) > 0:
+				return true
 	return false
 
 
