@@ -2,7 +2,7 @@
 
 Simplificar a escolha da partida, melhorar a arte e devolver precisão ao controle. Três dos onze pedidos têm prioridade alta sugerida. TowerFall é referência de interação, não o projeto a alterar. A partida gravada é da referência, não uma medição do The Last Arrow.
 
-A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o depois no mesmo ponto e, quando o tempo importar, uma gravação curta. As decisões abaixo ainda são propostas.
+A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o depois no mesmo ponto e, quando o tempo importar, uma gravação curta.
 
 ## Índice
 
@@ -24,9 +24,9 @@ A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o 
 
 **Problema:** P1 pode selecionar Nyx (Fenda Astral) e Kazan (Salto da Fênix). O pedido é retirar os dois, não redesenhá-los.
 
-**O que mudar:** Retirar ambos do elenco em todos os modos, inclusive das escolhas de bots. Substituir seleções antigas inválidas sem apagar progresso.
+**O que mudar:** Retirar ambos do elenco em todos os modos, inclusive das escolhas de bots. Substituir seleções antigas inválidas sem apagar progresso. Permitir até quatro participantes com escolhas repetidas, identificados pela cor do traje e pelo número.
 
-**Pronto quando:** Percorrer todas as opções no local, na campanha e no duelo em rede. Só aparecem Mizu e Storm Dragon. Uma partida de quatro participantes continua funcionando com escolhas repetidas.
+**Pronto quando:** Percorrer todas as opções no local, na campanha e no duelo em rede. Só aparecem Mizu e Storm Dragon. Uma partida de quatro participantes continua funcionando com escolhas repetidas. Com quatro escolhas iguais, cada jogador reconhece seu indicador e a cor do traje.
 
 ![#1 em 00:42](prints/p01_0042s.jpg)
 ![#1 em 00:52](prints/p01_0052s.jpg)
@@ -42,7 +42,7 @@ A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o 
 
 **O que mudar:** Criar uma etapa própria com arte do The Last Arrow. Cada participante vê seu personagem, dispositivo e confirmação. Diferenciar bot, vaga livre e jogador pronto.
 
-**Pronto quando:** Entrar sozinho, depois com mais controles. Trocar e confirmar sem mexer na escolha dos outros, identificar quem falta confirmar e seguir para o mapa. Voltar preserva o grupo.
+**Pronto quando:** Entrar sozinho, depois com mais controles. Trocar e confirmar sem mexer na escolha dos outros, identificar quem falta confirmar e seguir para o mapa. Voltar preserva o grupo. Repetir com quatro jogadores usando o mesmo arqueiro e verificar número e cor na seleção e em partida.
 
 ![#9 em 01:39](prints/p09_0099s.jpg)
 ![#9 em 03:27](prints/p09_0207s.jpg)
@@ -106,9 +106,9 @@ A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o 
 
 **Problema:** As prévias mostram plataformas, fundos e figuras pequenas ao lado dos retratos. Elas documentam o pedido visual, não a resolução nativa das artes em partida.
 
-**O que mudar:** Usar um modelo de imagem especializado sobre a arte própria. Refinar cenários, plataformas, retratos e animações de Mizu e Storm Dragon. Manter silhuetas, estilo pixel e geometria jogável.
+**O que mudar:** Validar Ruínas do Musgo com Mizu e Storm Dragon em movimento antes de refinar os demais mapas. Usar um modelo de imagem especializado sobre a arte própria. Refinar cenários, plataformas, retratos e animações de Mizu e Storm Dragon. Manter silhuetas, estilo pixel e geometria jogável.
 
-**Pronto quando:** Comparar cada mapa existente antes e depois no mesmo enquadramento. Distinguir plataforma do fundo, reconhecer os dois arqueiros parados e em movimento e conferir que os pés continuam apoiados na borda visível.
+**Pronto quando:** Testar primeiro a leitura de Ruínas do Musgo em movimento na TV. Depois, comparar cada mapa existente antes e depois no mesmo enquadramento. Distinguir plataforma do fundo, reconhecer os dois arqueiros parados e em movimento e conferir que os pés continuam apoiados na borda visível.
 
 ![#6 em 00:51](prints/p06_0051s.jpg)
 ![#6 em 02:09](prints/p06_0129s.jpg)
@@ -124,9 +124,9 @@ A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o 
 
 **Problema:** Templo do Totem e Fortaleza de Gelo alternam na linha Arena. A mesma tela reúne regras, mapa, jogadores, bots, vitórias e habilidades.
 
-**O que mudar:** Dar à escolha da arena uma etapa própria. Deixar as regras e os bots ajustáveis sem exigir que o jogador percorra tudo para começar.
+**O que mudar:** Dar à escolha da arena uma etapa própria. Deixar as regras e os bots ajustáveis sem exigir que o jogador percorra tudo para começar. Versus: regras → arqueiros → mapa → partida. Usar ilustrações temáticas e nomes sem mostrar plataformas, tanto no Versus quanto na Campanha.
 
-**Pronto quando:** No Versus, trocar de arena, voltar uma etapa e avançar de novo. As escolhas persistem, o foco é visível e a partida abre na arena confirmada com os participantes escolhidos.
+**Pronto quando:** No Versus, trocar de arena, voltar uma etapa e avançar de novo. As escolhas persistem, o foco é visível e a partida abre na arena confirmada com os participantes escolhidos. Nenhum cenário de seleção revela as plataformas.
 
 ![#5 em 01:42](prints/p05_0102s.jpg)
 ![#5 em 01:45](prints/p05_0105s.jpg)
@@ -142,7 +142,7 @@ A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o 
 
 **Problema:** As 12 Fendas combina Desafio, Fenda, Jogadores locais e Expedição. Portões Gêmeos (2/12) e Salão dos Cristais (8/12) já mostram as plataformas. Aos 03:33–03:44, Lucas contrapõe o mapa de mundos de TowerFall.
 
-**O que mudar:** Separar expedição e dificuldade da escolha de fase. Depois dos arqueiros, mostrar um mapa original com destinos, nomes, progresso e foco. Reservar o desenho das plataformas para a partida.
+**O que mudar:** Campanha:  expedição e dificuldade → arqueiros → mapa-múndi → partida. Separar expedição e dificuldade da escolha de fase. Depois dos arqueiros, mostrar um mapa original com destinos, nomes, progresso e foco. Reservar o desenho das plataformas para a partida.
 
 **Pronto quando:** Navegar entre as Fendas pelo controle, reconhecer a selecionada e as liberadas, voltar sem perder o grupo e abrir a fase certa. Nem a miniatura nem o fundo antecipam a arena. Conferir também as demais expedições.
 
@@ -200,12 +200,9 @@ A numeração segue o vídeo dos dois projetos. Para fechar cada item, anexar o 
 ![#12 em 04:21](prints/p12_0261s.jpg)
 ![#12 em 04:31](prints/p12_0271s.jpg)
 
-## Decisões pendentes
+## Decisões aprovadas em 15/12/2026
 
-Caso 2: Usar a ordem regras ou desafio, arqueiros e mapa tanto em Jogar quanto em Campanha?
-
-Caso 3: Ocultar o desenho das plataformas também no Versus?
-
-Caso 4: Manter até quatro participantes com arqueiros repetidos e identificação por cor e número?
-
-Caso 5: Validar uma arena e os dois arqueiros em movimento antes de aplicar a direção visual a todos os mapas?
+- Versus: regras → arqueiros → mapa → partida. Campanha: expedição e dificuldade → arqueiros → mapa-múndi → partida.
+- Usar ilustrações temáticas e nomes sem mostrar plataformas, tanto no Versus quanto na Campanha.
+- Permitir até quatro participantes com escolhas repetidas, identificados pela cor do traje e pelo número.
+- Validar Ruínas do Musgo com Mizu e Storm Dragon em movimento antes de refinar os demais mapas.
