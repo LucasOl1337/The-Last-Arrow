@@ -72,7 +72,8 @@ func think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	reach = _curtain(world)
 	near_reach = R.curtain(world.mode, world.phase, world.remaining - CURTAIN_DODGE) if reach >= 0.0 else -1.0
 	var input := _think(world, f, m)
-	_shun_curtain(f, m, input)
+	_react_gimmicks(world, f, m, input)
+	_shun_curtain(world, f, m, input)
 	return input
 
 
@@ -409,7 +410,7 @@ func _across_curtain(world: Dictionary, a: Vector2, b: Vector2) -> bool:
 
 ## Runs every tick after the plan: steering, dodges, wall kicks, dash jumps
 ## and lunges never carry the archer into the curtain.
-func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
+func _shun_curtain(world: Dictionary, f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	if reach < 0.0:
 		return
 	var x := fposmod(f.pos.x, Maps.WIDTH)
@@ -418,6 +419,19 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var stats: Dictionary = R.HEROES[f.hero]
 	var move: Vector2 = input.get("move", Vector2.ZERO)
 	var out := maxf(0.0, -f.vel.x * inward)
+	var g: Dictionary = world.get("gimmicks", {})
+	var extra_room := 0.0
+	var wind: Dictionary = g.get("wind", {})
+	if wind.get("active", false) and wind.get("blowing", false) and wind.dir.x * inward < -0.1:
+		extra_room += 150.0
+	var on_coals := false
+	if f.grounded:
+		var feet_r := Rect2(f.pos.x - f.half.x, f.pos.y + f.half.y - 6.0, f.half.x * 2.0, 12.0)
+		for c: Dictionary in g.get("hot_coals", []):
+			if c.rect.intersects(feet_r):
+				on_coals = true
+				extra_room += 160.0
+				break
 	if f.grounded and grid.on_ice(f.pos, f.half):
 		# Slippery ice: steer by where the slide would stop, so turning back
 		# at the seam never carries the archer into the other side.
@@ -435,11 +449,18 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 				and grid.solid(Vector2(Maps.WIDTH * 0.5, f.pos.y - 100.0)) and room > 85.0:
 			# Dead-end ice shelf split by a tall central pillar: drop off before the curtain seals it.
 			move.x = -inward
-	elif room < CURTAIN_ROOM + _glide(out) and move.x * inward <= 0.0:
+	elif room < CURTAIN_ROOM + extra_room + _glide(out) and (move.x * inward <= 0.0 or on_coals):
 		move.x = inward
-		if f.grounded and grid.blocked(f.pos + Vector2(inward * 4.0, 0), f.half) and m.dash == 0:
-			_jump(input)
-			input.jump_held = true
+		var ahead: Vector2 = f.pos + Vector2(inward * 18.0, 0)
+		var dyn_block := _dyn_blocked(g, ahead, f.half)
+		var wall_ahead: bool = grid.blocked(f.pos + Vector2(inward * 4.0, 0), f.half) or dyn_block
+		if wall_ahead and m.dash == 0:
+			if f.grounded or m.wall == int(inward):
+				_jump(input)
+				input.jump_held = true
+			elif m.air_dash and f.dash_cd <= 0.0 and room < 120.0:
+				input.dash = true
+				move = Vector2(inward, -0.6).normalized()
 	if not f.grounded and f.vel.y > 100.0 and m.wall == int(inward) and room < CURTAIN_ROOM + 60.0:
 		move.y = 1.0
 	input.move = move
@@ -476,3 +497,113 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		var lunge: float = R.direction(input, "aim").x * stats.range
 		if lunge * inward < 0.0 and absf(lunge) > room - 20.0:
 			input.erase("ult")
+
+
+static func _dyn_blocked(g: Dictionary, p: Vector2, half: Vector2) -> bool:
+	var body := Rect2(p - half, half * 2.0)
+	for b: Dictionary in g.get("switch_blocks", []):
+		if b.solid and b.rect.intersects(body):
+			return true
+	for b: Dictionary in g.get("shift_blocks", []) + g.get("sensor_blocks", []):
+		if b.rect.intersects(body):
+			return true
+	for b: Dictionary in g.get("moon_glass", []):
+		if b.intact and b.rect.intersects(body):
+			return true
+	for b: Dictionary in g.get("proximity_blocks", []):
+		if b.solid and b.rect.intersects(body):
+			return true
+	return false
+
+
+## Gimmick awareness: steer clear of lava, spikeballs, fire pools, falling
+## icicles and closing crushers; opportunistically use jump pads and shoot
+## lanterns or exploding orbs near rivals.
+func _react_gimmicks(world: Dictionary, f: Dictionary, m: Dictionary, input: Dictionary) -> void:
+	var g: Dictionary = world.get("gimmicks", {})
+	if g.is_empty():
+		return
+	# When the curtain is closing tightly, curtain survival takes strict priority.
+	if reach >= 0.0 and R.curtain_gap(f.pos.x, f.half.x, reach) < 220.0:
+		return
+	var steer: Vector2 = input.get("move", Vector2.ZERO)
+	# 1. Avoid rising Lava
+	var lava: Dictionary = g.get("lava", {})
+	if lava.get("active", false) and f.pos.y + f.half.y > lava.y - 115.0:
+		if f.grounded or m.wall != 0:
+			_jump(input)
+			input.jump_held = true
+		elif m.air_dash and f.dash_cd <= 0.0 and f.pos.y + f.half.y > lava.y - 60.0:
+			input.dash = true
+			steer = Vector2(0.0, -1.0)
+	# 2. Avoid Spikeballs
+	for sb: Dictionary in g.get("spikeballs", []):
+		if not sb.get("alive", true):
+			continue
+		var d := Maps.delta(sb.pos, f.pos)
+		if d.length() < 95.0:
+			steer.x = signf(d.x) if absf(d.x) > 4.0 else float(-f.facing)
+			if d.y < 10.0 and f.grounded:
+				_jump(input)
+			elif d.length() < 56.0 and m.air_dash and f.dash_cd <= 0.0:
+				input.dash = true
+				steer = d.normalized()
+	# 3. Avoid Fire Pools from shattered Lanterns
+	for pool: Dictionary in g.get("fire_pools", []):
+		var d := Maps.delta(pool.pos, f.pos)
+		if absf(d.x) < pool.width * 0.5 + 32.0 and absf(d.y) < 64.0:
+			steer.x = signf(d.x) if absf(d.x) > 4.0 else 1.0
+			if f.grounded:
+				_jump(input)
+	# 4. Dodge Falling Icicles
+	for ic: Dictionary in g.get("icicles", []):
+		if ic.state in ["shaking", "falling"]:
+			var d := Maps.delta(ic.pos, f.pos)
+			if absf(d.x) < 55.0 and d.y > 0.0 and d.y < 320.0:
+				steer.x = 1.0 if d.x >= 0.0 else -1.0
+	# 5. Evade ShiftBlocks / SensorBlocks moving toward us
+	for blk: Dictionary in g.get("shift_blocks", []) + g.get("sensor_blocks", []):
+		if blk.state in ["moving", "closing", "shaking"]:
+			var d := Maps.delta(blk.rect.get_center(), f.pos)
+			if d.length() < 120.0:
+				steer.x = signf(d.x) if absf(d.x) > 6.0 else float(-f.facing)
+				if f.grounded:
+					_jump(input)
+	# 6. Ride JumpPads when target is genuinely above us (not via top-wrap)
+	if target >= 0 and target < world.fighters.size() and world.fighters[target].alive:
+		var rival: Dictionary = world.fighters[target]
+		if rival.pos.y < f.pos.y - 150.0 and not grid.blocked(f.pos - Vector2(0, 65), f.half):
+			for pad: Dictionary in g.get("jump_pads", []):
+				var dp := Maps.delta(f.pos, pad.pos)
+				if absf(dp.x) < 160.0 and absf(dp.y) < 55.0:
+					steer.x = signf(dp.x)
+					break
+		# 7. Shoot Lanterns or Exploding Orbs when a rival is near them!
+		if elapsed >= ready and draw == 0 and not f.ammo.is_empty() and m.dash == 0 and m.ult < 0:
+			for orb: Dictionary in g.get("exploding_orbs", []):
+				if not orb.alive:
+					continue
+				if Maps.delta(orb.pos, rival.pos).length() < 145.0 and Maps.delta(f.pos, orb.pos).length() > 165.0 \
+						and grid.clear_line(f.pos, orb.pos):
+					aim = Maps.delta(f.pos, orb.pos).normalized()
+					draw = tune.draw
+					ready = elapsed + tune.reload
+					input.aim = aim
+					input.shoot = true
+					input.shoot_held = true
+					break
+			if draw == 0:
+				for lan: Dictionary in g.get("lanterns", []):
+					if lan.state != "hanging":
+						continue
+					var drop_dx := absf(Maps.delta(lan.pos, rival.pos).x)
+					if drop_dx < 75.0 and rival.pos.y > lan.pos.y and Maps.delta(f.pos, lan.pos).length() < tune.range \
+							and grid.clear_line(f.pos, lan.pos):
+						aim = Maps.delta(f.pos, lan.pos).normalized()
+						draw = tune.draw
+						ready = elapsed + tune.reload
+						input.aim = aim
+						input.shoot = true
+						input.shoot_held = true
+						break
+	input.move = steer

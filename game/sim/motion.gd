@@ -6,11 +6,13 @@ const Arsenal = preload("res://sim/arsenal.gd")
 
 var grid: Maps
 var events: Array
+var gimmicks: Variant = null
 
 
-func _init(map_data: Maps, log: Array) -> void:
+func _init(map_data: Maps, log: Array, gimmick_engine: Variant = null) -> void:
 	grid = map_data
 	events = log
+	gimmicks = gimmick_engine
 
 
 static func fresh() -> Dictionary:
@@ -31,7 +33,7 @@ func blink_target(origin: Vector2, dir: Vector2, max_range: float, half: Vector2
 	var steps := maxi(1, ceili(max_range / 6.0))
 	for i in range(steps, -1, -1):
 		var candidate := Maps.wrap_pos(origin + heading * (max_range * float(i) / float(steps)))
-		if not grid.blocked(candidate, half):
+		if not grid.blocked(candidate, half) and (gimmicks == null or not gimmicks.blocked_dynamic(candidate, half)):
 			return candidate
 	return origin
 
@@ -206,6 +208,9 @@ func _set_height(f: Dictionary, crouch: bool) -> void:
 
 func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2, input_held: Dictionary) -> void:
 	var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
+	var dash_mult := 1.0
+	if gimmicks != null:
+		dash_mult = gimmicks.surface_modifiers(f).dash_mult
 	m.dash = R.DASH + (R.dodge_buttons(input_held) - 1) * R.DASH_EXTRA
 	m.dash_long = m.dash - R.DASH
 	m.dash_age = 0
@@ -213,7 +218,7 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 	m.air_dash = false
 	m.steer_lock = 0
 	m.jump_cut = false
-	f.vel = dir * stats.dash
+	f.vel = dir * stats.dash * dash_mult
 	f.invuln = maxf(f.invuln, R.DASH * R.DT)
 	f.dash_cd = R.DASH_CD
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
@@ -250,15 +255,27 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 
 func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 		jump: bool, held: bool, launch: bool) -> void:
+	var mods: Dictionary = gimmicks.surface_modifiers(f) if gimmicks != null else {
+		"speed_mult": 1.0, "accel_override": -1.0, "gravity_mult": 1.0,
+		"on_coals": false, "wind_force": Vector2.ZERO, "tornado_lift": 0.0,
+	}
 	if m.steer_lock == 0:
-		var speed: float = stats.run
+		var speed: float = stats.run * mods.speed_mult
 		if f.get("speed_boots", false):
 			speed *= Arsenal.SPEED_BOOTS_MULT
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
-		var goal := signf(move.x) * speed
+		var move_x := signf(move.x)
+		# Hot coals prevent standing still: force frantic running in facing direction!
+		if mods.on_coals and is_zero_approx(move_x):
+			move_x = float(f.facing)
+		var goal := move_x * speed
+		if not mods.wind_force.is_zero_approx():
+			goal += mods.wind_force.x * (0.35 if f.grounded else 0.85)
 		var acceleration := 4750.0 if f.grounded else 2550.0
-		if f.grounded and grid.on_ice(f.pos, f.half):
+		if mods.accel_override > 0.0:
+			acceleration = mods.accel_override
+		elif f.grounded and grid.on_ice(f.pos, f.half):
 			# Slippery ice: speed builds slowly and lingers when braking or turning.
 			var gathering := goal != 0.0 and signf(goal) == signf(f.vel.x) and absf(goal) > absf(f.vel.x)
 			acceleration = R.ICE_PUSH if gathering or is_zero_approx(f.vel.x) else R.ICE_GRIP
@@ -268,6 +285,8 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			acceleration = Arsenal.RUN_DECCEL
 		f.vel.x = move_toward(f.vel.x, goal, acceleration * R.DT)
 	var jumped := false
+	if not mods.wind_force.is_zero_approx():
+		f.vel.y += mods.wind_force.y * R.DT
 	if m.buffer > 0 and (m.coyote > 0 or m.wall != 0) and m.ult < 0 and f.half == R.HALF:
 		if not f.grounded and m.wall != 0:
 			f.vel.x = -m.wall * 510.0
@@ -275,7 +294,8 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			m.air_dash = true
 		_jump(f, m, stats, false)
 		jumped = true
-	if not jumped and not f.grounded and f.get("wings", false) and m.ult < 0 and m.melee == 0 and not launch:
+	var wings_ok: bool = bool(f.get("wings", false)) and float(f.get("wings_burn", 0.0)) <= 0.0
+	if not jumped and not f.grounded and wings_ok and m.ult < 0 and m.melee == 0 and not launch:
 		if (jump or (held and m.wing_cd == 0)) and m.coyote == 0 and m.wall == 0:
 			f.vel.y = minf(f.vel.y, Arsenal.WINGS_JUMP)
 			m.wing_cd = Arsenal.WINGS_FLAP_CD
@@ -286,9 +306,12 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		f.vel.y = maxf(f.vel.y, -315.0)
 		m.jump_cut = false
 	var fast := move.y > 0.42
-	var acceleration_y: float = stats.gravity * (2.1 if fast else 1.0)
-	var max_fall := 1280.0 if fast else (Arsenal.WINGS_MAX_FALL if f.get("wings", false) else 925.0)
+	var acceleration_y: float = stats.gravity * mods.gravity_mult * (2.1 if fast else 1.0)
+	var max_fall := 1280.0 if fast else (Arsenal.WINGS_MAX_FALL if wings_ok else 925.0)
 	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, max_fall)
+	if mods.tornado_lift > 0.0:
+		f.vel.y = maxf(f.vel.y - mods.tornado_lift * R.DT, -640.0)
+		f.grounded = false
 	if m.wall != 0 and signf(move.x) == m.wall and not fast:
 		f.vel.y = minf(f.vel.y, 155.0)
 
@@ -310,40 +333,61 @@ func _integrate(f: Dictionary, m: Dictionary) -> void:
 	var h: Vector2 = f.half
 	var v: Vector2 = f.vel
 	p.x += v.x * R.DT
-	if v.x != 0.0 and grid.blocked(p, h):
-		if v.x > 0.0:
-			p.x = floorf((p.x + h.x) / Maps.TILE) * Maps.TILE - h.x
-		else:
-			p.x = ceilf((p.x - h.x) / Maps.TILE) * Maps.TILE + h.x
-		v.x = 0.0
+	if v.x != 0.0:
+		if grid.blocked(p, h):
+			if v.x > 0.0:
+				p.x = floorf((p.x + h.x) / Maps.TILE) * Maps.TILE - h.x
+			else:
+				p.x = ceilf((p.x - h.x) / Maps.TILE) * Maps.TILE + h.x
+			v.x = 0.0
+		elif gimmicks != null:
+			var dyn_x: float = gimmicks.resolve_x_dynamic(p, h, v.x)
+			if not is_nan(dyn_x):
+				p.x = dyn_x
+				v.x = 0.0
 	var previous_feet := p.y + h.y
 	p.y += v.y * R.DT
-	if v.y > 0.0 and grid.landing(p, h, previous_feet):
-		p.y = floorf((p.y + h.y) / Maps.TILE) * Maps.TILE - h.y
-		v.y = 0.0
-	elif v.y < 0.0 and grid.blocked(p, h):
-		# Corner correction (Squish-Wiggle): nudge around narrow ceiling corners.
-		var nudged := false
-		for step: float in Arsenal.CORNER_STEPS:
-			var left_clear := not grid.blocked(p + Vector2(-step, 0.0), h) and not grid.blocked(Vector2(p.x - step, f.pos.y), h)
-			var right_clear := not grid.blocked(p + Vector2(step, 0.0), h) and not grid.blocked(Vector2(p.x + step, f.pos.y), h)
-			if left_clear and not right_clear:
-				p.x -= step
-				nudged = true
-				break
-			elif right_clear and not left_clear:
-				p.x += step
-				nudged = true
-				break
-		if not nudged:
-			p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
-			v.y = Arsenal.WINGS_ROOF_BOUNCE if f.get("wings", false) else 0.0
+	if v.y > 0.0:
+		var landed := false
+		if grid.landing(p, h, previous_feet):
+			p.y = floorf((p.y + h.y) / Maps.TILE) * Maps.TILE - h.y
+			v.y = 0.0
+			landed = true
+		if not landed and gimmicks != null:
+			var dyn_y: float = gimmicks.resolve_down_dynamic(p, h, previous_feet)
+			if not is_nan(dyn_y):
+				p.y = dyn_y
+				v.y = 0.0
+	elif v.y < 0.0:
+		if grid.blocked(p, h):
+			# Corner correction (Squish-Wiggle): nudge around narrow ceiling corners.
+			var nudged := false
+			for step: float in Arsenal.CORNER_STEPS:
+				var left_clear := not grid.blocked(p + Vector2(-step, 0.0), h) and not grid.blocked(Vector2(p.x - step, f.pos.y), h)
+				var right_clear := not grid.blocked(p + Vector2(step, 0.0), h) and not grid.blocked(Vector2(p.x + step, f.pos.y), h)
+				if left_clear and not right_clear:
+					p.x -= step
+					nudged = true
+					break
+				elif right_clear and not left_clear:
+					p.x += step
+					nudged = true
+					break
+			if not nudged:
+				p.y = ceilf((p.y - h.y) / Maps.TILE) * Maps.TILE + h.y
+				v.y = Arsenal.WINGS_ROOF_BOUNCE if (f.get("wings", false) and float(f.get("wings_burn", 0.0)) <= 0.0) else 0.0
+		elif gimmicks != null:
+			var dyn_up: float = gimmicks.resolve_up_dynamic(p, h)
+			if not is_nan(dyn_up):
+				p.y = dyn_up
+				v.y = Arsenal.WINGS_ROOF_BOUNCE if (f.get("wings", false) and float(f.get("wings_burn", 0.0)) <= 0.0) else 0.0
 	m.wall = 0
-	if grid.blocked(p + Vector2(1, 0), h):
+	if grid.blocked(p + Vector2(1, 0), h) or (gimmicks != null and gimmicks.blocked_dynamic(p + Vector2(1, 0), h)):
 		m.wall = 1
-	elif grid.blocked(p - Vector2(1, 0), h):
+	elif grid.blocked(p - Vector2(1, 0), h) or (gimmicks != null and gimmicks.blocked_dynamic(p - Vector2(1, 0), h)):
 		m.wall = -1
-	f.grounded = v.y == 0.0 and grid.landing(p + Vector2(0, 0.1), h, p.y + h.y)
+	f.grounded = v.y == 0.0 and (grid.landing(p + Vector2(0, 0.1), h, p.y + h.y)
+			or (gimmicks != null and gimmicks.standing_on_dynamic(p, h)))
 	f.pos = Maps.wrap_pos(p)
 	f.vel = v
 

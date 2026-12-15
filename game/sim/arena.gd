@@ -7,6 +7,7 @@ const Maps = preload("res://sim/maps.gd")
 const Motion = preload("res://sim/motion.gd")
 const Combat = preload("res://sim/combat.gd")
 const Arsenal = preload("res://sim/arsenal.gd")
+const Gimmicks = preload("res://sim/gimmicks.gd")
 const Campaign = preload("res://sim/campaign.gd")
 const Bot = preload("res://sim/bot.gd")
 const HEROES = R.HEROES
@@ -20,7 +21,9 @@ var _rng := RandomNumberGenerator.new()
 var _map: Maps
 var _movement: Motion
 var _combat: Combat
+var _gimmicks: Gimmicks
 var _campaign: Campaign
+var _seed := 1
 var _runtime: Array = []
 var _brains: Array = []
 var _phase_ticks := 0
@@ -49,6 +52,7 @@ func setup(config: Dictionary) -> void:
 		humans = maxi(1, humans)
 		count = humans
 	_rng.seed = seed_value
+	_seed = seed_value
 	if not Maps.ARENAS.has(map_id) and not Maps.LAYOUTS.has(map_id):
 		map_id = "moss"
 	_levels = Maps.levels(map_id)
@@ -56,17 +60,19 @@ func setup(config: Dictionary) -> void:
 	events.clear()
 	_brains.clear()
 	_runtime.clear()
+	_gimmicks = Gimmicks.new(_map, events)
 	state = {
 		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last", "campaign", "dark_world"] else "versus",
 		"phase": "countdown", "remaining": 0.0,
 		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
 		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
+		"gimmicks": _gimmicks.data, "procedural_seed": 0,
 	}
 	Arsenal.reset_world(state)
 	if mode in ["campaign", "dark_world"]:
 		_campaign = Campaign.new(state, _map, events, config)
-	_movement = Motion.new(_map, events)
-	_combat = Combat.new(state, events, _runtime, _map, _rng)
+	_movement = Motion.new(_map, events, _gimmicks)
+	_combat = Combat.new(state, events, _runtime, _map, _rng, _gimmicks)
 	for id in count:
 		var hero: String = roster[id] if id < roster.size() and HEROES.has(roster[id]) else DEFAULT_ROSTER[id]
 		state.fighters.append({"id": id, "hero": hero, "human": id < humans, "kills": 0,
@@ -132,17 +138,34 @@ func _wave() -> void:
 
 
 ## Like a tower in the classic arena archers, an arena with several layouts
-## opens on a random one and never repeats the layout of the round before.
+## opens on a random one (or its signature layout when listed in FIXED_FIRST)
+## and never repeats the layout of the round before. Procedural arenas rebuild
+## deterministically from match seed + round.
 func _deal() -> void:
+	_fuses.clear()
+	if state.map in Maps.PROCEDURAL_ARENAS:
+		_gimmicks.generate_cataclysm(_seed, state.round)
+		state.level = _map.level
+		state.broken = 0
+		state.platforms = _map.blocks
+		state.gimmicks = _gimmicks.data
+		state.procedural_seed = _seed
+		state["procedural_cells"] = Array(_map.cells)
+		return
 	var next: String = _levels[0]
 	if _levels.size() > 1:
-		var choices := _levels.filter(func(id: String) -> bool: return id != state.level or state.round == 1)
-		next = choices[_rng.randi_range(0, choices.size() - 1)]
+		if state.round == 1 and state.map in Maps.FIXED_FIRST:
+			next = _levels[0]
+		else:
+			var choices := _levels.filter(func(id: String) -> bool: return id != state.level or state.round == 1)
+			next = choices[_rng.randi_range(0, choices.size() - 1)]
 	_map.load_level(next)
-	_fuses.clear()
+	_gimmicks.load_level(next, _seed, state.round)
 	state.level = _map.level
 	state.broken = 0
 	state.platforms = _map.blocks
+	state.gimmicks = _gimmicks.data
+	state.erase("procedural_cells")
 
 
 ## Cracked ice gives way shortly after an archer first lands on it. Arrows
@@ -162,6 +185,7 @@ func _crumble() -> void:
 		_fuses.erase(cell)
 		if not _map.shatter(cell):
 			continue
+		_gimmicks.register_crack_respawn(cell)
 		var area := Rect2(Vector2(cell) * Maps.TILE, Vector2.ONE * Maps.TILE).grow(8.0)
 		for a: Dictionary in state.arrows:
 			if a.stuck and area.has_point(a.pos):
@@ -217,11 +241,13 @@ func step(inputs: Array) -> void:
 			elif f.id < inputs.size() and inputs[f.id] is Dictionary:
 				intent = inputs[f.id]
 		orders.append(intent)
+	_gimmicks.step_pre_motion(state, _combat)
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			_movement.advance(f, _runtime[f.id], orders[f.id])
 	_crumble()
 	_combat.step()
+	_gimmicks.step_post_motion(state, _runtime, _combat)
 	_combat.curtain(R.curtain(state.mode, state.phase, state.remaining))
 	if state.mode != "last" and _phase_ticks > 0:
 		_chest_ticks -= 1

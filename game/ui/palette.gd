@@ -38,17 +38,62 @@ const MODE_INFO := {
 	"last": "Uma flecha por arqueiro. Sem baús. Recupere cada disparo.",
 	"headhunter": "Dois minutos de luta. Renascimentos e vitória por abates.",
 }
+const Landscape := preload("res://render/landscape.gd")
 const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas", "ice": "Fortaleza de Gelo",
+	"forge": "Forja das Engrenagens", "court": "Corte das Sombras",
+	"moon": "Observatório Lunar", "vessel": "Navio dos Ventos",
+	"abyss": "Abismo do Cataclismo",
 	"rift1": "Ponte da Fenda",
 }
 ## Layouts of an arena with several, named in the scoreboard caption.
 const LEVEL_NAMES := {
+	"moss": "Ruínas centrais", "moss_grove": "Bosque das molas",
+	"moss_shrine": "Altar do pêndulo", "moss_vault": "Abóbada musgosa",
+	"totem": "Salão do totem", "totem_altar": "Altar alternável",
+	"totem_pillars": "Pilares gêmeos", "totem_sanctum": "Santuário oculto",
+	"canopy": "Galhos altos", "canopy_breeze": "Brisa das copas",
+	"canopy_nest": "Ninho elevado", "canopy_gale": "Vendaval da copa",
+	"falls": "Queda sagrada", "falls_basin": "Bacia de lama",
+	"falls_sluice": "Comporta esmagadora", "falls_cascade": "Cascata em circuito",
+	"roots": "Nó das raízes", "roots_hollow": "Oco dos sensores",
+	"roots_briar": "Espinhos antigos", "roots_depths": "Profundezas úmidas",
 	"ice_hall": "Salão congelado", "ice_cave": "Caverna de geleira", "ice_chapel": "Capela sem telhado",
 	"ice_wall": "Topo da muralha", "ice_mine": "Mina de cristais", "ice_night": "Vale do aqueduto",
 	"ice_storm": "Aqueduto na nevasca",
+	"forge_anvil": "Bigorna ardente", "forge_foundry": "Fundição alternada",
+	"forge_smelter": "Fornalha de lava", "forge_crucible": "Cadinho das engrenagens",
+	"court_nave": "Nave das sombras", "court_bellfry": "Campanário escuro",
+	"court_cloister": "Claustro velado", "court_throne": "Salão do trono",
+	"moon_orrery": "Planetário lunar", "moon_prism": "Salão dos prismas",
+	"moon_zenith": "Zênite orbital", "moon_eclipse": "Câmara do eclipse",
+	"vessel_deck": "Convés dos ventos", "vessel_mast": "Mastro da tormenta",
+	"vessel_hold": "Porão giratório", "vessel_gale": "Proa do furacão",
+	"abyss": "Cataclismo procedural",
 }
+static var _card_cache: Dictionary = {}
+
+
+static func backdrop_for(id: String) -> Texture2D:
+	if BACKDROPS.has(id):
+		return BACKDROPS[id]
+	if id in Landscape.PROCEDURAL_THEMES:
+		return Landscape.procedural_backdrop(id)
+	return BACKDROPS.moss
+
+
+static func card_for(id: String) -> Texture2D:
+	if MAP_CARDS.has(id):
+		return MAP_CARDS[id]
+	if _card_cache.has(id):
+		return _card_cache[id]
+	var bg := backdrop_for(id).get_image()
+	var card := bg.duplicate()
+	card.resize(320, 144, Image.INTERPOLATE_NEAREST)
+	var tex := ImageTexture.create_from_image(card)
+	_card_cache[id] = tex
+	return tex
 ## Interface art baked by tools/pixel_ui.py at its final pixel size.
 ## Arena pictures: backdrop and platforms from the game's own art.
 const BACKDROPS := {

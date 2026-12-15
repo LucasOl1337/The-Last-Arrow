@@ -49,6 +49,7 @@ const ARROW_PICKUP_AMOUNT := 2
 ## Per-arena arrow chance & optional themed bias (every arena stays rich and balanced).
 const ARENA_ARROW_CHANCE := {
 	"moss": 0.55, "totem": 0.55, "canopy": 0.65, "falls": 0.60, "roots": 0.60, "ice": 0.60,
+	"forge": 0.60, "court": 0.60, "moon": 0.60, "vessel": 0.55, "abyss": 0.65,
 }
 
 # --- Arrow & Combat Constants (120 Hz / 50 px tile) ----------------------------

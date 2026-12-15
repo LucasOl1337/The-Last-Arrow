@@ -211,7 +211,8 @@ static func draw_world(canvas: CanvasItem, state: Dictionary, clock: float, moti
 	_draw_shocks(canvas, state.get("shocks", []), clock)
 	if orbs.get("lava_phase", "idle") != "idle" or orbs.get("lava_y", Maps.HEIGHT) < Maps.HEIGHT - 1.0:
 		_draw_lava_orb(canvas, orbs.get("lava_y", Maps.HEIGHT), clock, motion)
-	if orbs.get("dark", 0.0) > 0.0:
+	# Cooperate with GimmicksArt.DarkOverlay so Dark Orb + Darkness never double-darken halos.
+	if orbs.get("dark", 0.0) > 0.0 and state.get("gimmicks", {}).is_empty():
 		_draw_dark_orb(canvas, state, orbs.dark)
 	var rate := Arsenal.effective_time_rate(state)
 	if rate < 0.99:

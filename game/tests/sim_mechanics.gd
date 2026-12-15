@@ -678,9 +678,9 @@ func _ice_fortress() -> void:
 	_expect(seen.size() == Maps.ARENAS.ice.size(), "ice: every layout is dealt (%d)" % seen.size())
 	_expect(a.state.map == "ice" and Maps.ARENAS.ice.has(a.state.level), "ice: arena and layout in state")
 	var single := Arena.new()
-	single.setup({"humans": 2, "bots": 0, "map": "falls", "seed": 21})
+	single.setup({"humans": 2, "bots": 0, "map": "ice_hall", "seed": 21})
 	single._round()
-	_expect(single.state.level == "falls", "single arenas keep their layout")
+	_expect(single.state.level == "ice_hall", "single layouts keep their layout")
 
 	# Smooth ice keeps most of the speed that stone stops at once.
 	var slide := Arena.new()

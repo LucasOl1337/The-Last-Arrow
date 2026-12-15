@@ -11,17 +11,19 @@ var events: Array
 var motion: Array
 var grid: Maps
 var rng: RandomNumberGenerator
+var gimmicks: Variant = null
 var next_arrow := 1
 var hits := {}
 
 
 func _init(world: Dictionary, log: Array, runtime: Array, map_data: Maps,
-		rand: RandomNumberGenerator = null) -> void:
+		rand: RandomNumberGenerator = null, gimmick_engine: Variant = null) -> void:
 	state = world
 	events = log
 	motion = runtime
 	grid = map_data
 	rng = rand if rand != null else RandomNumberGenerator.new()
+	gimmicks = gimmick_engine
 
 
 func step() -> void:
@@ -89,6 +91,25 @@ func hazard(f: Dictionary) -> void:
 	var m: Dictionary = motion[f.id]
 	if f.alive and m.dash <= m.get("dash_long", 0) and not _protected(f):
 		_kill(f, -1, "monster")
+
+
+## Environmental hazard kill (icicle, spikeball, lava, fire, squish).
+func kill_hazard(f: Dictionary, cause: String, actor: int = -1, bypass_shield: bool = false) -> void:
+	if not f.alive or f.invuln >= 0.000001:
+		return
+	if not bypass_shield and _protected(f):
+		return
+	_kill(f, actor, cause)
+
+
+## Public explosion trigger used by arena gimmicks (ExplodingOrb, Lantern, MoonGlass).
+func trigger_explosion(center: Vector2, actor: int, kind: String, radius: float) -> void:
+	var prev_hits := hits.duplicate()
+	hits.clear()
+	_blast(center, actor, kind, radius)
+	for id: int in hits:
+		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
+	hits = prev_hits
 
 
 func _protected(f: Dictionary) -> bool:
@@ -416,6 +437,8 @@ func _blast(center: Vector2, actor: int, kind: String, radius: float, attack: Di
 			for step in [-260.0, -130.0, 130.0, 260.0]:
 				_break_tiles(Maps.wrap_pos(center + Vector2(step, 0.0)), Arsenal.SUPER_BOMB_CROSS_HALF, actor)
 				_break_tiles(Maps.wrap_pos(center + Vector2(0.0, step)), Arsenal.SUPER_BOMB_CROSS_HALF, actor)
+	if gimmicks != null:
+		gimmicks.on_explosion(center, radius, actor, self)
 
 
 func _break_tiles(center: Vector2, radius: float, actor: int) -> void:
@@ -575,6 +598,11 @@ func _projectiles() -> void:
 					_blast(a.pos, a.owner, a.kind, rad)
 					continue
 			_fall(a)
+			if gimmicks != null:
+				gimmicks.interact_arrow(a, R.DT, state, self)
+				if a.get("spent", false):
+					state.arrows.remove_at(i)
+					continue
 			if a.age > 6.0 and state.mode == "headhunter" and not a.get("armed", false):
 				state.arrows.remove_at(i)
 			continue
@@ -590,7 +618,8 @@ func _projectiles() -> void:
 		else:
 			if a.get("drill_after", 0.0) > 0.0:
 				a.drill_after = maxf(0.0, a.drill_after - R.DT)
-			a.vel.y += Arsenal.arrow_gravity(a.kind, a.age, false, a.get("drill_after", 0.0)) * R.DT
+			var grav_mult: float = gimmicks.data.gravity_mult if gimmicks != null else 1.0
+			a.vel.y += Arsenal.arrow_gravity(a.kind, a.age, false, a.get("drill_after", 0.0)) * grav_mult * R.DT
 			if a.kind == "bolt":
 				_bolt_steer(a, reach)
 			else:
@@ -606,9 +635,11 @@ func _projectiles() -> void:
 		for a: Dictionary in flying:
 			if a.stuck or a.get("spent", false):
 				continue
+			if gimmicks != null and gimmicks.interact_arrow(a, dt, state, self):
+				continue
 			var prev: Vector2 = a.pos
 			var p := Maps.wrap_pos(prev + a.vel * dt)
-			var solid := grid.solid(p)
+			var solid: bool = grid.solid(p) or (gimmicks != null and gimmicks.solid_at(p))
 			if solid and a.kind == "drill":
 				var center := (p / Maps.TILE).floor() + Vector2(0.5, 0.5)
 				_break_tiles(center * Maps.TILE, 1.0, a.owner)

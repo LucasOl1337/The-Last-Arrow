@@ -233,7 +233,7 @@ func _draw() -> void:
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
 	else:
-		art(BACKDROPS[Campaign.THEMES.get(config.map, config.map)], Vector2.ZERO, Color(.5, .6, .57))
+		art(backdrop_for(Campaign.THEMES.get(config.map, config.map)), Vector2.ZERO, Color(.5, .6, .57))
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"setup": _setup()
@@ -495,7 +495,7 @@ func _map_preview(r: Rect2) -> void:
 					var ink := HINT if tile == "#" else GOLD if tile == "x" else PALE
 					fill(origin.x + x * 5, origin.y + y * 4, 5, 3, ink)
 		return
-	var image: Texture2D = MAP_CARDS[config.map]
+	var image: Texture2D = card_for(config.map)
 	var size := image.get_size() * ART_SCALE
 	var at := (r.get_center() - size * .5).floor()
 	box(r, DARK, Color("72948780"))

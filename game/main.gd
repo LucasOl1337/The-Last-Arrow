@@ -6,6 +6,7 @@ const Arsenal := preload("res://sim/arsenal.gd")
 const Menu := preload("res://ui/menu.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Landscape := preload("res://render/landscape.gd")
+const GimmicksArt := preload("res://render/gimmicks_art.gd")
 const Framing := preload("res://render/framing.gd")
 const SwarmArt := preload("res://render/swarm_art.gd")
 const Cast := preload("res://render/cast.gd")
@@ -22,6 +23,7 @@ const END_HOLD := 1.05
 enum { LOCAL = -1, HOST, GUEST }
 
 var level := Landscape.new()
+var gimmicks_art := GimmicksArt.new()
 var swarm_art := SwarmArt.new()
 var cast := Cast.new()
 var effects := Effects.new()
@@ -62,7 +64,8 @@ func _ready() -> void:
 	var world := PixelScreen.make(self, PixelScreen.WORLD, false)
 	world.add_child(field)
 	# The curtain covers the whole arena, under the HUD's own canvas.
-	for layer in [level, swarm_art, cast, effects, curtain]:
+	var dark_overlay := gimmicks_art.create_dark_overlay()
+	for layer in [level, gimmicks_art, swarm_art, cast, effects, dark_overlay, curtain]:
 		field.add_child(layer)
 	curtain.closing.connect(audio.play.bind("curtain"))
 	var interface := PixelScreen.make(self, PixelScreen.UI, true)
@@ -158,6 +161,7 @@ func _apply_preferences(save := true) -> void:
 	hud.names = menu.prefs.names
 	hud.muted = menu.prefs.muted
 	effects.motion = menu.prefs.motion
+	gimmicks_art.motion = menu.prefs.motion
 	curtain.motion = menu.prefs.motion
 	if not menu.prefs.motion:
 		field.position = framing.view.origin
@@ -286,6 +290,7 @@ func _command(action: String) -> void:
 				_elapsed = 0.0
 				hud.reset()
 				cast.reset()
+				gimmicks_art.reset()
 				curtain.reset()
 				effects.reset(state.map)
 				audio.set_quiet(false)
@@ -304,6 +309,7 @@ func _home() -> void:
 	state = {}
 	framing.reset()
 	cast.reset()
+	gimmicks_art.reset()
 	curtain.reset()
 	hud.reset()
 	replay.reset()
@@ -331,9 +337,10 @@ func _start(options: Dictionary) -> void:
 	_end_time = 0.0
 	replay.reset()
 	cast.reset()
+	gimmicks_art.reset()
 	curtain.reset()
 	effects.reset(state.map)
-	level.arrange(state.map)
+	level.arrange(state.get("level", state.map), state.get("broken", 0), state.get("procedural_cells", []))
 	hud.reset()
 	hud.local_id = role
 	hud.show()
@@ -533,8 +540,9 @@ func _advance_replay(dt: float) -> void:
 func _draw_world(view: Dictionary, dt: float) -> void:
 	_elapsed += dt
 	# Arenas with several layouts deal a new one each round.
-	level.arrange(view.get("level", view.map), view.get("broken", 0))
+	level.arrange(view.get("level", view.map), view.get("broken", 0), view.get("procedural_cells", []))
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
+	gimmicks_art.present(view, _elapsed)
 	swarm_art.motion = menu.prefs.motion
 	swarm_art.present(view, _elapsed)
 	cast.present(view, _elapsed)

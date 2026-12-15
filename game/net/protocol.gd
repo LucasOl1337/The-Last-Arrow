@@ -14,7 +14,7 @@ enum { START, INPUT, SNAPSHOT, REMATCH }
 const HEROES := Rules.ROSTER
 const MODES := ["versus", "last", "headhunter"]
 const DIFFICULTIES := ["easy", "normal", "hard"]
-const MAPS := ["moss", "totem", "canopy", "falls", "roots", "ice"]
+const MAPS := ["moss", "totem", "canopy", "falls", "roots", "ice", "forge", "court", "moon", "vessel", "abyss"]
 const TARGETS := [3, 5, 7]
 const BUTTONS := ["jump", "jump_held", "shoot", "shoot_held", "dash", "melee", "ult", "crouch", "cancel",
 		"directional", "plant", "dash_2", "dash_3", "dash_4"]
@@ -27,8 +27,9 @@ const EVENTS := ["jump", "boost", "dash", "shoot", "catch", "clash", "pickup", "
 		"ult", "echo", "explosion", "kill", "chest_spawn", "chest_open", "round", "victory", "crack",
 		"shield_break", "shock", "orb", "prism", "prism_break", "bramble", "flap", "ledge"]
 const KINDS := PICKUPS + HEROES + ["melee", "shock"]
+const HAZARD_CAUSES := ["curtain", "lava", "bomb_trap", "squish", "icicle", "spikeball", "fire", "orb"]
 const CAUSES := ["arrow", "bolt", "bomb", "super_bomb", "laser", "bramble", "drill", "feather",
-		"trigger", "prism", "shock", "bomb_trap", "lava", "stomp", "echo", "melee"] + HEROES + ["curtain"]
+		"trigger", "prism", "shock", "stomp", "echo", "melee"] + HEROES + HAZARD_CAUSES
 const OPTIONAL := ["target", "kind", "cause", "dir", "point", "radius", "delay"]
 
 var _io := StreamPeerBuffer.new()
@@ -215,9 +216,9 @@ func _event(e: Dictionary) -> Dictionary:
 		_valid = false
 	if event.type == "explosion" and event.get("kind") not in ["bomb", "super_bomb", "trigger", "bomb_trap", "storm", "kazan", "nyx", "shock"]:
 		_valid = false
-	# Environmental kills (curtain, lava, bomb_trap) have no player attacker.
+	# Environmental kills (curtain, lava, bomb_trap, arena hazards) have no player attacker.
 	if event.actor == -1 and event.type not in ["chest_spawn", "chest_open", "round", "victory", "crack", "orb", "explosion"] \
-			and not (event.type == "kill" and event.get("cause") in ["curtain", "lava", "bomb_trap"]):
+			and not (event.type == "kill" and event.get("cause") in HAZARD_CAUSES):
 		_valid = false
 	if event.type == "kill" and not event.has_all(["target", "cause"]):
 		_valid = false
