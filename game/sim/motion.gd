@@ -15,7 +15,7 @@ func _init(map_data: Maps, log: Array) -> void:
 static func fresh() -> Dictionary:
 	return {
 		"wall": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
-		"dash": 0, "dash_age": 0, "dash_long": 0, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
+		"dash": 0, "dash_age": 0, "dash_long": 0, "dash_buttons": 1, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
 	}
 
@@ -79,7 +79,8 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			m.steer_lock = 14 if rebound else 8
 			f.vel.x = stats.dash * 0.76 * (-m.dash_x if rebound else m.dash_x)
 			_jump(f, m, stats, true)
-	elif dash and m.dash > 0 and not m.boost and m.dash_age > R.DASH_CHORD:
+	elif dash and m.dash > 0 and not m.boost and m.dash_age > R.DASH_CHORD \
+			and R.dodge_buttons(input) <= m.get("dash_buttons", 1):
 		_cancel_dash(f, m)
 
 	if m.ult >= 0 and f.hero == "mizu" and m.ult < stats.impact + R.LUNGE:
@@ -134,14 +135,16 @@ func _set_height(f: Dictionary, crouch: bool) -> void:
 
 func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2, input_held: Dictionary) -> void:
 	var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
-	m.dash = R.DASH + (R.dodge_buttons(input_held) - 1) * R.DASH_EXTRA
+	var buttons := R.dodge_buttons(input_held)
+	m.dash_buttons = buttons
+	m.dash = R.DASH + (buttons - 1) * R.DASH_EXTRA
 	m.dash_long = m.dash - R.DASH
 	m.dash_age = 0
 	m.dash_x = int(signf(dir.x)) if is_zero_approx(dir.y) else 0
 	m.air_dash = false
 	m.steer_lock = 0
 	m.jump_cut = false
-	f.vel = dir * stats.dash * R.DASH_BURST
+	f.vel = dir * stats.dash * R.DASH_BURST * R.dash_boost(buttons)
 	if f.vel.y < 0.0:
 		f.vel.y *= R.DASH_LIFT
 	f.invuln = maxf(f.invuln, R.DASH * R.DT)
@@ -159,8 +162,15 @@ func _stretch_dash(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	f.vel *= R.dash_decay(R.DASH + m.dash_long)
 	if m.dash_age > R.DASH_CHORD:
 		return
-	var extra: int = (R.dodge_buttons(input) - 1) * R.DASH_EXTRA
+	var buttons := R.dodge_buttons(input)
+	var extra: int = (buttons - 1) * R.DASH_EXTRA
 	if extra > m.dash_long:
+		var prev_boost := R.dash_boost(m.get("dash_buttons", 1))
+		var next_boost := R.dash_boost(buttons)
+		var prev_rate := pow(R.dash_decay(R.DASH + m.dash_long), m.dash_age)
+		var next_rate := pow(R.dash_decay(R.DASH + extra), m.dash_age)
+		f.vel *= (next_boost / prev_boost) * (next_rate / maxf(prev_rate, 0.0001))
+		m.dash_buttons = buttons
 		m.dash += extra - m.dash_long
 		m.dash_long = extra
 
@@ -187,6 +197,7 @@ func _cancel_dash(f: Dictionary, m: Dictionary) -> void:
 		f.invuln = 0.0
 	m.dash = 0
 	m.dash_long = 0
+	m.dash_buttons = 1
 	f.dash_cd = minf(f.dash_cd, R.DASH_REST)
 
 

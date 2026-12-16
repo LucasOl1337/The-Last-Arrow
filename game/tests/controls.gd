@@ -281,6 +281,32 @@ func _pads() -> void:
 	_check(_frames()[0].dash, "Toque rápido no gatilho")
 	_button(7, JOY_BUTTON_LEFT_SHOULDER)
 	_check(_frames()[0].dash, "Ombreira")
+	# Quatro gatilhos (L1/R1 + L2/R2 com limiar responsivo em 0.25) formam o acorde completo.
+	_button(7, JOY_BUTTON_LEFT_SHOULDER, false)
+	_frames()
+	_button(7, JOY_BUTTON_LEFT_SHOULDER, true)
+	_button(7, JOY_BUTTON_RIGHT_SHOULDER, true)
+	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.30)
+	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.30)
+	var chord: Dictionary = _frames()[0]
+	_check(chord.dash and chord.dash_2 and chord.dash_3 and chord.dash_4,
+			"Quatro gatilhos juntos com L2/R2 em 0.30 ativam dash_4")
+	_button(7, JOY_BUTTON_LEFT_SHOULDER, false)
+	_button(7, JOY_BUTTON_RIGHT_SHOULDER, false)
+	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_frames()
+	# Mesmo um toque rápido (pressionar e soltar no mesmo tick) preserva os 4 gatilhos.
+	_button(7, JOY_BUTTON_LEFT_SHOULDER, true)
+	_button(7, JOY_BUTTON_RIGHT_SHOULDER, true)
+	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.35)
+	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.35)
+	_button(7, JOY_BUTTON_LEFT_SHOULDER, false)
+	_button(7, JOY_BUTTON_RIGHT_SHOULDER, false)
+	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	var tap_chord: Dictionary = _frames()[0]
+	_check(tap_chord.dash and tap_chord.dash_4, "Toque rápido dos quatro gatilhos preserva dash_4")
 	input.reset()
 	_button(7, JOY_BUTTON_X)
 	_button(7, JOY_BUTTON_X, false)
@@ -356,6 +382,19 @@ func _sofa() -> void:
 	input.reset()
 	_axis(10, JOY_AXIS_TRIGGER_RIGHT, .75)
 	_check(_frames()[0].shoot, "O esquema sobrevive a pausa e reconexão")
+	# Hotplug de P2 em partida iniciada com 1 controle: P1 não perde o controle e o sinal dispara.
+	var seen_pads := []
+	var on_change := func(pads: Array) -> void: seen_pads.append(pads)
+	input.devices_changed.connect(on_change)
+	input.setup(2, "mouse", 6, true, "classic", [6])
+	_check(input.current_distribution().pads == [6, -1] and input.current_distribution().missing == 1,
+			"2P no Combo com 1 controle deixa P2 vago")
+	_check(input.sync_devices([6, 11]) and input.current_distribution().pads == [6, 11]
+			and input.current_distribution().missing == 0 and seen_pads.size() == 1,
+			"Hotplug associa o segundo controle a P2 sem mover P1")
+	_check(not input.sync_devices([6, 11]) and seen_pads.size() == 1,
+			"Sincronização repetida com a mesma lista é idempotente")
+	input.devices_changed.disconnect(on_change)
 
 
 func _directions() -> void:

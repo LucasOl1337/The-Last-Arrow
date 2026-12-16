@@ -153,7 +153,8 @@ func _close_combat() -> void:
 			if not _targetable(other, f.id):
 				continue
 			var margin: float = other.radius if campaign else 12.0
-			if blade > 0.0 and _in_arc(f, other.pos, blade + margin, 0.35):
+			var arc := 0.25 if f.hero == "mizu" and m.ult >= 0 else 0.35
+			if blade > 0.0 and _in_arc(f, other.pos, blade + margin, arc):
 				_hit(other, f.id, "mizu" if m.ult >= 0 else "melee", m)
 				continue
 			if f.vel.y <= 65.0 or (not campaign and other.invuln > 0):
@@ -246,13 +247,19 @@ func _echoes() -> void:
 		if age == R.ECHO_DELAY:
 			events.append({"type": "echo", "pos": e.pos, "actor": e.owner,
 					"kind": "mizu", "dir": e.aim})
-		var next_pos := Maps.wrap_pos(e.pos + e.aim * (220.0 / R.ECHO_TRAVEL))
+		var next_pos := Maps.wrap_pos(e.pos + e.aim * (R.ECHO_RANGE / R.ECHO_TRAVEL))
 		if not grid.clear_line(e.pos, next_pos):
 			state.echoes.remove_at(i)
 			continue
 		e.pos = next_pos
+		if state.mode != "campaign":
+			for a: Dictionary in state.arrows:
+				if not a.stuck and a.owner != e.owner and _in_arc(e, a.pos, R.ECHO_RADIUS, -0.25):
+					events.append({"type": "clash", "pos": a.pos, "actor": e.owner, "target": a.owner,
+							"kind": "melee", "dir": e.aim})
+					_drop(a, e.aim.x * 115.0)
 		for target: Dictionary in _targets():
-			if _targetable(target, e.owner) and _in_arc(e, target.pos, 62.0, 0.15):
+			if _targetable(target, e.owner) and _in_arc(e, target.pos, R.ECHO_RADIUS, 0.15):
 				_hit(target, e.owner, "echo", e)
 		if age + 1 >= R.ECHO_DELAY + R.ECHO_TRAVEL:
 			state.echoes.remove_at(i)
@@ -466,7 +473,8 @@ func _contact(a: Dictionary) -> void:
 		var d := Maps.delta(f.pos, a.pos)
 		var m: Dictionary = motion[f.id]
 		var blade := _blade_reach(f, m, R.HEROES[f.hero])
-		if blade > 0.0 and _in_arc(f, a.pos, blade, 0.35):
+		var mizu_lunge: bool = f.hero == "mizu" and m.ult >= R.HEROES.mizu.impact and m.ult < R.HEROES.mizu.impact + R.LUNGE
+		if blade > 0.0 and _in_arc(f, a.pos, blade, -1.0 if mizu_lunge else 0.35):
 			_sever(a, f)
 			return
 		if absf(d.x) > f.half.x + 3 or absf(d.y) > f.half.y + 2:

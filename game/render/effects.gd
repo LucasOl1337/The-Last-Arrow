@@ -16,7 +16,7 @@ const MAX_FLASHES := 56
 const LIFE := {
 	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
-	"melee": .19, "explosion": .41, "echo": .24,
+	"melee": .19, "explosion": .41, "ult": .34, "echo": .28,
 	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
 }
 ## Shards of cracked ice as it gives way.
@@ -250,11 +250,16 @@ func _draw() -> void:
 			_loot(c.pos, c.kind)
 		else:
 			_chest(c.pos)
+	for e in _state.get("echoes", []):
+		_echo_trail(e)
 	for f in _state.fighters:
 		if not f.alive:
 			continue
 		if f.action == "ult":
-			_telegraph(f)
+			if f.hero == "mizu":
+				_mizu_lunge(f)
+			else:
+				_telegraph(f)
 		if f.get("shield", false):
 			_ward(f.pos)
 		if f.get("charging", false) or f.action == "aim":
@@ -999,6 +1004,108 @@ static func _wrap(p: Vector2, margin: float) -> Array[Vector2]:
 
 # --- Powers ---------------------------------------------------------------------
 
+## Clean pixel-art blade trail behind Mizu during Corte do Eco (both directions
+## and all eight aim lanes), leaving the character silhouette uncovered.
+func _mizu_lunge(f: Dictionary) -> void:
+	var stats: Dictionary = Rules.HEROES.mizu
+	var ticks: float = float(f.anim) * Rules.HZ
+	var impact: float = float(stats.impact)
+	var lunge_end: float = impact + float(Rules.LUNGE)
+	var dir: Vector2 = f.get("aim", Vector2(f.facing, 0))
+	if dir.length_squared() < 0.01:
+		dir = Vector2(f.facing, 0)
+	dir = dir.normalized()
+	var side := dir.orthogonal()
+	var c_hi := Color("75f5ff")
+	var c_mid := Paint.HERO.mizu[3]
+	var c_lo := Color("234d8a")
+	if ticks < impact:
+		var charge := clampf(ticks / maxf(1.0, impact), 0.0, 1.0)
+		for shift in _wrap(f.pos, 48.0):
+			var p: Vector2 = f.pos + shift
+			_spark(p + dir * 18.0, c_hi, 2 + int(charge * 3.0), Paint.PALE)
+			var lead := 12.0 + charge * 26.0
+			_line(p + dir * 20.0, p + dir * (20.0 + lead), c_mid, 2)
+		return
+	var fade := 1.0 - clampf((ticks - lunge_end) / maxf(1.0, float(stats.ult) - lunge_end), 0.0, 1.0)
+	if fade <= 0.05:
+		return
+	var progress := clampf((ticks - impact) / float(Rules.LUNGE), 0.0, 1.0)
+	var tail := minf(42.0 + progress * 138.0, 170.0) * (0.35 + 0.65 * fade)
+	var angle := dir.angle()
+	for shift in _wrap(f.pos, tail + 56.0):
+		var p: Vector2 = f.pos + shift
+		# Trail starts behind Mizu's silhouette so her body and face stay completely clear.
+		var back := p - dir * 20.0
+		var end_pt := back - dir * tail
+		var mid_pt := back - dir * (tail * 0.45)
+		_line(back, mid_pt, Paint.PALE if fade > 0.6 else c_hi, 1)
+		_line(mid_pt, end_pt, _tone(c_mid, fade), 1 if fade > 0.45 else 2)
+		for off: float in [-11.0, 11.0]:
+			var s_head := back - dir * 6.0 + side * off
+			var s_mid := back - dir * (tail * 0.55) + side * (off * 0.72)
+			var s_tail := back - dir * (tail * 0.88) + side * (off * 0.3)
+			_line(s_head, s_mid, _tone(c_hi, fade), 1 if fade > 0.5 else 2)
+			_line(s_mid, s_tail, _tone(c_lo, fade), 2)
+		# Pixel motes trailing along the wake (matches the dotted dash feel).
+		var count := 14 if motion else 5
+		for i in count:
+			var frac := _noise(i * 17 + f.id * 13)
+			var drift := (_noise(i * 29 + f.id * 7) - 0.5) * 28.0 * (1.0 - frac * 0.55)
+			var mote := back - dir * (tail * frac) + side * drift
+			var cell := _cell(mote)
+			var ink := Paint.PALE if i % 4 == 0 and fade > 0.5 else (c_hi if i % 2 == 0 else _tone(c_mid, fade))
+			var sz := 2 if frac < 0.45 and fade > 0.5 and i % 3 == 0 else 1
+			_px(cell, ink, sz, sz)
+		# Crisp leading blade arc during the active lunge.
+		if progress >= 0.1 and progress <= 0.92 and ticks <= lunge_end + 1.0:
+			var arc_center := p + dir * 10.0
+			_ring(arc_center, 36.0 + progress * 10.0, 2, c_hi, angle, 0.78)
+			_ring(arc_center, 38.0 + progress * 10.0, 1, Paint.PALE, angle, 0.52)
+
+
+## Shadow telegraph and spectral wake for Mizu's delayed echo slash.
+func _echo_trail(e: Dictionary) -> void:
+	var dir: Vector2 = e.get("aim", Vector2.RIGHT)
+	if dir.length_squared() < 0.01:
+		dir = Vector2.RIGHT
+	dir = dir.normalized()
+	var side := dir.orthogonal()
+	var c_echo := Color("75f5ff")
+	var c_deep := Color("2b8ec4")
+	if e.delay > 0.0:
+		var wait := clampf(1.0 - e.delay / (Rules.ECHO_DELAY * Rules.DT), 0.0, 1.0)
+		var lead := 20.0 + wait * 56.0
+		for shift in _wrap(e.pos, lead + 40.0):
+			var p: Vector2 = e.pos + shift
+			_line(p + dir * 16.0, p + dir * (16.0 + lead), Paint.PALE if wait > 0.78 else c_echo, 2)
+			var pull := 28.0 * (1.0 - wait) + 6.0
+			for i in 4:
+				var a := float(i) * PI * 0.5 + wait * 2.2
+				var q := _cell(p + Vector2.from_angle(a) * pull)
+				_px(q, Paint.PALE if wait > 0.75 else c_echo, 2 if wait > 0.6 else 1, 2 if wait > 0.6 else 1)
+		return
+	var travel_t := clampf((e.age - Rules.ECHO_DELAY * Rules.DT) / (Rules.ECHO_TRAVEL * Rules.DT), 0.0, 1.0)
+	var tail := minf(32.0 + travel_t * Rules.ECHO_RANGE, 185.0)
+	var angle := dir.angle()
+	for shift in _wrap(e.pos, tail + 56.0):
+		var p: Vector2 = e.pos + shift
+		var back := p - dir * 16.0
+		var end_pt := back - dir * tail
+		_line(back, end_pt, c_echo, 2)
+		for off: float in [-9.0, 9.0]:
+			_line(back - dir * 6.0 + side * off, back - dir * (tail * 0.78) + side * (off * 0.4), c_deep, 2)
+		var count := 12 if motion else 4
+		for i in count:
+			var frac := _noise(i * 23 + int(e.owner) * 11)
+			var drift := (_noise(i * 43 + int(e.owner) * 5) - 0.5) * 22.0 * (1.0 - frac * 0.5)
+			var q := _cell(back - dir * (tail * frac) + side * drift)
+			_px(q, Paint.PALE if i % 4 == 0 else c_echo, 2 if frac < 0.4 and i % 3 == 0 else 1,
+					2 if frac < 0.4 and i % 3 == 0 else 1)
+		_ring(p + dir * 8.0, 32.0, 2, c_echo, angle, 0.72)
+		_ring(p + dir * 8.0, 34.0, 1, Paint.PALE, angle, 0.48)
+
+
 func _telegraph(f: Dictionary) -> void:
 	var stats: Dictionary = Rules.HEROES[f.hero]
 	var fraction: float = float(f.anim) * Rules.HZ / stats.impact
@@ -1107,7 +1214,30 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 						_bolt(q + ray * size * .14, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 3.6)
 			if flash:
 				return
-		"melee", "echo":
+		"ult":
+			if e.get("kind") != "mizu":
+				return
+			var dir: Vector2 = e.get("dir", Vector2.RIGHT).normalized()
+			if dir.is_zero_approx():
+				dir = Vector2.RIGHT
+			var side := dir.orthogonal()
+			var c_hi := Color("75f5ff")
+			var c_mid := Paint.HERO.mizu[3]
+			for shift in _wrap(p, 72.0):
+				var origin := p + shift
+				if flash:
+					_spark(origin + dir * 8.0, c_hi, 6, Color.WHITE)
+				for i in (10 if motion else 4):
+					var back := (8.0 + 48.0 * k) * (0.35 + 0.65 * _noise(i * 19 + int(p.x)))
+					var lat := (_noise(i * 37 + int(p.y)) - 0.5) * 26.0
+					var at := origin - dir * back + side * lat
+					var cell := _cell(at)
+					if fade > 0.55 and i % 3 == 0:
+						_px(cell, Paint.PALE if i % 6 == 0 else c_hi, 2, 2)
+					elif fade > 0.2:
+						_px(cell, _tone(c_mid, fade))
+			return
+		"melee":
 			var a: float = e.dir.angle()
 			var sweep := float(e.get("radius", 78.0))
 			var r := sweep * (.73 + k * .27)
@@ -1115,6 +1245,27 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				_ring(p + shift, r, 2 + roundi(4.0 * fade), _tone(c, fade), a + t * .5, .96 - t * .5)
 				if fade > .5:
 					_ring(p + shift, r + 2.0 * U, 2, Paint.PALE, a + t * .5, .7 - t * .5)
+			return
+		"echo":
+			var dir: Vector2 = e.dir.normalized() if not e.dir.is_zero_approx() else Vector2.RIGHT
+			var a: float = dir.angle()
+			var c_echo := Color("75f5ff")
+			var sweep := 64.0
+			var r := sweep * (0.65 + k * 0.35)
+			for shift in _wrap(p, sweep + 40.0):
+				var o := p + shift
+				if flash:
+					_spark(o, c_echo, 6, Color.WHITE)
+				_ring(o, r, 2 if fade > 0.45 else 1, _tone(c_echo, fade), a, 0.82 - t * 0.4)
+				if fade > 0.45:
+					_ring(o, r + 2.0 * U, 1, Paint.PALE, a, 0.55 - t * 0.3)
+				var side := dir.orthogonal()
+				for i in (8 if motion else 3):
+					var spread := (_noise(i * 23 + int(p.x)) - 0.5) * 28.0
+					var back := (12.0 + 46.0 * k) * (0.4 + 0.6 * _noise(i * 41))
+					var q := _cell(o - dir * back + side * spread)
+					_px(q, Paint.PALE if fade > 0.6 and i % 3 == 0 else _tone(c_echo, fade),
+							2 if fade > 0.55 and i % 2 == 0 else 1, 2 if fade > 0.55 and i % 2 == 0 else 1)
 			return
 		"dash", "boost", "jump":
 			size = 25.0 if e.type == "jump" else 48.0

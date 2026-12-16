@@ -28,6 +28,7 @@ class Buttons:
 	var sources: Dictionary = {}
 	var held: Dictionary = {}
 	var edges: Dictionary = {}
+	var dash_peak := 0
 
 	func update(code: int, action: String, pressed: bool) -> void:
 		if sources.has(code) == pressed:
@@ -36,6 +37,8 @@ class Buttons:
 			sources[code] = action
 			held[action] = true
 			edges[action] = true
+			if action == "dash":
+				dash_peak = maxi(dash_peak, sources.values().count("dash"))
 		else:
 			sources.erase(code)
 			if not sources.values().has(action):
@@ -78,7 +81,7 @@ class Gamepad extends Buttons:
 				_look = sector(right, _look)
 			JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
 				var code := JOY_BUTTON_MAX + axis
-				_button(code, action_for(code), value >= (0.35 if sources.has(code) else 0.6))
+				_button(code, action_for(code), value >= (0.15 if sources.has(code) else 0.25))
 
 	func action_for(code: int) -> String:
 		if code == JOY_BUTTON_MAX + JOY_AXIS_TRIGGER_LEFT:
@@ -157,6 +160,8 @@ class Seat:
 	var pad := Gamepad.new()
 	var cancel := false
 
+
+signal devices_changed(pads: Array)
 
 var _seats: Array[Seat] = []
 var _devices: Array = []
@@ -270,15 +275,16 @@ func lost_slot() -> int:
 
 
 func _on_pad_changed(_id: int, _connected: bool) -> void:
-	_sync_devices(Input.get_connected_joypads())
+	sync_devices(Input.get_connected_joypads())
 
 
-func _sync_devices(devices: Array) -> void:
-	_last_lost = -1
+func sync_devices(devices: Array = Input.get_connected_joypads()) -> bool:
+	var before := _devices.duplicate()
+	var lost := -1
 	# Never move a live controller to a different fighter during a match.
 	for slot in _devices.size():
 		if _devices[slot] != -1 and not devices.has(_devices[slot]):
-			_last_lost = slot
+			lost = slot
 			_vacant.append(slot)
 			_seats[slot].pad = Gamepad.new()
 			_seats[slot].cancel = true
@@ -297,6 +303,15 @@ func _sync_devices(devices: Array) -> void:
 				seat.pad.triggers = _pad_layout == "triggers"
 				seat.cancel = true
 				break
+	if _devices != before:
+		_last_lost = lost
+		devices_changed.emit(_devices.duplicate())
+		return true
+	return false
+
+
+func _sync_devices(devices: Array) -> void:
+	sync_devices(devices)
 
 
 func reset() -> void:
@@ -367,7 +382,8 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 		for action in ["jump", "shoot", "melee", "ult", "dash"]:
 			frame[action] = keys.edges.has(action) or pad.edges.has(action)
 		# Dodge buttons held together stretch the dodge (see Rules.DASH_EXTRA).
-		var dodges: int = keys.sources.values().count("dash") + pad.sources.values().count("dash")
+		var dodges: int = maxi(keys.sources.values().count("dash"), keys.dash_peak) \
+				+ maxi(pad.sources.values().count("dash"), pad.dash_peak)
 		for n in [2, 3, 4]:
 			frame["dash_%d" % n] = dodges >= n
 		frame["jump_held"] = keys.held.has("jump") or pad.held.has("jump")
@@ -376,6 +392,8 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 		inputs.append(frame)
 		keys.edges.clear()
 		pad.edges.clear()
+		keys.dash_peak = 0
+		pad.dash_peak = 0
 		seat.cancel = false
 	return inputs
 

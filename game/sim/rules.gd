@@ -40,8 +40,8 @@ const DASH_BURST := 1.3
 const DASH_FADE := 0.2
 const DASH_REST := 0.42
 ## The upward part of a dodge is this much stronger, so a dodge straight up
-## climbs clearly higher than a jump, as far as a dodge forward carries.
-const DASH_LIFT := 1.4
+## climbs clearly higher than a jump and clears 4-tile ledges.
+const DASH_LIFT := 1.16
 ## Movement, tuned toward the classic arena archers: firm, short and precise.
 ## On ordinary floor the run reaches full speed in RUN_TICKS ticks, letting go
 ## stops it in STOP_TICKS and a reversal drops the old direction at once.
@@ -70,9 +70,11 @@ const BUFFER := 8
 ## Time from the start of one dodge to the next: the dodge, then DASH_REST.
 const DASH_CD := DASH * DT + DASH_REST
 const ULT_CD := 10.0
-const ECHO_DELAY := 60
-const ECHO_TRAVEL := 26
-const LUNGE := 15
+const ECHO_DELAY := 42
+const ECHO_TRAVEL := 30
+const ECHO_RANGE := 360.0
+const ECHO_RADIUS := 68.0
+const LUNGE := 14
 ## Arrows, measured like the classic arena archers on its 320×240 screen of
 ## 10-pixel tiles (one of its pixels is 5 arena units here). The archer's movement still
 ## carries into the shot (fully for Mizu), but never more than INHERIT_CAP, so
@@ -99,10 +101,12 @@ const ARROW_EMBED := 2.0
 const BOW := 48.0
 const BOW_LOW := 30.0
 ## Each extra dodge button held with the first one stretches the dodge by
-## this many ticks, up to four buttons. Presses that land within
-## DASH_CHORD ticks of the first one still count.
+## DASH_EXTRA ticks and scales its burst by DASH_CHORD_BOOST, up to four
+## buttons (~2.5x reach with all four). Presses that land within DASH_CHORD
+## ticks of the first one still join the chord without cancelling it.
 const DASH_EXTRA := 10
-const DASH_CHORD := 8
+const DASH_CHORD := 14
+const DASH_CHORD_BOOST := 0.14
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
 ## Arrows in flight bend lightly toward the nearest living rival ahead, the
@@ -135,12 +139,12 @@ const ROSTER := ["mizu", "storm"]
 ## Reach in the slower attacks compensates for their longer recovery.
 const HEROES := {
 	"mizu": {
-		"run": 465.0, "jump": 1330.0, "gravity": 3800.0, "dash": 1090.0, "inherit": 1.0,
+		"run": 465.0, "jump": 1150.0, "gravity": 3800.0, "dash": 1090.0, "inherit": 1.0,
 		"shot": 18, "melee": 19, "melee_cd": 0.30, "reach": 74.0,
-		"ult": 48, "impact": 12, "radius": 64.0, "range": 132.0,
+		"ult": 30, "impact": 6, "radius": 72.0, "range": 240.0,
 	},
 	"storm": {
-		"run": 342.0, "jump": 1335.0, "gravity": 4300.0, "dash": 865.0, "inherit": 0.45,
+		"run": 342.0, "jump": 1190.0, "gravity": 4300.0, "dash": 865.0, "inherit": 0.45,
 		"shot": 24, "melee": 50, "melee_cd": 0.68, "reach": 98.0,
 		"ult": 54, "impact": 29, "radius": 155.0, "range": 0.0,
 	},
@@ -166,10 +170,15 @@ static func dash_decay(ticks: int) -> float:
 	return pow(DASH_FADE / DASH_BURST, 1.0 / maxi(1, ticks - 1))
 
 
+## Speed multiplier granted by holding `buttons` (1..4) dodge triggers together.
+static func dash_boost(buttons: int) -> float:
+	return 1.0 + float(clampi(buttons, 1, 4) - 1) * DASH_CHORD_BOOST
+
+
 ## Distance a dodge of this hero dash speed covers on open ground.
-static func dash_travel(speed: float, ticks := DASH) -> float:
+static func dash_travel(speed: float, ticks := DASH, buttons := 1) -> float:
 	var decay := dash_decay(ticks)
-	var step := speed * DASH_BURST * DT
+	var step := speed * DASH_BURST * dash_boost(buttons) * DT
 	var total := 0.0
 	for i in ticks:
 		total += step

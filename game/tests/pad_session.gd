@@ -385,6 +385,17 @@ func _setup() -> void:
 	menu.config.humans = 2
 	menu._refresh_pads()
 	await _frame()
+	# Hotplug defensivo em runtime (#11): com 2 humanos e 1 controle, conectar P2 sem sinal manual sincroniza em _process.
+	_connect_pad(XBOX, false)
+	_check(menu.config.humans == 2 and menu._distribution.pads == [PS, -1] and menu._distribution.missing == 1
+			and menu._distribution.devices[1] == "Sem controle", "2P com 1 controle mostra P2 ausente")
+	var test_menu: TestMenu = menu
+	test_menu.ids.append(XBOX)
+	app._process(Rules.DT)
+	_check(menu._distribution.pads == [PS, XBOX] and menu._distribution.missing == 0
+			and menu._distribution.devices[0].begins_with("PlayStation")
+			and menu._distribution.devices[1].begins_with("Xbox"),
+			"hotplug do 2o controle na seleção atualiza P2 imediatamente e preserva P1")
 	# Independent confirmation (#19): P1 confirms, P2 still pending; then P2 confirms and advances.
 	await _taps([YES], PS)
 	_check(menu.confirmed[0] and not menu.confirmed[1] and menu.page == "archers", "P1 pronto aguardando P2")

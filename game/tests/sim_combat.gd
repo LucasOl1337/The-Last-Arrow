@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_projectiles()
 	_blades_and_stomps()
 	_powers()
+	_mizu_echo_advantage()
 	_treasure()
 	_shield()
 	_terrain()
@@ -140,6 +141,42 @@ func _powers() -> void:
 			var shot := a._combat._arrow(1, "normal", point, Vector2.LEFT * R.SPEED)
 			a._combat._release(f, R.HEROES[hero])
 			_check(not shot.stuck and shot.owner == 1 and shot.vel.x < 0, hero + ": never neutralize allied shots")
+
+
+func _mizu_echo_advantage() -> void:
+	# 1) Mizu engages an armed rival firing head-on: Corte do Eco severs the
+	#    incoming arrow during the lunge, keeps Mizu alive and eliminates the rival.
+	var a := _arena("mizu")
+	a.state.mode = "versus"
+	var mizu: Dictionary = a.state.fighters[0]
+	var rival: Dictionary = a.state.fighters[1]
+	mizu.pos = Vector2(120, 768)
+	rival.pos = Vector2(340, 768)
+	a._combat._arrow(1, "normal", Vector2(260, 768), Vector2.LEFT * R.SPEED)
+	for i in 24:
+		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
+		a._movement.advance(rival, a._runtime[1], {})
+		a._combat.step()
+	_check(mizu.alive and not rival.alive and _count(a, "clash") >= 1,
+			"mizu ult severs incoming arrow safely and kills armed rival")
+	# 2) Mizu's delayed shadow travels ~360 u, severs an enemy arrow along the lane
+	#    and eliminates a distant rival who stays on the line.
+	a = _arena("mizu")
+	a.state.mode = "versus"
+	mizu = a.state.fighters[0]
+	rival = a.state.fighters[1]
+	mizu.pos = Vector2(100, 768)
+	rival.pos = Vector2(460, 768)
+	var arrow_spawned := false
+	for i in R.ECHO_DELAY + R.ECHO_TRAVEL + 4:
+		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
+		a._movement.advance(rival, a._runtime[1], {})
+		if i == R.ECHO_DELAY + 6 and not arrow_spawned:
+			arrow_spawned = true
+			a._combat._arrow(1, "normal", Vector2(235, 768), Vector2.LEFT * R.SPEED)
+		a._combat.step()
+	_check(mizu.alive and not rival.alive and _count(a, "clash") >= 1,
+			"mizu echo severs enemy arrow in flight and kills rival at ~360u")
 
 
 func _treasure() -> void:
