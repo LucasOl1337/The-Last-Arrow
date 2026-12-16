@@ -885,7 +885,7 @@ func _sheet(key: String) -> ImageTexture:
 
 
 ## Clean 2-px shaft, a solid forked fletching in the shooter's color and a
-## compact solid head (or bomb/drill head), tip at (0, 0). Every part is a
+## pointed barbed head (or bomb/drill head), tip at (0, 0). Every part is a
 ## solid mass filled pixel by pixel, so diagonals step evenly instead of
 ## breaking into thin spikes.
 static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
@@ -946,10 +946,10 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 		cells[at.call(-0.8, 0.0)] = HEAD
 		cells[Vector2i.ZERO] = TIP
 	else:
-		# Compact solid head: a short wedge from the tip to a squared base,
-		# lit along its upper edge and shaded along the lower one.
-		var head := PackedVector2Array([Vector2(0.5, 0.0), Vector2(-4.2, -2.6), Vector2(-6.4, -2.6),
-				Vector2(-6.4, 2.6), Vector2(-4.2, 2.6)])
+		# Pointed barbed broadhead: a sharp tip swept back into two barbs with
+		# a notch between them, lit along its upper edge and shaded below.
+		var head := PackedVector2Array([Vector2(0.6, 0.0), Vector2(-6.8, -4.1), Vector2(-4.4, 0.0),
+				Vector2(-6.8, 4.1)])
 		for q in _fill(head, d, n):
 			var across := Vector2(q).dot(n) * facing
 			if across >= 1.2:
