@@ -172,4 +172,10 @@ func _long_shot() -> void:
 	_begin("tiro-longo", "canopy", Vector2(1550, 350 + Rules.HALF.y), Vector2(800, 50 + Rules.HALF.y))
 	await _idle(40)
 	await _play({"shoot": true, "aim": Vector2.RIGHT}, 1)
-	await _idle(Rules.HEROES.mizu.shot + 300)
+	await _idle(Rules.HEROES.mizu.shot + 200)
+	# Diagonal para cima, do chão, para ver a subida reta e a queda.
+	_begin("tiro-diagonal", "canopy", Vector2(1500, 468 + Rules.HALF.y), Vector2(1300, 100 + Rules.HALF.y))
+	game.state.fighters[1].invuln = 99.0
+	await _idle(40)
+	await _play({"shoot": true, "aim": Vector2(-cos(PI / 6), -sin(PI / 6))}, 1)
+	await _idle(Rules.HEROES.mizu.shot + 200)

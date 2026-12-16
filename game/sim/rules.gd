@@ -74,30 +74,22 @@ const ECHO_DELAY := 60
 const ECHO_TRAVEL := 26
 const LUNGE := 15
 ## Arrows, measured like the classic arena archers on its 320×240 screen of
-## 10-pixel tiles (one of its pixels is 5 arena units here). A shot leaves at
-## 20 tiles per second and gravity pulls it from the first tick, so the eye can
-## follow the whole flight: a level shot drops about half a tile over a gap of
-## ten tiles and the arc shows on a long shot. The archer's movement still
+## 10-pixel tiles (one of its pixels is 5 arena units here). The archer's movement still
 ## carries into the shot (fully for Mizu), but never more than INHERIT_CAP, so
-## a shot never turns more than about 14 degrees off its aim or gets absurdly
+## a shot never turns more than about 12 degrees off its aim or gets absurdly
 ## fast while running or jumping.
-const SPEED := 1000.0
+const SPEED := 1180.0
 const INHERIT_CAP := 250.0
-const GRAVITY := 160.0
-## A normal arrow does not fly forever. Up to DROOP_START seconds (about 15
-## tiles) it keeps the light gravity above; then the air slows its sideways
-## speed by ARROW_DRAG per second and gravity grows to DROOP_GRAVITY by
-## DROOP_FULL, so a long shot bends into a dive and lands, or sticks in a
-## wall, instead of circling the screen through the side passages. A level
-## shot drops about 2 tiles over 20 tiles and has fallen about 9 tiles before
-## it crosses one screen width. Bolts keep their own light gravity.
-const DROOP_START := 0.75
-const DROOP_FULL := 1.25
-const DROOP_GRAVITY := 1500.0
-const ARROW_DRAG := 1.0
-const ARROW_MAX_FALL := 1500.0
-## Kept at zero: gravity pulls from the first tick, without a kink in the arc.
-const STRAIGHT := 0.0
+## A normal arrow flies dead straight for STRAIGHT seconds (about ten tiles),
+## then gravity takes it all at once and it drops in a short, steep curve to
+## stick in whatever is below, about 8 tiles under its line by 20 tiles out,
+## instead of circling the arena through the side passages. Its fall is capped
+## at ARROW_MAX_FALL. Measured from TowerFall footage frame by frame: 23.6
+## tiles/s, ~0.4 s straight, ~80 tiles/s² after (own numbers, no code taken).
+## Bolts keep their own light gravity from the first tick.
+const STRAIGHT := 0.42
+const GRAVITY := 3800.0
+const ARROW_MAX_FALL := 1650.0
 ## A stuck arrow keeps the exact point where its tip met the surface. The
 ## whole arrow stays drawn, head included: its tip only reaches this far past
 ## that point, so it touches the surface without hiding in it.
@@ -204,17 +196,7 @@ static func bow_point(f: Dictionary) -> Vector2:
 static func arrow_gravity(kind: String, age: float) -> float:
 	if kind == "bolt":
 		return BOLT_GRAVITY
-	if age < STRAIGHT:
-		return 0.0
-	if age <= DROOP_START:
-		return GRAVITY
-	return lerpf(GRAVITY, DROOP_GRAVITY, minf(1.0, (age - DROOP_START) / (DROOP_FULL - DROOP_START)))
-
-
-## How much a flying arrow loses of its sideways speed per second, as a rate:
-## nothing on a short or medium shot, then the air slows it down.
-static func arrow_drag(kind: String, age: float) -> float:
-	return 0.0 if kind == "bolt" or age < DROOP_START else ARROW_DRAG
+	return 0.0 if age < STRAIGHT else GRAVITY
 
 
 ## How far an arrow has dropped `t` seconds after leaving the bow, by its

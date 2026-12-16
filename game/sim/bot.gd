@@ -189,7 +189,7 @@ func _safe_bomb(f: Dictionary, dir: Vector2) -> bool:
 	var velocity: Vector2 = dir * R.SPEED + R.carried(f)
 	var p: Vector2 = f.pos + dir * 12.0
 	for i in 22:
-		velocity.y += R.GRAVITY * R.DT
+		velocity.y += R.arrow_gravity(f.ammo[0], (i + 1) * R.DT) * R.DT
 		p = Maps.wrap_pos(p + velocity * R.DT)
 		if grid.solid(p):
 			return Maps.delta(f.pos, p).length() > R.BOMB_RADIUS + 25.0
