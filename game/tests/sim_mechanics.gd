@@ -1044,20 +1044,65 @@ func _dodge_rules() -> void:
 			break
 	_expect(stomped and not f.alive, "a dodge downward stomps, even onto a dodging archer")
 
-	# No shot during a dodge, and the dodge puts the draw away.
+	# Shooting, melee and ultimate all work during a dodge.
 	a = _open()
 	f = a.state.fighters[0]
 	a.step([{"shoot": true, "shoot_held": true, "aim": Vector2.RIGHT}])
 	_run(a, 3, [{"shoot_held": true, "aim": Vector2.RIGHT}])
 	_expect(f.charging, "drawing")
-	a.step([{"dash": true, "shoot_held": true, "move": Vector2.UP}])
-	_expect(not f.charging, "a dodge cancels the draw")
+	a.step([{"dash": true, "shoot_held": true, "move": Vector2.UP, "aim": Vector2.RIGHT}])
+	_expect(f.action == "dash" and f.charging, "a dodge keeps the bow drawn")
 	a.step([{"aim": Vector2.RIGHT}])
-	_run(a, R.DASH, [{"shoot_held": true, "aim": Vector2.RIGHT}])
-	_expect(a.state.arrows.is_empty() and not f.charging and f.ammo.size() == 3,
-			"no shot during the dodge, and a button still held does not draw again")
-	a.step([{"shoot": true, "shoot_held": true, "aim": Vector2.RIGHT}])
-	_expect(f.charging, "a fresh press draws again")
+	_expect(f.action == "dash" and a.state.arrows.size() == 1 and f.ammo.size() == 2,
+			"releasing the bow mid-dodge fires without interrupting the dodge")
+	a.step([{"shoot": true, "aim": Vector2.LEFT}])
+	_expect(f.action == "dash" and a.state.arrows.size() == 1, "shot recovery still applies mid-dodge")
+	_run(a, R.HEROES.mizu.shot, [{}])
+	a.step([{"shoot": true, "aim": Vector2.LEFT}])
+	_expect(f.action == "dash" and a.state.arrows.size() == 2 and f.ammo.size() == 1,
+			"a fresh shot can start and fire mid-dodge")
+
+	# Melee mid-dodge cancels into the attack while keeping dash momentum.
+	a = _open()
+	f = a.state.fighters[0]
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	_run(a, 2)
+	a.step([{"melee": true, "aim": Vector2.RIGHT}])
+	_expect(f.action == "melee" and not _event(a, "melee").is_empty() and f.vel.x > R.HEROES.mizu.run,
+			"melee fires mid-dodge carrying dash momentum (%.0f u/s)" % f.vel.x)
+
+	# Ultimate mid-dodge fires immediately for every hero.
+	for hero: String in ["mizu", "storm"]:
+		a = _open(hero)
+		f = a.state.fighters[0]
+		a.step([{"dash": true, "move": Vector2.RIGHT}])
+		_run(a, 2)
+		a.step([{"ult": true, "aim": Vector2.RIGHT}])
+		_expect(f.action == "ult" and not _event(a, "ult").is_empty(),
+				hero + ": ultimate activates mid-dodge")
+
+	# Four-trigger chord: staggered triggers within DASH_CHORD boost distance instead of cancelling.
+	a = _open()
+	f = a.state.fighters[0]
+	var x_single: float = f.pos.x
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	_run(a, R.DASH + 10)
+	var single_dist: float = f.pos.x - x_single
+	a = _open()
+	f = a.state.fighters[0]
+	var x_chord: float = f.pos.x
+	a.step([{"dash": true, "dash_held": true, "move": Vector2.RIGHT}])
+	a.step([{"dash_held": true, "move": Vector2.RIGHT}])
+	a.step([{"dash": true, "dash_held": true, "dash_2": true, "move": Vector2.RIGHT}])
+	a.step([{"dash_held": true, "dash_2": true, "move": Vector2.RIGHT}])
+	a.step([{"dash": true, "dash_held": true, "dash_2": true, "dash_3": true, "move": Vector2.RIGHT}])
+	a.step([{"dash": true, "dash_held": true, "dash_2": true, "dash_3": true, "dash_4": true, "move": Vector2.RIGHT}])
+	_expect(f.action == "dash" and a._runtime[0].dash_buttons == 4,
+			"staggered 4-trigger press builds chord instead of cancelling")
+	_run(a, R.DASH + 3 * R.DASH_EXTRA + 10)
+	var chord_dist: float = f.pos.x - x_chord
+	_expect(chord_dist > single_dist * 2.1 and chord_dist < single_dist * 2.8,
+			"4-trigger chord boosts reach cleanly (%.0f vs %.0f)" % [chord_dist, single_dist])
 
 	# Super jump keeps the dodge speed; a hyper jump (cancel, then jump) goes a little further.
 	var reach := {}

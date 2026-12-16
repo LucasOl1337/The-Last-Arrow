@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "isa": 0}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,7 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "isa": Color("ff5a36"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -41,7 +41,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
-	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"),
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "isa": Color("ff5a36"),
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
@@ -91,11 +91,12 @@ var _headings := {}
 # Texture instance id -> white silhouette of the same atlas, built on first use.
 var _flats := {}
 var _rng := RandomNumberGenerator.new()
-## Isolated Modo Dev options (used only when rendering the Cavaleiro Negro prototype).
+## Isolated Modo Dev options (used when rendering Cavaleiro Negro or Isa's prototype archers).
 var dev_opts: Dictionary = {}:
 	set(value):
 		# Old dodge frames are rectangles in the previous atlas, not the new one.
-		if value.get("knight_pipeline") != dev_opts.get("knight_pipeline"):
+		if value.get("knight_pipeline") != dev_opts.get("knight_pipeline") \
+				or value.get("isa_archer") != dev_opts.get("isa_archer"):
 			_ghosts.clear()
 		dev_opts = value
 var _airborne := {}
@@ -130,7 +131,7 @@ func present(state: Dictionary, clock: float) -> void:
 				_landed[f.id] = clock
 			elif not f.alive or not f.grounded or f.action != "idle":
 				_landed.erase(f.id)
-			_airborne[f.id] = f.alive and not f.grounded and f.action == "fall"
+			_airborne[f.id] = f.alive and not f.grounded and f.action in ["fall", "dash"]
 	_state = state
 	_clock = clock
 	if state.get("phase") != "matchover":
@@ -234,12 +235,16 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 func _clips_for(id: String) -> Dictionary:
 	if id == "knight":
 		return DevMode.knight_clips(dev_opts)
+	if id == "isa":
+		return DevMode.isa_clips(dev_opts)
 	return Art.CLIPS[id]
 
 
 func _texture_for(id: String) -> Texture2D:
 	if id == "knight":
 		return DevMode.knight_texture(dev_opts)
+	if id == "isa":
+		return DevMode.isa_texture()
 	return TEXTURES[id]
 
 
@@ -252,8 +257,8 @@ static func knight_duration(clip: String) -> float:
 		"idle", "wall": return 1.0 / .86
 		"ult_idle", "ult_wall": return 1.0 / 1.35
 		"jump", "fall", "ult_jump", "ult_fall": return .26
-		"dash", "ult_dash": return R.DASH * R.DT
-		"melee", "ult_melee": return stats.melee * R.DT
+		"dash", "ult_dash", "air_dash", "ult_air_dash": return R.DASH * R.DT
+		"melee", "ult_melee", "air_melee", "ult_air_melee": return stats.melee * R.DT
 		"shoot": return stats.shot * R.DT
 		_: return .12 # Landing, crouching and raising the bow.
 
@@ -268,6 +273,8 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 	var berserk: bool = id == "knight" and f.get("berserk", 0.0) > 0.0
 	if id == "knight":
 		key = {"run":"walk", "ult":"idle"}.get(action, action)
+		if not f.get("grounded", true) and clips.has("air_" + key):
+			key = "air_" + key
 		if berserk and clips.has("ult_" + key):
 			key = "ult_" + key
 		elif action in ["aim", "shoot"]:
@@ -280,6 +287,12 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			"run", "idle", "wall": phase = fposmod(t / knight_duration(key), 1.0)
 			"jump", "fall", "land", "crouch", "aim": phase = t / knight_duration(key)
 		return frames[clampi(int(phase * frames.size()), 0, frames.size() - 1)]
+	if id == "isa":
+		if action == "dash":
+			return clips.dash[0]
+		if action in ["aim", "shoot", "melee", "ult"]:
+			return clips.aim[0]
+		return clips.idle[0]
 	match action:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
@@ -385,6 +398,9 @@ func _look(f: Dictionary) -> Dictionary:
 		action = "idle"
 		t = age
 	var id: String = f.hero
+	if id == "knight" and not f.grounded and action in ["idle", "crouch"]:
+		action = "jump" if f.vel.y < 0 else "fall"
+		t = maxf(.07, age) # skip the launch anticipation after stepping off a ledge
 	var left: bool = f.facing < 0
 	var heading := _dash_heading(f, action)
 	if action == "dash" and absf(heading.x) > 0.01:
@@ -402,7 +418,15 @@ func _look(f: Dictionary) -> Dictionary:
 			action = "land"
 			t = age_landed
 	var clips := _clips_for(id)
+	var roof := 0.0
+	if id == "knight" and f.alive:
+		roof = _clearance(f, _state.get("platforms", []))
+		if roof > 0 and action == "crouch":
+			t = knight_duration("crouch") # never stand back up during the transition
 	var frame := _pose(f, action, t, left, clips, heading)
+	if roof > 0 and roof <= 51.0 and clips.has("slide") and action in ["crouch", "dash", "fall"]:
+		var low: Array = clips.ult_slide if f.get("berserk", 0.0) > 0 and clips.has("ult_slide") else clips.slide
+		frame = low[int(age * 17.0) % low.size()]
 	var flip: bool = left and not clips.has("idle_left")
 	# A dodge turns the whole frame toward where it goes, so the motion drawn
 	# behind the archer always trails along the path, up, down or diagonal.
@@ -410,7 +434,29 @@ func _look(f: Dictionary) -> Dictionary:
 	if action == "dash" and f.alive and f.vel.length() < 1.0:
 		# Pinned under a ceiling or against a wall, keep the last heading.
 		angle = _dodges.get(f.id, {}).get("angle", angle)
-	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha}
+	if roof > 0 and roof <= 51.0:
+		angle = 0.0
+	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha, "roof": roof}
+
+
+## Only the solid lintel directly over the body constrains the silhouette.
+## Measure from the soles, not the changing height of the collision box.
+static func _clearance(f: Dictionary, platforms: Array) -> float:
+	var feet: Vector2 = f.pos + Vector2.DOWN * f.half.y
+	var limit := 122.0
+	for r: Rect2 in platforms:
+		if r.size.y < 40.0:
+			continue
+		var d := Maps.delta(Vector2(r.get_center().x, r.end.y), feet)
+		if absf(d.x) < r.size.x * .5 + f.half.x - .5 and d.y >= f.half.y * 2 - 1 and d.y < limit:
+			limit = d.y
+	return limit if limit < 122.0 else 0.0
+
+
+func _roof_scale(id: String, clearance: float, frame: Array) -> float:
+	if id != "knight" or clearance <= 0.0:
+		return 1.0
+	return minf(1.0, (clearance - 1) * DevMode.knight_density(dev_opts) / (PixelScreen.UNIT * maxf(1, frame[5])))
 
 
 func _fighter(f: Dictionary, look: Dictionary) -> void:
@@ -420,8 +466,8 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var flip: bool = look.flip
 	var angle: float = look.angle
 	var id: String = f.hero
-	# Crouch poses are authored at low height with natural proportions — never squash vertically.
-	var squash := 1.0
+	# Only fit art under a physical lintel. Crouching in the open keeps its own proportions.
+	var squash := _roof_scale(id, look.roof, frame)
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = _texture_for(id)
@@ -515,6 +561,22 @@ static func dash_tint(hero: String) -> Color:
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 
+func _hero_dash_tint(hero: String) -> Color:
+	if hero == "isa":
+		return DevMode.isa_tint(dev_opts)
+	return dash_tint(hero)
+
+
+func _hero_dash_light(hero: String) -> Color:
+	var c := _hero_dash_tint(hero)
+	return Color8(mini(255, c.r8 / 2 + 128), mini(255, c.g8 / 2 + 128), mini(255, c.b8 / 2 + 128))
+
+
+func _hero_dash_edge(hero: String) -> Color:
+	var c := _hero_dash_tint(hero)
+	return Color8(c.r8 / 4, c.g8 / 4, c.b8 / 4)
+
+
 ## The lightened hero colour of most motes: each channel halfway to white.
 static func dash_light(hero: String) -> Color:
 	var c := dash_tint(hero)
@@ -539,7 +601,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 			_dodges.erase(f.id)
 			# Ended well before its time: a cancel or a dash jump cut it short.
 			if f.alive and _clock - seen.start < R.DASH * R.DT - 0.05 and _clock >= seen.start:
-				_pop(seen.centre, dash_light(f.hero))
+				_pop(seen.centre, _hero_dash_light(f.hero))
 		return
 	var age: float = f.anim
 	var start := _clock - age
@@ -559,7 +621,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	var ghost_marks: Array = STORM_GHOST_STEPS if f.hero == "storm" else GHOST_STEPS
 	while seen.ghosts < ghost_marks.size() and steps >= ghost_marks[seen.ghosts]:
 		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
-				"angle": look.angle, "lift": f.half.y, "hero": f.hero,
+				"angle": look.angle, "lift": f.half.y, "hero": f.hero, "roof": look.get("roof", 0.0),
 				"born": _clock - (age - ghost_marks[seen.ghosts] * R.DT)})
 		seen.ghosts += 1
 	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
@@ -588,8 +650,8 @@ func _emit(hero: String, centre: Vector2, v: Vector2, dir: Vector2, size: Vector
 	var away := dir / lead if lead > 0.0 else Vector2.ZERO
 	var origin := centre - Vector2(away.x * size.x, away.y * size.y) * MOTE_BACK
 	var side := dir.orthogonal()
-	var light := dash_light(hero)
-	var edge := dash_edge(hero)
+	var light := _hero_dash_light(hero)
+	var edge := _hero_dash_edge(hero)
 	for i in count:
 		var at := origin + dir * _rng.randf_range(-MOTE_ALONG, MOTE_ALONG) * TEXEL \
 				+ side * _rng.randf_range(-MOTE_SIDE, MOTE_SIDE) * size.y
@@ -607,10 +669,11 @@ func _draw_ghosts() -> void:
 	_ghosts = _ghosts.filter(func(g: Dictionary) -> bool:
 		return _clock >= g.born and _ghost_alpha(g) > GHOST_MIN)
 	for g: Dictionary in _ghosts:
-		var tone := Color(dash_tint(g.hero), _ghost_alpha(g))
+		var tone := Color(_hero_dash_tint(g.hero), _ghost_alpha(g))
 		var tex := _flat(_texture_for(g.hero))
 		for feet: Vector2 in _wraps(g.feet):
-			_sprite(tex, g.frame, _snap(feet), g.flip, 1.0, Color.TRANSPARENT, tone, g.angle, g.lift)
+			var fit := _roof_scale(g.hero, g.get("roof", 0.0), g.frame)
+			_sprite(tex, g.frame, _snap(feet), g.flip, fit, Color.TRANSPARENT, tone, g.angle, g.lift)
 	draw_set_transform(Vector2.ZERO)
 
 

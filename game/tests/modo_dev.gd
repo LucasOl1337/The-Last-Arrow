@@ -34,8 +34,8 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight")
-	_check("knight" in DevMode.DEV_ROSTER, "Cavaleiro Negro disponível no Modo Dev")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem isa")
+	_check("knight" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER, "Cavaleiro Negro e Arqueiros Isa disponíveis no Modo Dev")
 	var m: Dictionary = R.HEROES.mizu
 	var s: Dictionary = R.HEROES.storm
 	var k: Dictionary = R.HEROES.knight
@@ -52,7 +52,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "cinza"] and DevMode.knight_density(opts) == 2.0, "Acabamentos em densidade dupla")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza"] and DevMode.knight_density(opts) == 2.0, "Três desenhos e uma segunda skin em densidade dupla")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -64,7 +64,8 @@ func _test_dev_assets_present() -> void:
 		var tex := DevMode.knight_texture(opts)
 		var clips := DevMode.knight_clips(opts)
 		_check(tex != null and tex.get_width() > 256, "Folha carregada: " + pipe)
-		for req in ["idle", "walk", "jump", "fall", "crouch", "land", "wall", "dash", "melee", "death", "ult_idle", "ult_walk", "ult_melee", "ult_fall", "ult_jump", "ult_land", "ult_dash", "ult_crouch", "ult_wall", "aim", "shoot", "aim_up", "aim_high", "aim_low", "aim_down", "shoot_up", "shoot_high", "shoot_low", "shoot_down"]:
+		_check(DevMode.portrait(opts).get_size() == Vector2(640, 640), "Retrato de " + pipe)
+		for req in ["idle", "walk", "jump", "fall", "crouch", "land", "wall", "air_dash", "ult_air_dash", "air_melee", "ult_air_melee", "dash", "melee", "death", "ult_idle", "ult_walk", "ult_melee", "ult_fall", "ult_jump", "ult_land", "ult_dash", "ult_crouch", "ult_wall", "aim", "shoot", "aim_up", "aim_high", "aim_low", "aim_down", "shoot_up", "shoot_high", "shoot_low", "shoot_down"]:
 			_check(clips.has(req) and clips[req].size() >= 4, "Clipe %s em %s" % [req, pipe])
 			for frame in clips[req]:
 				_check(frame.size() == 6 and frame[0] >= 0 and frame[1] >= 0 and frame[2] > 0 and frame[3] > 0 and frame[0] + frame[2] <= tex.get_width() and frame[1] + frame[3] <= tex.get_height(), "Recorte %s/%s" % [pipe, req])
@@ -74,11 +75,44 @@ func _test_dev_assets_present() -> void:
 			_check(Main.Cast.Art.CLIPS.mizu.has(reference), "Referência de Mizu existe: " + key)
 			for frame: Array in clips[key]:
 				var rect := Main.Menu._review_rect(key, frame, opts, 72)
-				_check(Rect2(2, 61, 140, 90).encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
+				_check(Rect2(18, 61, 108, 89).encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
 		_check(clips.walk.size() == 8 and clips.ult_walk.size() == 8, "Dois passos com quatro fases por perna")
 		var f := {"hero":"knight", "berserk":1.0}
 		for action: String in ["jump", "fall", "land", "crouch", "wall", "dash"]:
 			_check(Main.Cast._pose(f, action, 0.0, false, clips) == clips["ult_" + action][0], "Fúria: " + action)
+		for prefix in ["", "ult_"]:
+			f.berserk = 0.0 if prefix == "" else 1.0
+			for action in ["dash", "melee"]:
+				for in_air in [true, false]:
+					f.grounded = not in_air
+					var key: String = prefix + ("air_" if in_air else "") + action
+					var seq: Array = clips[key]
+					for j in seq.size():
+						var pose := Main.Cast._pose(f, action, (j + .5) / seq.size(), false, clips)
+						_check(pose == seq[j], "%s: adaptação %s/%d" % [pipe, key, j])
+			var anchors := []
+			for key in [prefix + "melee", prefix + "air_melee"]:
+				var frame: Array = clips[key][0]
+				var rect := Main.Menu._review_rect(key, frame, opts, 72)
+				var scale: float = rect.size.x / frame[2]
+				anchors.append(rect.position + Vector2(frame[4], frame[5]) * scale)
+			_check(anchors[0].is_equal_approx(anchors[1]), pipe + ": mesma âncora no ar e no chão")
+	# Os 10 protótipos de arqueiros da Isa ficam isolados em game/dev/isa/.
+	var isa_tex := DevMode.isa_texture()
+	_check(isa_tex != null and isa_tex.get_width() >= 256 and DevMode.ISA_ARCHERS.size() == 10, "Atlas dos 10 arqueiros da Isa carregado")
+	for archer: String in DevMode.ISA_ARCHERS:
+		var iopts := DevMode.select(opts, "isa_archer", archer)
+		var iclips := DevMode.isa_clips(iopts)
+		var iport := DevMode.isa_portrait(iopts)
+		_check(iport != null and iport.get_size() == Vector2(384, 225), "Retrato Isa: " + archer)
+		for pose_key in ["idle", "aim", "dash"]:
+			_check(iclips.has(pose_key) and iclips[pose_key].size() >= 1, "Clipe Isa %s/%s" % [archer, pose_key])
+			var fr: Array = iclips[pose_key][0]
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= isa_tex.get_width() and fr[1] + fr[3] <= isa_tex.get_height() / 2, "Recorte Isa %s/%s" % [archer, pose_key])
+		var fi := {"hero": "isa", "aim": Vector2.RIGHT}
+		_check(Main.Cast._pose(fi, "idle", 0.0, false, iclips) == iclips.idle[0], "Pose idle Isa: " + archer)
+		_check(Main.Cast._pose(fi, "aim", 0.0, false, iclips) == iclips.aim[0], "Pose aim Isa: " + archer)
+		_check(Main.Cast._pose(fi, "dash", 0.0, false, iclips) == iclips.dash[0], "Pose dash Isa: " + archer)
 
 
 func _test_eclipse_rotation() -> void:
@@ -270,7 +304,11 @@ func _test_modo_dev_flow() -> void:
 			app.menu._adjust("step", 1)
 			_check(floori(app.menu._phase * count) == (i + 1) % count, "Passo e retorno: " + clip[0])
 		app.menu._adjust("clip", 1)
-	app.menu._adjust("pick", 1)
+	for key in ["breu", "onix", "cinza"]:
+		app.menu._adjust("pick", 1)
+		_check(app.menu.dev_opts.knight_pipeline == key, "Seleção visual: " + key)
+		app.menu._clip = 1
+		_check(app.menu._review_count() == DevMode.knight_clips(app.menu.dev_opts).jump.size(), "Contador do atlas ativo")
 	app.menu._back()
 	_check(app.menu.page == "rules" and app.menu.dev_opts.knight_pipeline == "cinza" and app.menu.config.map == "eclipse_3", "Mantém acabamento e fase")
 	var key := InputEventKey.new()
@@ -319,11 +357,11 @@ func _test_modo_dev_flow() -> void:
 	_check(app.state.level == "ice_hall" and app.menu.dev_opts.map_mode == "nanobanana", "N abre a referência")
 	app.state.fighters[0].vel = Vector2(35, -250)
 	before = app.state.duplicate(true)
-	for code in [KEY_O, KEY_TAB, KEY_6, KEY_7, KEY_7]:
+	for code in [KEY_O, KEY_TAB, KEY_6, KEY_8, KEY_7, KEY_7]:
 		key.keycode = code
 		app._input(key)
 		_check(app.state == before, "Troca puramente visual não toca na partida: %d" % code)
-	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "ferro", "Tab alterna o mapa e 6 muda só o acabamento")
+	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "ferro" and app.menu.dev_opts.isa_archer == "musgo", "Tab alterna o mapa, 6 o cavaleiro e 8 o arqueiro da Isa")
 	app._pause()
 	app.menu._adjust("dev_map", -1)
 	_check(app.state.level == "eclipse_5" and app.level.arena_id == "eclipse_5" and app.menu.visible, "Pausa atualiza a arena sem retomar o jogo")
@@ -345,7 +383,7 @@ func _test_modo_dev_flow() -> void:
 	app._home()
 	await process_frame
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
-	_check("knight" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check("knight" not in app.menu.config.characters and "isa" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

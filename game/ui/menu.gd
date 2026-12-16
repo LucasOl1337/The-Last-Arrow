@@ -86,10 +86,11 @@ const REVIEW_LABELS := ["Normal", "Metade", "Um quarto", "Quadro a quadro"]
 const REVIEW_CLIPS := [
 	["walk", "Corrida"], ["jump", "Salto"], ["fall", "Queda"],
 	["land", "Pouso"], ["crouch", "Agachar"], ["wall", "Parede"],
-	["dash", "Esquiva"], ["aim_high", "Mira"], ["shoot", "Disparo"],
+	["dash", "Esquiva"], ["air_dash", "Esquiva aérea"], ["aim_high", "Mira"], ["shoot", "Disparo"],
+	["ult_air_dash", "Fúria · Voo"], ["air_melee", "Golpe aéreo"],
 	["melee", "Varredura"], ["ult_idle", "Fúria"], ["ult_walk", "Fúria · Corrida"],
 	["ult_jump", "Fúria · Salto"], ["ult_fall", "Fúria · Queda"],
-	["ult_melee", "Fúria · Varredura"], ["idle", "Repouso"],
+	["ult_melee", "Fúria · Varredura"], ["ult_air_melee", "Fúria · Golpe aéreo"], ["idle", "Repouso"],
 ]
 var _before_dev: Dictionary = {}
 
@@ -755,8 +756,8 @@ func _archers() -> void:
 		# High-res 1080p splash portrait cropped cleanly to 92×54 inside the column.
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.KNIGHT_SPLASH if hero == "knight" else SPLASH[hero]
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else Rect2(0, 12, 384, 225)
+		var tex: Texture2D = DevMode.portrait(dev_opts) if hero == "knight" else (DevMode.isa_portrait(dev_opts) if hero == "isa" else SPLASH[hero])
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "isa" else Rect2(0, 12, 384, 225))
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -765,8 +766,9 @@ func _archers() -> void:
 			box(Rect2(r.end.x - 16, cy - 6, 9, 13), Color("041216d8"), Color(GOLD, .45) if hot else CLEAR)
 			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else (MUTED if optional_seat else PALE))
 			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
-		write(HERO[hero][0], cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
-		write(HERO[hero][1], cx, r.position.y + 93, Color(HERO[hero][3], .72) if optional_seat and not hot else HERO[hero][3], 1, CENTER)
+		var sub_color: Color = DevMode.isa_tint(dev_opts) if hero == "isa" else HERO[hero][3]
+		write(_hero_name(hero), cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
+		write(HERO[hero][1], cx, r.position.y + 93, Color(sub_color, .72) if optional_seat and not hot else sub_color, 1, CENTER)
 		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 96, r.size.x - 12, 44), optional_seat and not hot)
 		# Status badge at the bottom of the column.
 		var badge := Rect2(r.position.x + 6, r.end.y - 20, r.size.x - 12, 15)
@@ -904,6 +906,14 @@ func _draw_hero_stats(hero: String, area: Rect2, dimmed: bool) -> void:
 	px_space()
 
 
+func _hero_name(hero: String) -> String:
+	if hero == "knight":
+		return DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)]
+	if hero == "isa":
+		return DevMode.isa_label(dev_opts)
+	return HERO[hero][0]
+
+
 func _rules() -> void:
 	var coop: bool = config.mode == "campaign"
 	var solo := _is_solo_training()
@@ -918,21 +928,22 @@ func _rules() -> void:
 	for i in count:
 		var sx := 50.0 + i * slot_w
 		var hero: String = config.characters[i]
-		face(hero, Vector2(sx, 62), true)
+		face(hero, Vector2(sx, 62), true, Color.WHITE, dev_opts)
 		var who := ("P%d" if i < config.humans else "BOT %d") % (i + 1)
 		write(who, sx + 20, 74, SLOT[i])
-		write(HERO[hero][0], sx + 20 + measure(who) + 5, 74, PALE)
+		write(_hero_name(hero), sx + 20 + measure(who) + 5, 74, PALE)
 	# Main rules panel
 	var panel := Rect2(44, 88, 392, 132)
 	box(panel, Color("081e23ed"), EDGE, 2)
 	var rx := 64.0
 	var rw := 352.0
 	if dev_mode:
-		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(rx, 98, rw, 21), 202)
-		_row("dev_map", "Mapa inicial", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 124, rw, 21), 202)
-		_row("bots", "Bots", "Treino livre" if solo else str(config.bots), Rect2(rx, 150, rw, 21), 202)
-		_button("compare", "Comparar animações", Rect2(rx, 176, rw, 20))
-		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 211, HINT, CENTER)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)], Rect2(rx, 94, rw, 19), 202)
+		_row("dev_isa", "Arqueiro Isa", DevMode.isa_label(dev_opts), Rect2(rx, 116, rw, 19), 202)
+		_row("dev_map", "Mapa inicial", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 138, rw, 19), 202)
+		_row("bots", "Bots", "Treino livre" if solo else str(config.bots), Rect2(rx, 160, rw, 19), 202)
+		_button("compare", "Comparar animações", Rect2(rx, 182, rw, 18))
+		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 213, HINT, CENTER)
 	elif coop:
 		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(rx, 104, rw, 21), 156)
 		var lives := "Sem vidas extras. Uma queda encerra a onda se todo o grupo cair." if config.hardcore else "%d vidas extras por fase. Aliados caídos retornam na próxima onda." % (2 + config.humans)
@@ -1201,55 +1212,73 @@ func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) 
 
 
 func _review_count() -> int:
-	return DevMode.ATLAS[REVIEW_CLIPS[_clip][0]].size()
+	return DevMode.knight_clips(dev_opts)[REVIEW_CLIPS[_clip][0]].size()
+
+
+func _review_index(count: int) -> int:
+	return mini(count - 1, floori(_phase * count + .000001))
 
 
 ## Mizu is a motion reference only. Never replace the selected fighter.
 static func _reference_clip(key: String) -> String:
-	if key == "ult_melee":
+	if key in ["ult_melee", "ult_air_melee"]:
 		return "ult"
-	var action := key.trim_prefix("ult_")
+	var action := key.trim_prefix("ult_").trim_prefix("air_")
 	return "crouch" if action == "land" else action
 
 
-## Fixed anchors across the whole cycle, including the widest overhead swing.
+## One optical centre and one scale for the entire clip. A long blade, scarf
+## or wall-cling must never move the camera as the selected frame changes.
 static func _review_rect(clip: String, f: Array, opts: Dictionary, cx: int) -> Rect2:
-	var sweep := clip in ["melee", "ult_melee"]
-	var k := (1.03 if sweep else 1.10) / DevMode.knight_density(opts)
-	var base := cx - 9 if sweep else cx
-	# Leave room below the feet for the wall-cling cape, across the whole cycle.
-	var ground := 141 if clip.ends_with("wall") else 145
+	var ref: bool = opts.knight_pipeline == "mizu"
+	var clips: Dictionary = Cast.Art.CLIPS.mizu if ref else DevMode.knight_clips(opts)
+	var seq: Array = clips[_reference_clip(clip) if ref else clip]
+	if not ref and clip.ends_with("melee"):
+		# Size both swings to the same envelope so the airborne feet lift off the same line.
+		var prefix := "ult_" if clip.begins_with("ult_") else ""
+		seq = clips[prefix + "melee"] + clips[prefix + "air_melee"]
+	var l := 0.0
+	var r := 0.0
+	var top := 0.0
+	var bottom := 0.0
+	for cell: Array in seq:
+		l = maxf(l, cell[4])
+		r = maxf(r, cell[2] - cell[4])
+		top = maxf(top, cell[5])
+		bottom = maxf(bottom, cell[3] - cell[5])
+	var k := minf(1.1 / DevMode.knight_density(opts), minf(106.0 / (l + r), 86.0 / (top + bottom)))
+	var base := cx + clampf(0, l * k - 53, 53 - r * k)
+	var ground := clampf(145, 62 + top * k, 148 - bottom * k)
 	return Rect2(base - f[4] * k, ground - f[5] * k, f[2] * k, f[3] * k)
 
 
 ## Sample one shared phase across the lineup. The match remains paused.
 func _compare_knights() -> void:
-	_heading("Cavaleiro Negro", "Mizu é a referência. A moldura dourada indica a versão em uso.")
+	_heading("Comparar animações", "Mizu é a referência. Ferro e Cinza são skins do mesmo Cavaleiro.")
 	var clip: Array = REVIEW_CLIPS[_clip]
 	var n := _review_count()
-	var lineup := ["mizu"] + DevMode.KNIGHT_PIPELINES
+	var lineup := ["mizu", "cinza" if dev_opts.knight_pipeline == "cinza" else "ferro", "breu", "onix"]
 	for i in lineup.size():
 		var key: String = lineup[i]
 		var opts := {"knight_pipeline": key}
 		var ref := key == "mizu"
-		var frames: Array = Cast.Art.CLIPS.mizu[_reference_clip(clip[0])] if ref else DevMode.ATLAS[clip[0]]
-		var f: Array = frames[mini(frames.size() - 1, floori(_phase * frames.size()))]
+		var frames: Array = Cast.Art.CLIPS.mizu[_reference_clip(clip[0])] if ref else DevMode.knight_clips(opts)[clip[0]]
+		var f: Array = frames[_review_index(frames.size())]
 		var hot: bool = key == dev_opts.knight_pipeline
-		var x := 20 + i * 148
-		var cx := x + 72
+		var x := 10 + i * 116
+		var cx := x + 56
 		var outline := GOLD if hot else EDGE
-		box(Rect2(x, 59, 144, 111), Color("15323c"), outline, 2)
-		fill(x + 4, 145, 136, 1, Color(outline, .7))
+		box(Rect2(x, 59, 112, 111), Color("15323c"), outline, 2)
 		var rect := _review_rect(clip[0], f, opts, cx)
-		if ref and clip[0] == "dash":
-			rect.position.x += 18 # Mizu's painted trail extends 143 source pixels behind her.
+		var baseline: float = rect.position.y + f[5] * rect.size.y / f[3]
+		fill(x + 4, roundi(baseline), 104, 1, Color(outline, .7))
 		var tex: Texture2D = Cast.TEXTURES.mizu if ref else DevMode.knight_texture(opts)
 		draw_texture_rect_region(tex, rect, Rect2(f[0], f[1], f[2], f[3]))
 		write("Mizu · Referência" if ref else DevMode.KNIGHT_LABELS[key], cx, 161, GOLD if hot else PALE, 1, CENTER)
 	_row("clip", "Ação", clip[1], Rect2(20, 177, 218, 20), 150)
 	_row("speed", "Ritmo", REVIEW_LABELS[_speed], Rect2(242, 177, 218, 20), 150)
 	_row("pick", "Usar", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(20, 201, 218, 20), 170)
-	_row("step", "Quadro", "%02d / %02d" % [floori(_phase * n) + 1, n], Rect2(242, 201, 218, 20), 130)
+	_row("step", "Quadro", "%02d / %02d" % [_review_index(n) + 1, n], Rect2(242, 201, 218, 20), 130)
 	_button("back", "Voltar", Rect2(20, 233, 87, 20))
 	write("Em Quadro, use esquerda ou direita para pausar e avançar.", 460, 247, HINT, 1, RIGHT)
 
@@ -1257,14 +1286,15 @@ func _compare_knights() -> void:
 func _pause() -> void:
 	if dev_mode:
 		var progress := DevMode.progression(dev_opts.map_mode, _is_solo_training())
-		_dialog("Pausa · " + DevMode.arena_name(dev_opts.map_mode), status if status else progress, 34, 192, 320)
-		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(94, 86, 292, 18), 189)
-		_row("dev_map", "Mapa atual", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(94, 108, 292, 18), 189)
-		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 240, HINT, CENTER)
-		_button("compare", "Comparar animações", Rect2(94, 130, 292, 18))
-		_button("continue", "Continuar", Rect2(130, 158, 220, 19), true)
-		_button("settings", "Opções", Rect2(130, 181, 106, 18))
-		_button("home", "Sair do Dev", Rect2(244, 181, 106, 18))
+		_dialog("Pausa · " + DevMode.arena_name(dev_opts.map_mode), status if status else progress, 28, 204, 320)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)], Rect2(94, 78, 292, 17), 189)
+		_row("dev_isa", "Arqueiro Isa", DevMode.isa_label(dev_opts), Rect2(94, 98, 292, 17), 189)
+		_row("dev_map", "Mapa atual", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(94, 118, 292, 17), 189)
+		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 244, HINT, CENTER)
+		_button("compare", "Comparar animações", Rect2(94, 138, 292, 17))
+		_button("continue", "Continuar", Rect2(130, 162, 220, 18), true)
+		_button("settings", "Opções", Rect2(130, 184, 106, 17))
+		_button("home", "Sair do Dev", Rect2(244, 184, 106, 17))
 		return
 	var sub := "O outro jogador continua na arena." if in_duel else "O combate espera por você."
 	_dialog("Duelo em rede" if in_duel else "Pausa", status if status else sub, 56, 158)
@@ -1276,7 +1306,7 @@ func _pause() -> void:
 func _result() -> void:
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
-	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
+	var title: String = "Empate" if f.is_empty() else _hero_name(f.hero) + " venceu"
 	var coop: bool = match_state.mode == "campaign"
 	var caption: String
 	if coop:
@@ -1296,9 +1326,9 @@ func _result() -> void:
 		var hero: String = match_state.fighters[i].hero
 		var y := top + 70 + i * 19
 		fill(90, y, 300, 18, Color(SLOT[i], .16 if winner == i else .05))
-		face(hero, Vector2(91, y + 1), true)
+		face(hero, Vector2(91, y + 1), true, Color.WHITE, dev_opts)
 		write(("P%d" if match_state.fighters[i].human else "BOT %d") % (i + 1), 112, y + 13, SLOT[i])
-		write(HERO[hero][0], 146, y + 13, PALE)
+		write(_hero_name(hero), 146, y + 13, PALE)
 		for j in 4:
 			var stat := str(match_state.fighters[i][["score", "kills", "catches", "stomps"][j]])
 			write(stat, 242 + j * 41, y + 13, GOLD if j == 0 else TEXT, 1, CENTER)
@@ -1521,12 +1551,12 @@ func _adjust(id: String, direction: int) -> void:
 			"step":
 				_speed = REVIEW_SPEED.size() - 1
 				var n := _review_count()
-				_phase = float(posmod(floori(_phase * n) + direction, n)) / n
+				_phase = float(posmod(_review_index(n) + direction, n)) / n
 			"pick":
 				dev_opts = DevMode.cycle(dev_opts, "knight_pipeline", direction)
 				command.emit("dev_visuals")
-	elif dev_mode and page in ["rules", "pause"] and id in ["dev_map", "dev_knight"]:
-		var field := "map_mode" if id == "dev_map" else "knight_pipeline"
+	elif dev_mode and page in ["rules", "pause"] and id in ["dev_map", "dev_knight", "dev_isa"]:
+		var field := "map_mode" if id == "dev_map" else ("isa_archer" if id == "dev_isa" else "knight_pipeline")
 		dev_opts = DevMode.cycle(dev_opts, field, direction)
 		command.emit("dev_visuals")
 	elif page == "rules":

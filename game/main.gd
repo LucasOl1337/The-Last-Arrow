@@ -124,6 +124,8 @@ func _ready() -> void:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", arg.substr(10))
 			elif arg.begins_with("--dev-pipe=") and arg.substr(11) in DevMode.KNIGHT_PIPELINES:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "knight_pipeline", arg.substr(11))
+			elif arg.begins_with("--dev-isa=") and arg.substr(10) in DevMode.ISA_ARCHERS:
+				menu.dev_opts = DevMode.select(menu.dev_opts, "isa_archer", arg.substr(10))
 		if "--dev-play" in args:
 			var options := menu.config.duplicate(true)
 			options.seed = 42
@@ -637,14 +639,20 @@ func _apply_dev_visuals() -> void:
 		level.set_dev_override(DevMode.map_layers(opts), true)
 	else:
 		level.set_dev_override([], false)
+	var costume_changed := DevMode.knight_key(cast.dev_opts) != DevMode.knight_key(opts) \
+			or DevMode.isa_key(cast.dev_opts) != DevMode.isa_key(opts)
+	if costume_changed:
+		cast.reset() # No previous cast member's afterimages in an A/B swap.
 	cast.dev_opts = opts.duplicate()
+	hud.knight_name = DevMode.KNIGHT_LABELS[DevMode.knight_key(opts)]
+	hud.isa_name = DevMode.isa_label(opts)
 	if opts.show_banner:
 		hud.dev_banner = "MODO DEV  ·  " + DevMode.arena_name(opts.map_mode) + "  ·  " + DevMode.summary(opts)
 		hud.dev_hints = DevMode.HINT_PAD if menu.using_pad else DevMode.HINT_KEYS
 	else:
 		hud.dev_banner = ""
 		hud.dev_hints = ""
-	if changed:
+	if changed or costume_changed:
 		# While paused there is no process tick to refresh the field behind the menu.
 		_draw_world(state, 0.0)
 	cast.queue_redraw()
@@ -687,6 +695,9 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			KEY_6:
 				menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
 				changed = true
+			KEY_8:
+				menu.dev_opts = DevMode.cycle(menu.dev_opts, "isa_archer", 1)
+				changed = true
 			KEY_7:
 				menu.dev_opts.show_banner = not menu.dev_opts.get("show_banner", true)
 				changed = true
@@ -698,7 +709,15 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			menu.dev_opts = DevMode.cycle(menu.dev_opts, "map_mode", 1)
 			changed = true
 		elif event.button_index == JOY_BUTTON_BACK:
-			menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
+			var has_isa := false
+			var has_knight := false
+			for f: Dictionary in state.get("fighters", []):
+				if f.hero == "isa":
+					has_isa = true
+				elif f.hero == "knight":
+					has_knight = true
+			var field := "isa_archer" if has_isa and not has_knight else "knight_pipeline"
+			menu.dev_opts = DevMode.cycle(menu.dev_opts, field, 1)
 			changed = true
 	if changed:
 		if menu.visible:

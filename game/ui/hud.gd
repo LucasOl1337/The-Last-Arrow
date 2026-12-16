@@ -24,6 +24,17 @@ const FINISH := {
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
+const LIGHTNING := ["..##", ".##.", "###.", ".###", ".##.", ".#.."]
+var knight_name := "Cavaleiro Negro"
+var isa_name := "Brasa"
+
+
+func _hero_label(hero: String) -> String:
+	if hero == "knight":
+		return knight_name
+	if hero == "isa":
+		return isa_name
+	return HERO[hero][0]
 const POINTER := ["###", ".#."]
 ## A lean top bar: four 17 px cards and the clock, clear of the upper platforms.
 const CARD := Vector2(98, 17)
@@ -425,7 +436,7 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	box(r, Color(DARK, .88 * alpha), Color(c, .45 * alpha))
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
-	tiny(HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
+	tiny(_hero_label(f.hero), x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
 	if state.mode != "campaign" and not state.get("training", false):
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
@@ -445,9 +456,11 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var own: Color = c.lerp(PALE, .24)
 	for kind: String in f.ammo:
 		var color := Color(own if kind == "normal" else Effects.ARROW.get(kind, own), alpha)
-		var icon := BOMB if kind == "bomb" else BROCA if kind == "drill" else ARROW
+		var icon := LIGHTNING if kind == "bolt" else BOMB if kind == "bomb" else BROCA if kind == "drill" else ARROW
 		inked(icon, Vector2(at, y + 14 - icon.size()), color, Color(INK, alpha))
-		at += 4
+		at += 6 if kind == "bolt" else 4
+	if not f.ammo.is_empty() and f.ammo[0] == "bolt":
+		tiny("RAIO", at + 1, y + 14, Color(Effects.ARROW.bolt, alpha))
 	# Dash recharge runs along the bottom edge.
 	var dash := clampf(1 - f.dash_cd / Rules.DASH_CD, 0, 1)
 	fill(x + 1, y + 16, roundf((CARD.x - 2) * dash), 1, Color(c, .95 * alpha))
@@ -587,7 +600,7 @@ func _tag(f: Dictionary) -> void:
 func _round() -> void:
 	var winner: int = state.winner
 	var tint: Color = SLOT[winner] if winner >= 0 else GOLD
-	var title: String = "Empate" if winner < 0 else HERO[state.fighters[winner].hero][0] + " vence"
+	var title: String = "Empate" if winner < 0 else _hero_label(state.fighters[winner].hero) + " vence"
 	var count: int = state.fighters.size()
 	var w := maxi(maxi(180, measure(title, 2) + 24), 90 + 11 * state.target)
 	var h := 44 + count * 12
@@ -600,7 +613,7 @@ func _round() -> void:
 	var left := r.position.x + 12
 	for f in state.fighters:
 		var baseline: float = y + 47 + 12 * f.id
-		write(HERO[f.hero][0], left, baseline, SLOT[f.id])
+		write(_hero_label(f.hero), left, baseline, SLOT[f.id])
 		for i in state.target:
 			var p := Vector2(left + 76 + 11 * i, baseline - 4)
 			gem(p, 4, SLOT[f.id] if f.score > i else EDGE, f.score <= i)

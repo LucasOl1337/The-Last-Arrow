@@ -158,6 +158,7 @@ const CHEST_INK := {
 	"y": Color("ffe06c"), "g": Color("e3a72d"), "h": Color("9b6a17"),
 }
 
+const BLOOM := preload("res://art/bomb_bloom.png")
 var _state: Dictionary = {}
 var _grid: Maps
 var _rings: Array[Dictionary] = []
@@ -215,7 +216,8 @@ func record(events: Array) -> void:
 			continue
 		if _rings.size() >= MAX_FLASHES:
 			_rings.pop_front()
-		_rings.append({"ev": e, "age": 0.0, "life": LIFE[e.type]})
+		var bloom: bool = e.type == "explosion" and e.get("kind") == "bomb"
+		_rings.append({"ev": e, "age": 0.0, "life": .64 if bloom and motion else LIFE[e.type]})
 		if motion:
 			if e.type == "kill":
 				_shake = 4.8
@@ -225,6 +227,14 @@ func record(events: Array) -> void:
 
 func present(state: Dictionary, clock: float, dt: float) -> Vector2:
 	_state = state
+	if _grid != null:
+		# A replay or a new round can change the layout without changing the arena ID.
+		if _grid.level != state.get("level", _grid.level):
+			_grid.load_level(state.level)
+		var broken: int = state.get("broken", 0)
+		if _grid.broken != broken:
+			_grid.broken = broken
+			_grid.cells = Maps._fill(_grid.level, broken)
 	_clock = clock
 	for i in range(_rings.size() - 1, -1, -1):
 		var effect := _rings[i]
@@ -583,11 +593,14 @@ static func aim_cells(f: Dictionary, step: int) -> Array[Vector2i]:
 		reach = Vector2(AIM_SIDE, 0)
 	elif dir.x == 0:
 		reach = Vector2(0, AIM_UPRIGHT)
+	# The Knight's outstretched gauntlet and crossbow need space beyond the tip.
+	if f.get("hero") == "knight":
+		reach += Vector2.ONE * (22.0 if dir.y == 0 else 13.0)
 	var offset := dir * reach * U
 	# Around the bow, where the arrow really leaves, not the middle of the body.
 	var origin: Vector2 = Rules.bow_point(f)
 	var positions: Array[Vector2i] = []
-	for shift in _wrap(origin, 80.0):
+	for shift in _wrap(origin, offset.length() + AIM_RADIUS * U):
 		positions.append(_cell(origin + shift + offset))
 	return positions
 
@@ -635,7 +648,46 @@ func _aim_marker(f: Dictionary) -> void:
 
 # --- Arrows ---------------------------------------------------------------------
 
+## A lightning glyph, not a recoloured arrow. Where the tail crosses a
+## wall, leave a short transverse spark on the entry or exit edge.
+func _lightning(a: Dictionary) -> void:
+	var dir := Vector2.from_angle(a.angle)
+	var n := dir.orthogonal()
+	var length := minf(106.0, 18.0 + a.age * a.vel.length()) if motion else 36.0
+	var seed := floori(_clock * 20.0) + int(a.id) * 79 if motion else 0
+	for shift in _wrap(a.pos, length + 16.0):
+		var tip: Vector2 = a.pos + shift
+		var tail := tip - dir * length
+		var zig := PackedVector2Array([tail, tip - dir * length * .56 + n * 5,
+			tip - dir * length * .64 - n * 6, tip - dir * 16, tip - dir * 19 - n * 6, tip])
+		draw_polyline(zig, Color("12213d"), 8.0, true)
+		draw_polyline(zig, ARROW.bolt, 5.5, true)
+		draw_polyline(zig, Color.WHITE, 2.1, true)
+		if motion:
+			_bolt(tail + n * 7, tip, seed, Color(ARROW.bolt, .8), 6.0)
+			_bolt(tail - n * 6, tip, seed + 12, Color(ARROW.bolt, .68), 5.0)
+		if _grid == null:
+			continue
+		var inside := _grid.solid(tip)
+		for j in range(1, ceili(length / 4.0) + 1):
+			var at := tip - dir * (4 * j)
+			if inside != _grid.solid(at):
+				inside = not inside
+				at += dir * 2
+				_bolt(at - n * 22, at + n * 22, seed, ARROW.bolt, 5)
+				_spark(at, ARROW.bolt, 5, Color.WHITE)
+
+
 func _arrow(a: Dictionary) -> void:
+	# The release cel already paints the shot. Don't show a second projectile
+	# inside the torso before it clears the gauntlet. Impacts still draw at once.
+	if not a.stuck and a.age < .042 and a.get("owner", -1) >= 0 and a.owner < _state.fighters.size():
+		var owner: Dictionary = _state.fighters[a.owner]
+		if owner.hero == "knight" and owner.action == "shoot" and Maps.delta(owner.pos, a.pos).length() < 60.0:
+			return
+	if a.kind == "bolt" and not a.stuck:
+		_lightning(a)
+		return
 	if a.stuck and a.vel == Vector2.ZERO and embedded(a, _state.get("platforms", [])):
 		_stuck_arrow(a)
 		return
@@ -1204,7 +1256,35 @@ func _telegraph(f: Dictionary) -> void:
 		_spark(p, light, size, Paint.PALE)
 
 
+## Clip the painted burst to the same open lines as the hit. Trace in world
+## coordinates (including seams), then project the cel onto each visible wedge.
+func _bomb_bloom(p: Vector2, radius: float, t: float) -> void:
+	var cell := mini(19, int(t * 20)) if motion else 4
+	var centre := Vector2(cell % 5 + .5, floori(cell / 5.0) + .5)
+	var size := Vector2(5, 4)
+	var modulate := Color(1, 1, 1, .93 if motion else .78 * (1.0 - t))
+	var points := PackedVector2Array([Vector2.ZERO])
+	var uv := PackedVector2Array([centre / size])
+	var indices := PackedInt32Array()
+	const RAYS := 80
+	for i in RAYS:
+		var v := Vector2.from_angle(TAU * i / RAYS) * radius
+		if _grid != null:
+			v = Maps.delta(p, _grid.trace(p, v))
+		points.append(v)
+		uv.append((centre + .5 * v / radius) / size)
+		indices.append_array(PackedInt32Array([0, i + 1, (i + 1) % RAYS + 1]))
+	for shift in _wrap(p, radius):
+		draw_set_transform(p + shift)
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), indices, points,
+			PackedColorArray([modulate]), uv, PackedInt32Array(), PackedFloat32Array(), BLOOM.get_rid())
+	draw_set_transform(Vector2.ZERO)
+
+
 func _effect(e: Dictionary, t: float, age: float) -> void:
+	if e.type == "explosion" and e.get("kind") == "bomb":
+		_bomb_bloom(e.pos, e.radius, t)
+		return
 	var c: Color = Paint.SLOT[e.actor] if e.actor >= 0 and e.actor < 4 else Paint.GOLD
 	if e.type == "kill":
 		c = Paint.SLOT[e.target]

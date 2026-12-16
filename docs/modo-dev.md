@@ -12,21 +12,28 @@ No título, entre em **Modo Dev**, confirme o Cavaleiro Negro e avance para **Op
 
 Use **cima/baixo** para escolher Ação, Ritmo, Quadro, Usar ou Voltar. Ajuste com **esquerda/direita**. Ritmo alterna entre normal, metade, um quarto e quadro a quadro. Alterar Quadro pausa a reprodução; volte a Ritmo para retomá-la.
 
-As colunas mostram **Mizu**, **Ferro Negro** e **Cinza Lunar** na mesma fase do movimento. A moldura dourada indica o acabamento usado na arena. Os dois acabamentos do Cavaleiro compartilham poses, pivôs e regras. A corrida tem oito poses. Na Fúria o halo abre, e as placas atrás da capa se desdobram. O primeiro quadro da varredura já é de contato.
+Compare **Mizu**, **Cavaleiro**, **Breu** (tinta e hachuras) e **Ônix** (placas articuladas) na mesma fase do movimento. **Ferro Negro** e **Cinza Lunar** são duas skins do Cavaleiro e ocupam a mesma coluna. Em **Usar**, escolha qual desenho vai para a arena. A moldura dourada e o contador de quadros acompanham essa escolha. Os três desenhos têm animações próprias e compartilham os mesmos atributos. Compare a esquiva no chão e no ar, o golpe aéreo e a transformação de Fúria.
 
 Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo segue o tempo do Cavaleiro. Quando os clipes têm comprimentos diferentes, os quadros de Mizu são amostrados pela fase. Para o pouso, a referência é o agachamento de Mizu; para as ações da Fúria, os movimentos básicos correspondentes, exceto a varredura, que usa o especial de Mizu.
 
 | Na arena | Controle | Teclado |
 |---|---|---|
-| Alternar Ferro Negro e Cinza Lunar | Share/View | 6 |
+| Ferro Negro → Breu → Ônix → Cinza Lunar | Share/View (com Cavaleiro) | 6 |
+| Arqueiros Isa (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi, Ferrugem) | Share/View (com Arqueiro Isa) ou Opções Dev | 8 |
 | Trocar mapa | R3, em ciclo | 1–4 (Cidade), N (Nano), O (oficial) |
 | A/B da última categoria alterada | L3 | Tab |
 | Pausar | Start | Esc |
 | Mostrar/ocultar a faixa | — | 7 |
 
+## Arqueiros protótipos da Isa
+
+Os 10 arqueiros originais criados pela Isa (**Brasa**, **Musgo**, **Sol**, **Ameixa**, **Coral**, **Cinza**, **Âmbar**, **Veneno**, **Rubi** e **Ferrugem**) ficam isolados em `game/dev/isa/` e aparecem como o 4º lutador na seleção do **Modo Dev**, com cor própria de rastro de dash e retrato. Troque entre os 10 em **Opções Dev → Arqueiro Isa**, na **Pausa**, com a tecla **8** ou com **Share/View** quando estiver jogando com o Arqueiro Isa. Para re-assar as folhas a partir de `tools/isa_src/`, rode `python3 -I tools/isa_cast.py`.
+
 **Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quarta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Nano Banana 3 original** e **Mapa oficial** no Salão Congelado não altera a partida.
 
-1. **Muralhas** — atravesse a ponte alta ou abra os portões com explosões.
+Nas passarelas finas, dê dois toques para baixo, soltando entre eles, para descer. Um só toque agacha. No HUD, o raio em zigue-zague e a palavra **RAIO** indicam que o próximo disparo atravessa paredes.
+
+1. **Muralhas** — atravesse a ponte alta, passe sob as caixas ou abra os portões com um golpe de perto ou uma explosão.
 2. **Rosácea** — santuário inundado com ponte central quebrável sob a rosácea, pilares destrutíveis e quedas pelo espelho d'água.
 3. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
 4. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.

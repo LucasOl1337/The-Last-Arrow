@@ -1,8 +1,8 @@
 extends RefCounted
 
-## Only the laboratory loads these texture sets. The two axes are independent:
+## Only the laboratory loads these texture sets. The axes are independent:
 ## comparing a map never swaps the player's artwork (and vice versa).
-const DEV_ROSTER := ["mizu", "storm", "knight"]
+const DEV_ROSTER := ["mizu", "storm", "knight", "isa"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"]
 const MAP_LABELS := {
@@ -13,18 +13,31 @@ const MAP_LABELS := {
 	"nanobanana": "Nano Banana 3 · Original",
 	"atual": "Mapa oficial",
 }
-const KNIGHT_PIPELINES := ["ferro", "cinza"]
-const KNIGHT_LABELS := {"ferro": "Ferro Negro", "cinza": "Cinza Lunar"}
-# Two finishes of the same drawings share anchors, timing and layout.
+const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"]
+const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar"}
+const ISA_ARCHERS := ["brasa", "musgo", "sol", "ameixa", "coral", "cinza", "ambar", "veneno", "rubi", "ferrugem"]
+const ISA_LABELS := {
+	"brasa": "Brasa", "musgo": "Musgo", "sol": "Sol", "ameixa": "Ameixa", "coral": "Coral",
+	"cinza": "Cinza", "ambar": "Âmbar", "veneno": "Veneno", "rubi": "Rubi", "ferrugem": "Ferrugem",
+}
+const ISA_TINTS := {
+	"brasa": Color("ff5a36"), "musgo": Color("6ec856"), "sol": Color("f2c94c"), "ameixa": Color("a864ff"),
+	"coral": Color("ff7ea8"), "cinza": Color("cfd6dc"), "ambar": Color("e09145"), "veneno": Color("8ce838"),
+	"rubi": Color("e83850"), "ferrugem": Color("d97036"),
+}
+# The two finishes of the warden are one cast member, not separate designs.
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
-const KNIGHT_SPLASH := preload("res://dev/ui/eclipse.png")
-const HINT_PAD := "[R3] Próximo mapa  ·  [L3] A/B  ·  [Share/View] Cavaleiro  ·  [Start] Pausa"
-const HINT_KEYS := "[1–4] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [7] Faixa  ·  [Esc] Pausa"
+const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
+const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
+const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
+const HINT_PAD := "[R3] Mapa  ·  [L3] A/B  ·  [Share/View] Skin/Arqueiro  ·  [Start] Pausa"
+const HINT_KEYS := "[1–4] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [8] Isa  ·  [7] Faixa  ·  [Esc] Pausa"
 static var _images := {}
 
 
 static func default_options() -> Dictionary:
 	return {"map_mode": MAP_MODES[0], "knight_pipeline": KNIGHT_PIPELINES[0],
+		"isa_archer": ISA_ARCHERS[0],
 		"previous_field": "knight_pipeline", "previous_choice": KNIGHT_PIPELINES[1], "show_banner": true}
 
 
@@ -80,23 +93,57 @@ static func knight_density(_opts: Dictionary) -> float:
 	return 2.0
 
 
-static func knight_clips(_opts: Dictionary) -> Dictionary:
-	return ATLAS
+static func knight_clips(opts: Dictionary) -> Dictionary:
+	match knight_key(opts):
+		"breu": return BREU
+		"onix": return ONIX
+		_: return ATLAS
+
+
+static func portrait(opts: Dictionary) -> Texture2D:
+	var key := knight_key(opts)
+	return _image("res://dev/ui/%s.png" % ("eclipse" if key == "ferro" else key))
+
+
+static func isa_key(opts: Dictionary) -> String:
+	var choice: String = opts.get("isa_archer", ISA_ARCHERS[0])
+	return choice if choice in ISA_ARCHERS else ISA_ARCHERS[0]
+
+
+static func isa_label(opts: Dictionary) -> String:
+	return ISA_LABELS[isa_key(opts)]
+
+
+static func isa_tint(opts: Dictionary) -> Color:
+	return ISA_TINTS[isa_key(opts)]
+
+
+static func isa_texture() -> Texture2D:
+	return _image("res://dev/isa/cast.png")
+
+
+static func isa_clips(opts: Dictionary) -> Dictionary:
+	return ISA_ATLAS[isa_key(opts)]
+
+
+static func isa_portrait(opts: Dictionary) -> Texture2D:
+	return _image("res://dev/isa/ui/%s.png" % isa_key(opts))
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:
-	if opts[field] == choice:
+	if opts.get(field) == choice:
 		return opts
 	var next := opts.duplicate()
 	next.previous_field = field
-	next.previous_choice = opts[field]
+	next.previous_choice = opts.get(field, "")
 	next[field] = choice
 	return next
 
 
 static func cycle(opts: Dictionary, field: String, step := 1) -> Dictionary:
-	var choices: Array = MAP_MODES if field == "map_mode" else KNIGHT_PIPELINES
-	var index := posmod(choices.find(opts[field]) + step, choices.size())
+	var choices: Array = MAP_MODES if field == "map_mode" else (ISA_ARCHERS if field == "isa_archer" else KNIGHT_PIPELINES)
+	var current: String = opts.get(field, choices[0])
+	var index := posmod(choices.find(current) + step, choices.size())
 	return select(opts, field, choices[index])
 
 
@@ -105,4 +152,4 @@ static func swap(opts: Dictionary) -> Dictionary:
 
 
 static func summary(opts: Dictionary) -> String:
-	return "%s  ·  %s" % [KNIGHT_LABELS[opts.knight_pipeline], MAP_LABELS[opts.map_mode]]
+	return "%s  ·  Isa: %s  ·  %s" % [KNIGHT_LABELS[knight_key(opts)], isa_label(opts), MAP_LABELS[opts.map_mode]]

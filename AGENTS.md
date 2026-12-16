@@ -1,0 +1,16 @@
+# Instruções para agentes — The Last Arrow
+
+## Regra obrigatória: novas frentes entram primeiro no Modo Dev
+
+Sempre que criar ou integrar **novos personagens, variações visuais, skins, novos mapas, arenas experimentais ou mecânicas ainda em teste** (tanto no PC do Lucas quanto no PC da Isa):
+
+1. **Isole primeiro no Modo Dev (`game/dev/` + `game/dev/dev_mode.gd`)**:
+   - **Nunca altere o elenco oficial (`Rules.ROSTER`) nem os mapas/modos oficiais (Versus, Co-op, LAN)** antes de validação jogável e aprovação explícita do Lucas e da Isa.
+   - Siga o [ADR 0002 — Isolar protótipos jogáveis no Modo Dev](docs/adr/0002-modo-dev-isolado.md).
+   - O Modo Dev deve permitir testar e alternar os protótipos em tempo real (seleção de arqueiros, Opções Dev, pausa e atalhos A/B na arena), compartilhando o núcleo de simulação para que física, controles e hitboxes sejam fiéis à partida real.
+2. **Integre na `main` sem quebrar o jogo oficial**:
+   - Em vez de deixar entregas presas em branches paralelas ou apenas em pastas de prévia fora do git, integre a novidade no **Modo Dev** na `main`, valide os testes (`game/tests/modo_dev.gd`, `tools/test-session.sh`, suíte de simulação), exporte (`tools/build-linux.sh`) e instale no atalho sem fechar o jogo aberto.
+   - Só promova um recurso do Modo Dev para o jogo oficial depois de testado e aprovado.
+3. **Sincronização entre PCs (`lol` e `pc-isa`)**:
+   - Antes de mexer, dê `git fetch` e verifique se há trabalho recente no outro PC ou no GitHub (`origin/main`).
+   - Se o outro PC ou outro agente estiver editando o working tree principal, trabalhe num worktree isolado e nunca sobrescreva WIP alheio.

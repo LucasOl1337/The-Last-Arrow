@@ -83,7 +83,7 @@ func lesson(id: String, visuals: Dictionary) -> void:
 		_reset_preview()
 	teaching = true
 	hero = id
-	_preview.dev_opts = visuals if id == "knight" else {}
+	_preview.dev_opts = visuals if id in ["knight", "isa"] else {}
 	_preview.position = Vector2(128, 169) * PX - Vector2(800, 450) * _preview.scale
 
 
@@ -352,7 +352,7 @@ func _draw_lesson(probe: Probe) -> void:
 		"run": "Use o analógico direito para mirar sem mudar a corrida.",
 		"jump": "Segure para subir mais. Solte para encurtar o pulo.",
 		"aim": "Escolha uma das oito direções. Solte para disparar.",
-		"crouch": "Agache para deixar passar flechas acima da sua cabeça.",
+		"crouch": "Dois toques para baixo: desça pela plataforma fina.",
 		"shoot": "Recupere as flechas que ficaram no cenário.",
 		"dash": "Escolha uma direção. Na arena, a esquiva também captura flechas.",
 		"melee": "Use o golpe de perto ou para cortar uma flecha no ar.",

@@ -32,6 +32,8 @@ func step() -> void:
 	_close_combat()
 	_echoes()
 	_projectiles()
+	if grid.level in Maps.ECLIPSE:
+		_melee_boxes()
 	for id: int in hits:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
 
@@ -54,17 +56,20 @@ func curtain(reach: float) -> void:
 
 ## Monster contacts are resolved by the campaign after the combat tick, not
 ## queued for the next step (which would discard them along with old hits).
-## A dodge dodges a monster, like any other attack but a stomp.
+## Like arrow catches, only the base dash (and its end stall) dodges a monster;
+## extra distance granted by a multi-trigger chord is plain movement.
 func hazard(f: Dictionary) -> void:
-	var m: Dictionary = motion[f.id]
-	if f.alive and m.dash <= 0 and not _protected(f):
+	if f.alive and not _dodging(f) and not _protected(f):
 		_kill(f, -1, "monster")
 
 
 ## A dodge is the archer's guard: arrows are caught (see _contact) and other
 ## blows glance off, but a stomp still lands, as in the classic arena.
+## Extra ticks added by a multi-trigger chord carry momentum without extending
+## invulnerability past the base dodge (the end stall still catches).
 func _dodging(f: Dictionary) -> bool:
-	return motion[f.id].dash > 0
+	var m: Dictionary = motion[f.id]
+	return m.dash > m.get("dash_long", 0) or m.get("dash_stall", false)
 
 
 ## Twitch catch. An arrow that struck outside a dodge stays where it met the
@@ -200,7 +205,7 @@ func _close_combat() -> void:
 		if m.ult == 0 and f.hero == "mizu":
 			state.echoes.append({"pos": f.pos, "owner": f.id, "aim": f.aim,
 					"delay": R.ECHO_DELAY * R.DT, "age": 0.0})
-		elif m.ult == stats.impact and f.hero == "storm":
+		elif m.ult == stats.impact and f.hero in ["storm", "isa"]:
 			_release(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
@@ -235,6 +240,25 @@ func _close_combat() -> void:
 					m.dash_kick = true
 					m.catch_lock = false
 					m.dash_stall = false
+
+
+## Check just outside the near face so the box doesn't block its own line of sight.
+## Collect all hits before opening holes; two simultaneous swings see the same cover.
+func _melee_boxes() -> void:
+	var struck := {}
+	var half := Vector2.ONE * (Maps.TILE * 0.5 + 0.01)
+	for f: Dictionary in state.fighters:
+		if not f.alive or motion[f.id].melee <= 0:
+			continue
+		for cell: Vector2i in grid.fragile:
+			var center := (Vector2(cell) + Vector2(0.5, 0.5)) * Maps.TILE
+			if grid.kind(center) != Maps.BREAKABLE:
+				continue
+			var face := center - Maps.delta(f.pos, center).clamp(-half, half)
+			if _in_arc(f, Maps.wrap_pos(face), R.HEROES[f.hero].reach, 0.35):
+				struck[center] = f.id
+	for center: Vector2 in struck:
+		_break_tiles(center, 1.0, struck[center])
 
 
 func _blade_reach(f: Dictionary, m: Dictionary, stats: Dictionary) -> float:
