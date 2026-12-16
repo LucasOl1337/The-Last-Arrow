@@ -18,6 +18,7 @@ static func fresh() -> Dictionary:
 		"dash": 0, "dash_age": 0, "dash_long": 0, "dash_buttons": 1, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
 		"echo_armed": 0, "echo_recast": false, "echo_dir": Vector2.ZERO,
+		"berserk": 0, "berserk_lock": 0, "berserk_armor": 0,
 	}
 
 
@@ -76,7 +77,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			_begin_ult(f, m, stats)
 		elif input.get("melee", false) and f.melee_cd <= 0.0:
 			m.melee = stats.melee
-			f.melee_cd = stats.melee_cd
+			f.melee_cd = R.BERSERK_MELEE_CD if (f.hero == "knight" and m.get("berserk", 0) > 0) else stats.melee_cd
 			f.charging = false
 			events.append({"type": "melee", "actor": f.id, "pos": f.pos, "dir": f.aim,
 					"kind": f.hero, "radius": stats.reach})
@@ -140,6 +141,17 @@ func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 		m.ult += 1
 		if m.ult >= stats.ult:
 			m.ult = -1
+	if f.hero == "knight":
+		if m.get("berserk", 0) > 0:
+			m.berserk -= 1
+			if m.berserk == 0:
+				m.berserk_armor = 0
+				m.berserk_lock = R.BERSERK_RECOVERY
+		elif m.get("berserk_lock", 0) > 0:
+			m.berserk_lock -= 1
+		f.berserk = m.get("berserk", 0) * R.DT
+		f.berserk_lock = m.get("berserk_lock", 0) * R.DT
+		f.berserk_armor = m.get("berserk_armor", 0)
 	if m.dash == 0:
 		m.boost = false
 
@@ -232,6 +244,16 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 		m.echo_armed = R.ECHO_DELAY
 		m.echo_recast = false
 		m.echo_dir = Vector2.ZERO
+	elif f.hero == "knight":
+		# Fúria do Berserker: 3 s with wolf-helm + 1 arrow-absorbing armor charge,
+		# crossbow locked during fury and for 1 s recovery after (melee stays open).
+		m.berserk = R.BERSERK_DURATION
+		m.berserk_lock = 0
+		m.berserk_armor = 1
+		f.berserk = m.berserk * R.DT
+		f.berserk_lock = 0.0
+		f.berserk_armor = 1
+		f.ult_cd = R.ULT_CD
 	else:
 		f.ult_cd = R.ULT_CD
 	f.ult_point = grid.trace(f.pos, f.aim * stats.range)
@@ -243,6 +265,8 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		held: bool, launch: bool) -> void:
 	if m.steer_lock == 0:
 		var speed: float = stats.run
+		if f.hero == "knight" and m.get("berserk", 0) > 0:
+			speed *= R.BERSERK_SPEED
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
 		var goal := signf(move.x) * speed
@@ -337,7 +361,8 @@ func _integrate(f: Dictionary, m: Dictionary) -> void:
 
 func _bow(f: Dictionary, m: Dictionary, stats: Dictionary, input: Dictionary) -> void:
 	m.fire = false
-	if input.get("cancel", false) or m.melee > 0 or m.ult >= 0 or f.ammo.is_empty():
+	var crossbow_locked: bool = f.hero == "knight" and (m.get("berserk", 0) > 0 or m.get("berserk_lock", 0) > 0)
+	if input.get("cancel", false) or m.melee > 0 or m.ult >= 0 or f.ammo.is_empty() or crossbow_locked:
 		f.charging = false
 		return
 	var held: bool = input.get("shoot_held", false)

@@ -118,6 +118,13 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 	var om: Dictionary = motion[f.id]
 	om.echo_armed = 0
 	om.echo_recast = false
+	om.berserk = 0
+	om.berserk_lock = 0
+	om.berserk_armor = 0
+	if f.hero == "knight":
+		f.berserk = 0.0
+		f.berserk_lock = 0.0
+		f.berserk_armor = 0
 	for ei in range(state.echoes.size() - 1, -1, -1):
 		var e: Dictionary = state.echoes[ei]
 		if e.owner == f.id and e.delay > 0.0:
@@ -149,7 +156,7 @@ func _close_combat() -> void:
 		if m.ult == 0 and f.hero == "mizu":
 			state.echoes.append({"pos": f.pos, "owner": f.id, "aim": f.aim,
 					"delay": R.ECHO_DELAY * R.DT, "age": 0.0})
-		elif m.ult == stats.impact and f.hero != "mizu":
+		elif m.ult == stats.impact and f.hero == "storm":
 			_release(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
@@ -521,6 +528,14 @@ func _contact(a: Dictionary) -> void:
 				a.spent = true
 			else:
 				_drop(a, 0.0)
+			return
+		if f.hero == "knight" and m.get("berserk", 0) > 0 and m.get("berserk_armor", 0) > 0:
+			# Fúria do Berserker: armor absorbs 1 incoming arrow cleanly.
+			m.berserk_armor -= 1
+			f.berserk_armor = m.berserk_armor
+			f.invuln = maxf(f.invuln, 0.20)
+			events.append({"type": "shield_break", "actor": f.id, "pos": f.pos, "kind": "berserk_armor"})
+			_drop(a, 0.0)
 			return
 		if a.kind == "bolt":
 			_hit(f, a.owner, "bolt")

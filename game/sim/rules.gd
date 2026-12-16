@@ -71,6 +71,10 @@ const BUFFER := 8
 ## Time from the start of one dodge to the next: the dodge, then DASH_REST.
 const DASH_CD := DASH * DT + DASH_REST
 const ULT_CD := 10.0
+const BERSERK_DURATION := 3 * HZ
+const BERSERK_RECOVERY := 1 * HZ
+const BERSERK_MELEE_CD := 0.34
+const BERSERK_SPEED := 1.12
 ## Mizu's shadow stays parked for up to ECHO_DELAY ticks (5.0 s) awaiting
 ## reactivation before expiring and starting the cooldown.
 const ECHO_DELAY := 600
@@ -150,6 +154,13 @@ const HEROES := {
 		"run": 342.0, "jump": 1190.0, "gravity": 4300.0, "dash": 865.0, "inherit": 0.45,
 		"shot": 24, "melee": 50, "melee_cd": 0.68, "reach": 98.0,
 		"ult": 54, "impact": 29, "radius": 155.0, "range": 0.0,
+	},
+	## Isolated Modo Dev hero (Cavaleiro Negro): Bruiser between Mizu and Storm,
+	## widest colossal-sword melee reach (115 u), Berserker Fury 3 s + 1 s recovery.
+	"knight": {
+		"run": 405.0, "jump": 1165.0, "gravity": 4050.0, "dash": 980.0, "inherit": 0.65,
+		"shot": 21, "melee": 32, "melee_cd": 0.55, "reach": 115.0,
+		"ult": 18, "impact": 6, "radius": 96.0, "range": 0.0,
 	},
 }
 

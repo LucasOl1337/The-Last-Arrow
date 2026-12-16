@@ -573,11 +573,23 @@ func record(events: Array, state: Dictionary) -> void:
 				else:
 					play(e.type, 1.0, -3.0 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
-				var family := "storm" if hero == "storm" else "mizu"
-				play(family + "_" + e.type)
+				if hero == "knight":
+					if e.type == "shoot":
+						play("mizu_shoot", 0.86)
+					elif e.type == "melee":
+						play("storm_melee", 0.84, 1.5)
+					else:
+						play("storm_dash", 0.90)
+				else:
+					var family := "storm" if hero == "storm" else "mizu"
+					play(family + "_" + e.type)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
-			"ult": play("storm_ult" if hero == "storm" else "mizu_ult")
+			"ult":
+				if hero == "knight":
+					play("storm_ult", 0.82, 1.0)
+				else:
+					play("storm_ult" if hero == "storm" else "mizu_ult")
 			"explosion":
 				if e.kind != "storm":
 					play(e.type, 1.05, -2.0)

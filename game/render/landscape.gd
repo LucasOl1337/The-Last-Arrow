@@ -70,6 +70,9 @@ var _frame := 0
 var _painted: Texture2D
 var _cracks: Texture2D
 var _broken := 0
+## Isolated Modo Dev visual override: [bg_texture, blocks_texture] + smooth flag.
+var _dev_layers: Array = []
+var _dev_smooth := false
 
 
 func _init() -> void:
@@ -86,6 +89,23 @@ func _fit_backdrop() -> void:
 		return
 	var logical := Vector2(GRID.COLS * T + 2 * MARGIN, GRID.ROWS * T + 2 * MARGIN)
 	_bg.scale = logical * PixelScreen.UNIT / Vector2(_bg.texture.get_size())
+
+
+func set_dev_override(layers: Array, smooth := false) -> void:
+	_dev_layers = layers
+	_dev_smooth = smooth
+	var filt := CanvasItem.TEXTURE_FILTER_LINEAR if smooth and not layers.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
+	texture_filter = filt
+	_bg.texture_filter = filt
+	if ICE.has(arena_id):
+		if not _dev_layers.is_empty() and arena_id == "ice_hall":
+			_bg.texture = _dev_layers[0]
+			_painted = _dev_layers[1]
+		else:
+			_bg.texture = ICE[arena_id][0]
+			_painted = ICE[arena_id][1]
+		_fit_backdrop()
+		queue_redraw()
 
 
 ## Show a layout, given by its own id or by its arena. `broken` hides the
@@ -105,10 +125,14 @@ func arrange(id: String, broken := 0) -> void:
 	_broken = broken
 	_lamps.clear()
 	if ICE.has(id):
-		_bg.texture = ICE[id][0]
+		if not _dev_layers.is_empty() and id == "ice_hall":
+			_bg.texture = _dev_layers[0]
+			_painted = _dev_layers[1]
+		else:
+			_bg.texture = ICE[id][0]
+			_painted = ICE[id][1]
 		_fit_backdrop()
 		_bg.material = null
-		_painted = ICE[id][1]
 		_cracks = ICE[id][2]
 		_layer = null
 		queue_redraw()

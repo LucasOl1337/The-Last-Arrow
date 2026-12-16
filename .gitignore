@@ -1,4 +1,5 @@
 .local/
+tools/dev_src/
 build/
 game/.godot/
 game/export_credentials.cfg

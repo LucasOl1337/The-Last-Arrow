@@ -69,6 +69,9 @@ var pad_check: PadCheck
 var seats := []
 var _settings_focus := ""
 var _archers_snapshot: Dictionary = {}
+var dev_mode := false
+var dev_opts := DevMode.default_options()
+var _before_dev: Dictionary = {}
 
 
 func _ready() -> void:
@@ -290,7 +293,34 @@ func unlock(stage: int, hardcore: bool) -> void:
 		push_warning("Não foi possível salvar a fase da campanha.")
 
 
+func _dev_setup() -> void:
+	if _before_dev.is_empty():
+		_before_dev = config.duplicate(true)
+	dev_mode = true
+	host_setup = false
+	config = DEFAULT_MATCH.duplicate(true)
+	config.map = "ice_hall"
+	config.mode = "versus"
+	var ids := devices()
+	if not ids.is_empty():
+		config.humans = clampi(ids.size(), 1, 4)
+		config.bots = 1 if config.humans == 1 else 0
+	else:
+		config.humans = 1
+		config.bots = 1
+	config.characters = ["knight", "mizu", "storm", "knight"]
+	confirmed.fill(false)
+	_archers_snapshot = {}
+	config.erase("pads")
+	open("archers")
+
+
+func _active_roster() -> Array:
+	return DevMode.DEV_ROSTER if dev_mode else HEROES
+
+
 func _versus_setup() -> void:
+	dev_mode = false
 	if not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -314,6 +344,7 @@ func _versus_setup() -> void:
 
 
 func _campaign_setup() -> void:
+	dev_mode = false
 	if _before_campaign.is_empty():
 		_before_campaign = config
 	if _campaign_config.is_empty():
@@ -348,6 +379,12 @@ func open(next: String, hint := "") -> void:
 	if next in ["guide", "settings", "credits"]:
 		if page in ["pause", "title", "archers", "rules", "world"]:
 			previous = page
+	if next == "title" and not _before_dev.is_empty():
+		config = _before_dev
+		_before_dev = {}
+		dev_mode = false
+	elif next == "title":
+		dev_mode = false
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -368,7 +405,7 @@ func open(next: String, hint := "") -> void:
 		host_setup = true
 		confirmed.fill(false)
 	if next in ["archers", "rules", "world"] and config.mode != "campaign":
-		config.map = ACTIVE_MAPS[0]
+		config.map = "ice_hall" if dev_mode else ACTIVE_MAPS[0]
 	page = next
 	_preview.visible = page == "archers"
 	_pose_start = _clock
@@ -477,6 +514,8 @@ func _title() -> void:
 	]
 	for i in secondary.size():
 		_button(secondary[i][0], secondary[i][1], Rect2(51 + i * 96, 212, 90, 20), false, false)
+	# Discreet isolated Modo Dev pill in top-right corner (never shifts official strip navigation).
+	_button("dev", "Modo Dev", Rect2(388, 10, 78, 18), false, false)
 	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
 			Color("c0d4c9"), 1, LEFT, INK)
 	_bottom_hint(false)
@@ -662,11 +701,13 @@ func _archers() -> void:
 	var count: int = config.humans + config.bots
 	var ready_count := _confirmed_count()
 	var sub := "Cada controle escolhe sua coluna. Controles extras são opcionais."
-	if coop:
+	if dev_mode:
+		sub = "Modo Dev (isolado) · " + DevMode.summary(dev_opts)
+	elif coop:
 		sub = "As Cinco Fendas · De 1 a 4 arqueiros locais, sem fogo amigo."
 	elif host_setup:
 		sub = "Duelo em rede · Escolha o arqueiro do anfitrião (P1) e do convidado (P2)."
-	_heading("Escolha seu arqueiro", sub)
+	_heading("Modo Dev · Arqueiros" if dev_mode else "Escolha seu arqueiro", sub)
 	for i in 4:
 		var r := _column(i)
 		var cx := r.get_center().x
@@ -709,11 +750,11 @@ func _archers() -> void:
 			continue
 		items.append({"id": key, "rect": to_units(r), "cycle": not (human and confirmed[i] and not host_setup), "split": cx * PX})
 		var hero: String = config.characters[i]
-		# High-res 1080p splash portrait cropped cleanly to 92×66 inside the column.
-		var splash_rect := Rect2(r.position.x + 6, r.position.y + 19, 92, 66)
+		# High-res 1080p splash portrait cropped cleanly to 92×54 inside the column.
+		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = SPLASH[hero]
-		var src := Rect2(0, 12, 384, 276)
+		var tex: Texture2D = DevMode.knight_splash(dev_opts) if hero == "knight" else SPLASH[hero]
+		var src := Rect2(0, 12, 384, 225)
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -722,8 +763,10 @@ func _archers() -> void:
 			box(Rect2(r.end.x - 16, cy - 6, 9, 13), Color("041216d8"), Color(GOLD, .45) if hot else CLEAR)
 			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else (MUTED if optional_seat else PALE))
 			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
-		write(HERO[hero][0], cx, r.position.y + 98, MUTED if optional_seat and not hot else PALE, 1, CENTER)
-		write(HERO[hero][1], cx, r.position.y + 108, Color(HERO[hero][3], .72) if optional_seat and not hot else HERO[hero][3], 1, CENTER)
+		write(HERO[hero][0], cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
+		write(HERO[hero][1], cx, r.position.y + 93, Color(HERO[hero][3], .72) if optional_seat and not hot else HERO[hero][3], 1, CENTER)
+		# Hero attribute bars (Velocidade, Dash, Melee, Estabilidade de mira).
+		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 98, r.size.x - 12, 40), optional_seat and not hot)
 		# Status badge at the bottom of the column.
 		var badge := Rect2(r.position.x + 6, r.end.y - 20, r.size.x - 12, 15)
 		var state_label := "BOT"
@@ -820,11 +863,36 @@ func _archers() -> void:
 		if not combo:
 			var p2_label := "- P2" if config.humans >= 2 else "+ P2"
 			_button("toggle_p2", p2_label, Rect2(bx, 239, 48, 19))
-	var go_text := "Falta 1 controle" if needs == 1 else ("Faltam %d controles" % needs if needs > 1 else ("Regras · Treino" if _is_solo_training() else "Regras"))
+	var go_text := "Falta 1 controle" if needs == 1 else ("Faltam %d controles" % needs if needs > 1 else ("Opções Dev" if dev_mode else ("Regras · Treino" if _is_solo_training() else "Regras")))
 	_button("go", go_text, Rect2(315, 238, 142, 21), true, false, "menu")
 
 
+func _draw_hero_stats(hero: String, area: Rect2, dimmed: bool) -> void:
+	var st: Dictionary = DevMode.HERO_STATS.get(hero, DevMode.HERO_STATS["mizu"])
+	var accent: Color = HERO[hero][3]
+	var rows := [
+		["VEL", int(st.vel)],
+		["DSH", int(st.dash)],
+		["MEL", int(st.melee)],
+		["MIR", int(st.est)],
+	]
+	box(area, Color("041115cc"), Color(EDGE, .35))
+	var label_col := Color(MUTED, .65) if dimmed else MUTED
+	var pip_on := Color(accent, .65) if dimmed else accent
+	var pip_off := Color("162b30")
+	for idx in rows.size():
+		var ry := area.position.y + 3 + idx * 9
+		tiny(rows[idx][0], area.position.x + 4, ry + 6, label_col)
+		var val: int = rows[idx][1]
+		for p in 5:
+			var px := area.position.x + 26 + p * 12
+			fill(px, ry + 2, 10, 4, pip_on if p < val else pip_off)
+
+
 func _present_archers() -> void:
+	_preview.dev_opts = dev_opts if dev_mode else {}
+	_preview.hide()
+	return
 	_preview_time = _clock
 	var actors := []
 	var count: int = config.humans + config.bots
@@ -853,8 +921,8 @@ func _present_archers() -> void:
 func _rules() -> void:
 	var coop: bool = config.mode == "campaign"
 	var solo := _is_solo_training()
-	var title := "Regras do Co-op" if coop else ("Regras do duelo em rede" if host_setup else ("Regras · Treino livre" if solo else "Regras da partida"))
-	var sub: String = "Escolha a dificuldade da expedição." if coop else ("Treine movimentação, arco e poderes sem oponentes ou cortina." if solo else str(MODE_INFO[config.mode]))
+	var title := "Modo Dev · Duelo Visual" if dev_mode else ("Regras do Co-op" if coop else ("Regras do duelo em rede" if host_setup else ("Regras · Treino livre" if solo else "Regras da partida")))
+	var sub: String = "Escolha mapa, estilo e pipeline — também alternáveis em tempo real na arena." if dev_mode else ("Escolha a dificuldade da expedição." if coop else ("Treine movimentação, arco e poderes sem oponentes ou cortina." if solo else str(MODE_INFO[config.mode])))
 	_heading(title, sub)
 	# Compact confirmed roster strip at top
 	var roster_box := Rect2(44, 58, 392, 24)
@@ -873,7 +941,13 @@ func _rules() -> void:
 	box(panel, Color("081e23ed"), EDGE, 2)
 	var rx := 64.0
 	var rw := 352.0
-	if coop:
+	if dev_mode:
+		_row("dev_map", "Técnica do mapa", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 98, rw, 21), 168)
+		_row("dev_style", "Estilo visual (A / B)", DevMode.STYLE_LABELS[dev_opts.style], Rect2(rx, 124, rw, 21), 168)
+		_row("dev_knight", "Pipeline Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(rx, 150, rw, 21), 168)
+		_row("bots", "Bots (0 = treino livre)", str(config.bots), Rect2(rx, 176, rw, 21), 168)
+		write("Na arena: [1-4] Mapa · [5/L3] Estilo · [6/R3] Pipeline · [Start] Menu Dev", rx + rw * .5, 211, HINT, 1, CENTER)
+	elif coop:
 		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(rx, 104, rw, 21), 156)
 		var lives := "Sem vidas extras. Uma queda encerra a onda se todo o grupo cair." if config.hardcore else "%d vidas extras por fase. Aliados caídos retornam na próxima onda." % (2 + config.humans)
 		paragraph(lives, rx + 4, 146, int(rw - 8), PALE, 12)
@@ -914,7 +988,7 @@ func _rules() -> void:
 		write(info, 240, 232, RED, 1, CENTER)
 	_button("back", "Voltar", Rect2(23, 239, 64, 19))
 	_button("guide", "Como jogar", Rect2(93, 239, 76, 19))
-	var go_text := "Falta 1 controle" if needs == 1 else ("Faltam %d controles" % needs if needs > 1 else "Escolher mapa")
+	var go_text := "Falta 1 controle" if needs == 1 else ("Faltam %d controles" % needs if needs > 1 else ("Começar Dev" if dev_mode else "Escolher mapa"))
 	_button("go", go_text, Rect2(315, 238, 142, 21), true, false, "menu")
 
 
@@ -1136,6 +1210,15 @@ func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) 
 
 
 func _pause() -> void:
+	if dev_mode:
+		_dialog("Modo Dev · Pausa", "Troque o visual ao vivo e continue jogando na arena.", 34, 202, 296)
+		_row("dev_map", "Mapa", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(106, 86, 268, 18), 136)
+		_row("dev_style", "Estilo", DevMode.STYLE_LABELS[dev_opts.style], Rect2(106, 108, 268, 18), 136)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(106, 130, 268, 18), 136)
+		_button("continue", "Continuar", Rect2(130, 158, 220, 19), true)
+		_button("settings", "Opções", Rect2(130, 181, 106, 18))
+		_button("home", "Sair do Dev", Rect2(244, 181, 106, 18))
+		return
 	var sub := "O outro jogador continua na arena." if in_duel else "O combate espera por você."
 	_dialog("Duelo em rede" if in_duel else "Pausa", status if status else sub, 56, 158)
 	for i in 4:
@@ -1153,7 +1236,7 @@ func _result() -> void:
 		title = "Fendas seladas!" if match_state.cleared else "Fim da expedição"
 		caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, "Hardcore" if match_state.hardcore else "Normal", match_state.wave]
 	else:
-		caption = MAPS[match_state.map] + "    /    " + MODES[match_state.mode]
+		caption = MAPS.get(match_state.map, MAPS["ice"]) + "    /    " + MODES[match_state.mode]
 	var count: int = match_state.fighters.size()
 	var height := 117 + 19 * count
 	var top := 128 - roundf(height * .5)
@@ -1381,6 +1464,10 @@ func _adjust(id: String, direction: int) -> void:
 		if config.mode == "campaign":
 			config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
 			config.map = "rift%d" % config.stage
+	elif page in ["rules", "pause"] and id in ["dev_map", "dev_style", "dev_knight"]:
+		var field := "map_mode" if id == "dev_map" else ("style" if id == "dev_style" else "knight_pipeline")
+		dev_opts = DevMode.cycle(dev_opts, field, direction)
+		command.emit("dev_visuals")
 	elif page == "rules":
 		match id:
 			"mode":
@@ -1410,7 +1497,7 @@ func _adjust(id: String, direction: int) -> void:
 		if slot >= 0 and slot < count:
 			if not host_setup and slot < config.humans and confirmed[slot]:
 				return
-			config.characters[slot] = _cycle(HEROES, config.characters[slot], direction)
+			config.characters[slot] = _cycle(_active_roster(), config.characters[slot], direction)
 			_pose_start = _clock
 			status = ""
 	queue_redraw()
@@ -1432,7 +1519,7 @@ func _confirm_archer(slot: int) -> void:
 		elif _can_advance_archers():
 			_activate("go")
 	else:
-		config.characters[slot] = _cycle(HEROES, config.characters[slot], 1)
+		config.characters[slot] = _cycle(_active_roster(), config.characters[slot], 1)
 		_pose_start = _clock
 		command.emit("navigate")
 		queue_redraw()
@@ -1460,6 +1547,7 @@ func _activate(id: String) -> void:
 	match id:
 		"versus", "play": _versus_setup()
 		"coop", "campaign": _campaign_setup()
+		"dev": _dev_setup()
 		"guide", "settings", "credits", "lan", "test_pad": open(id)
 		"host": open("archers")
 		"add_bot": _add_bot()
@@ -1483,7 +1571,10 @@ func _activate(id: String) -> void:
 						_commit_archers()
 					open("rules")
 			elif page == "rules":
-				open("world")
+				if dev_mode:
+					command.emit("start")
+				else:
+					open("world")
 			else:
 				command.emit("host" if host_setup else "start")
 		"ip", "join":

@@ -16,6 +16,7 @@ const Hud := preload("res://ui/hud.gd")
 const Players := preload("res://controls/players.gd")
 const Mixer := preload("res://audio/mixer.gd")
 const Duel := preload("res://net/duel.gd")
+const DevMode := preload("res://dev/dev_mode.gd")
 const NEUTRAL := {"cancel":true}
 const END_HOLD := 1.05
 enum { LOCAL = -1, HOST, GUEST }
@@ -57,6 +58,7 @@ var _was_full := false
 var _applied_layout := ""
 var _applied_pad := ""
 var _known_pads: Array = []
+var dev_active := false
 
 
 func _ready() -> void:
@@ -102,6 +104,19 @@ func _ready() -> void:
 			if arg.begins_with("--seed="):
 				options.seed = int(arg.substr(7))
 		_start(options)
+	elif "--dev" in args:
+		menu._dev_setup()
+		for arg in args:
+			if arg.begins_with("--dev-map=") and arg.substr(10) in DevMode.MAP_MODES:
+				menu.dev_opts.map_mode = arg.substr(10)
+			elif arg.begins_with("--dev-style=") and arg.substr(12) in DevMode.STYLES:
+				menu.dev_opts.style = arg.substr(12)
+			elif arg.begins_with("--dev-pipe=") and arg.substr(11) in DevMode.KNIGHT_PIPELINES:
+				menu.dev_opts.knight_pipeline = arg.substr(11)
+		if "--dev-play" in args:
+			var options := menu.config.duplicate(true)
+			options.seed = 42
+			_start(options)
 
 
 func _quit() -> void:
@@ -279,6 +294,8 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
+	if dev_active and _handle_dev_shortcut(event, key, pad):
+		return
 	var had_mouse := players.uses_mouse()
 	players.handle_event(event)
 	if had_mouse != players.uses_mouse():
@@ -289,6 +306,7 @@ func _command(action: String) -> void:
 	match action:
 		"accept", "navigate": audio.play(action)
 		"preferences": _apply_preferences()
+		"dev_visuals": _apply_dev_visuals()
 		"exit": _quit()
 		"start":
 			var config := menu.config.duplicate(true)
@@ -342,7 +360,12 @@ func _home() -> void:
 	players.reset()
 	role = LOCAL
 	mode = "home"
+	dev_active = false
 	_demo = false
+	level.set_dev_override([], false)
+	cast.dev_opts = {}
+	hud.dev_banner = ""
+	hud.dev_hints = ""
 	_remote_origin = {}
 	state = {}
 	framing.reset()
@@ -360,6 +383,7 @@ func _home() -> void:
 
 func _start(options: Dictionary) -> void:
 	active_config = options.duplicate(true)
+	dev_active = menu.dev_mode and role == LOCAL
 	arena.setup(options)
 	state = arena.state
 	_remote_origin = {}
@@ -375,6 +399,7 @@ func _start(options: Dictionary) -> void:
 	effects.reset(state.map)
 	level.arrange(state.map)
 	hud.reset()
+	_apply_dev_visuals()
 	hud.local_id = role
 	hud.show()
 	menu.in_duel = role != LOCAL
@@ -554,6 +579,69 @@ func _process(dt: float) -> void:
 			return
 	_remote_elapsed += dt
 	_draw_world(_display_state(), dt)
+
+
+func _apply_dev_visuals() -> void:
+	if not dev_active:
+		level.set_dev_override([], false)
+		cast.dev_opts = {}
+		hud.dev_banner = ""
+		hud.dev_hints = ""
+		return
+	var opts: Dictionary = menu.dev_opts
+	level.set_dev_override(DevMode.map_layers(opts), opts.get("style", "pixel") == "25d")
+	cast.dev_opts = opts.duplicate()
+	if opts.get("show_banner", true):
+		hud.dev_banner = "MODO DEV  ·  " + DevMode.summary(opts)
+		hud.dev_hints = "[L3] Estilo  ·  [R3] Mapa  ·  [Share] Cavaleiro  ·  [Start] Menu Dev" if menu.using_pad else "[1-4] Mapa  ·  [5/Tab] Estilo  ·  [6] Pipeline Cavaleiro  ·  [7] Ocultar faixa  ·  [Esc] Menu Dev"
+	else:
+		hud.dev_banner = ""
+		hud.dev_hints = ""
+	cast.queue_redraw()
+	hud.queue_redraw()
+
+
+func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
+	var changed := false
+	if key:
+		match event.keycode:
+			KEY_1:
+				menu.dev_opts.map_mode = "atual"
+				changed = true
+			KEY_2:
+				menu.dev_opts.map_mode = "sunburst"
+				changed = true
+			KEY_3:
+				menu.dev_opts.map_mode = "nanobanana"
+				changed = true
+			KEY_4:
+				menu.dev_opts.map_mode = "threejs"
+				changed = true
+			KEY_5, KEY_TAB:
+				menu.dev_opts = DevMode.cycle(menu.dev_opts, "style", 1)
+				changed = true
+			KEY_6:
+				menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
+				changed = true
+			KEY_7:
+				menu.dev_opts.show_banner = not menu.dev_opts.get("show_banner", true)
+				changed = true
+	elif pad:
+		if event.button_index == JOY_BUTTON_LEFT_STICK:
+			menu.dev_opts = DevMode.cycle(menu.dev_opts, "style", 1)
+			changed = true
+		elif event.button_index == JOY_BUTTON_RIGHT_STICK:
+			menu.dev_opts = DevMode.cycle(menu.dev_opts, "map_mode", 1)
+			changed = true
+		elif event.button_index == JOY_BUTTON_BACK:
+			menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
+			changed = true
+	if changed:
+		audio.play("navigate")
+		_apply_dev_visuals()
+		if not menu.dev_opts.get("show_banner", true):
+			hud.notify_player(DevMode.summary(menu.dev_opts))
+	return changed
 
 
 func _advance_replay(dt: float) -> void:

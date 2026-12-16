@@ -179,6 +179,10 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
 			"respawn": 0.0, "charging": false, "directional": false, "ult_point": center,
 			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)
+	if f.hero == "knight":
+		f.berserk = 0.0
+		f.berserk_lock = 0.0
+		f.berserk_armor = 0
 	_runtime[f.id] = Motion.fresh()
 	if not f.human:
 		_brains[f.id].reset()

@@ -46,6 +46,8 @@ var _taken: Array[Rect2] = []
 var pad_family := ""
 var families := []
 var triggers := false
+var dev_banner := ""
+var dev_hints := ""
 
 
 func _ready() -> void:
@@ -149,7 +151,7 @@ func _draw() -> void:
 		_campaign()
 	elif state.phase == "countdown":
 		var value := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
-		var chapter := "TREINO LIVRE" if state.get("training", false) else ("CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round)
+		var chapter := "MODO DEV · TREINO" if (not dev_banner.is_empty() and state.get("training", false)) else ("MODO DEV" if not dev_banner.is_empty() else ("TREINO LIVRE" if state.get("training", false) else ("CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round)))
 		write(chapter, 240, 104, GOLD, 2, CENTER, INK)
 		_big(str(value), 240, 146, PALE, 4)
 		if state.round == 1 and pad_family and not families.is_empty():
@@ -157,23 +159,26 @@ func _draw() -> void:
 	elif state.phase == "roundover":
 		_round()
 	elif state.phase == "playing":
-		var caption: String = MAPS[state.map]
-		if LEVEL_NAMES.has(state.get("level", "")):
-			caption += "   ·   " + LEVEL_NAMES[state.level]
-		if state.get("training", false):
-			caption = "Treino livre   ·   " + caption
-		elif Rules.curtain(state.mode, state.phase, state.remaining) > 0:
-			caption = "A cortina está fechando"
-		if not _last.is_empty() and _last.until > _time:
-			var target: String = HERO[state.fighters[_last.target].hero][0]
-			caption = "%s   /   %s" % [_last.kind, target + " caiu"]
-		if local_id >= 0:
-			caption = "Rede local   ·   P%d     /     " % (local_id + 1) + caption
-		if muted:
-			caption += "   ·   Som desligado"
-		var w := measure_tiny(caption) + 10
-		box(Rect2(240 - ceili(w * .5), 260, w, 9), SHADE, Color(GOLD, .4))
-		tiny(caption, 240, 267, PALE, CENTER)
+		if not dev_banner.is_empty():
+			_dev_strip()
+		else:
+			var caption: String = MAPS.get(state.map, MAPS["ice"])
+			if LEVEL_NAMES.has(state.get("level", "")):
+				caption += "   ·   " + LEVEL_NAMES[state.level]
+			if state.get("training", false):
+				caption = "Treino livre   ·   " + caption
+			elif Rules.curtain(state.mode, state.phase, state.remaining) > 0:
+				caption = "A cortina está fechando"
+			if not _last.is_empty() and _last.until > _time:
+				var target: String = HERO[state.fighters[_last.target].hero][0]
+				caption = "%s   /   %s" % [_last.kind, target + " caiu"]
+			if local_id >= 0:
+				caption = "Rede local   ·   P%d     /     " % (local_id + 1) + caption
+			if muted:
+				caption += "   ·   Som desligado"
+			var w := measure_tiny(caption) + 10
+			box(Rect2(240 - ceili(w * .5), 260, w, 9), SHADE, Color(GOLD, .4))
+			tiny(caption, 240, 267, PALE, CENTER)
 	if message:
 		write(message, 240, 247, PALE, 1, CENTER, INK)
 
@@ -499,6 +504,15 @@ func _offscreen(f: Dictionary, pos: Vector2) -> void:
 	tiny(str(f.id + 1), at.x + 1, at.y + 3, c, CENTER)
 
 
+func _dev_strip() -> void:
+	var w := clampi(maxi(measure_tiny(dev_banner), measure_tiny(dev_hints)) + 18, 220, 464)
+	var r := Rect2(240 - ceili(w * .5), 250, w, 18)
+	var alpha := .38 if _busy(r) else .94
+	box(r, Color("061219", .88 * alpha), Color("ff7888", .65 * alpha))
+	tiny(dev_banner, 240, 257, Color(PALE, alpha), CENTER)
+	tiny(dev_hints, 240, 265, Color(HINT, alpha), CENTER)
+
+
 ## Small tag over an archer: "B1" or "P1" with a pointer, 8 px tall.
 func _tag(f: Dictionary) -> void:
 	var pos := _screen(f.pos)
@@ -507,13 +521,20 @@ func _tag(f: Dictionary) -> void:
 		return
 	var notice: Dictionary = _notices.get(f.id, {})
 	var event: bool = not notice.is_empty() and notice.until > _time
+	var berserk_on: bool = state.phase == "playing" and f.hero == "knight" and f.get("berserk", 0.0) > 0.0
+	var berserk_lock: bool = state.phase == "playing" and f.hero == "knight" and f.get("berserk_lock", 0.0) > 0.0
 	var empty: bool = state.phase == "playing" and f.ammo.is_empty()
-	if not names and not event and not empty:
+	if not names and not event and not empty and not berserk_on and not berserk_lock:
 		return
 	var text: String = notice.text if event else (("P%d" if f.human else "B%d") % (f.id + 1) if names else "")
-	if not event and empty:
+	if not event and berserk_on:
+		var arm := " · ARM" if f.get("berserk_armor", 0) > 0 else ""
+		text = "FÚRIA %.1f%s" % [f.berserk, arm]
+	elif not event and berserk_lock:
+		text = "SEM BESTA %.1f" % f.berserk_lock
+	elif not event and empty:
 		text = (text + " · 0") if text else "0"
-	var c: Color = GOLD if event else (RED if empty and not names else SLOT[f.id])
+	var c: Color = GOLD if event else (Color("ff5566") if berserk_on else (GOLD if berserk_lock else (RED if empty and not names else SLOT[f.id])))
 	var w := measure_tiny(text) + 1
 	var x := clampf(roundf(pos.x - w * .5), 2, 478 - w)
 	var zoom := view.x.x

@@ -5,6 +5,7 @@ extends Node2D
 ## one sprite texel is one device pixel of PixelScreen.OUTPUT (2x integer in 4K).
 ## A sheet holds the colors above a matching 1 px rim mask.
 const Art = preload("res://art/cast_px/atlas.gd")
+const DevMode = preload("res://dev/dev_mode.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
@@ -12,11 +13,11 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -51,6 +52,8 @@ var _sparks: Array = []
 # Fighter id -> the dodge being drawn: last body centre, direction, start time.
 var _dodges := {}
 var _rng := RandomNumberGenerator.new()
+## Isolated Modo Dev options (used only when rendering the Cavaleiro Negro prototype).
+var dev_opts: Dictionary = {}
 
 
 func _init() -> void:
@@ -163,17 +166,43 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 	return seconds
 
 
+func _clips_for(id: String) -> Dictionary:
+	if id == "knight":
+		return DevMode.knight_clips(dev_opts)
+	return Art.CLIPS[id]
+
+
+func _texture_for(id: String) -> Texture2D:
+	if id == "knight":
+		return DevMode.knight_texture(dev_opts)
+	return TEXTURES[id]
+
+
 # Array layout: frame rectangle in the atlas followed by its pivot at the soles.
-static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
+static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_clips: Dictionary = {}) -> Array:
 	var id: String = f.hero
-	var clips: Dictionary = Art.CLIPS[id]
+	var clips: Dictionary = custom_clips if not custom_clips.is_empty() else Art.CLIPS[id]
 	var key := action
 	var frame := 0
+	var berserk: bool = id == "knight" and f.get("berserk", 0.0) > 0.0
+	if berserk and action in ["idle", "run", "melee", "ult", "jump", "fall"]:
+		if action == "melee":
+			key = "ult_melee"
+			frame = int(t * clips[key].size())
+		elif action == "run":
+			key = "ult_walk"
+			var stride_b: float = R.HEROES[id].run * R.BERSERK_SPEED / 172.0
+			frame = int(t * stride_b * clips[key].size()) % clips[key].size()
+		else:
+			key = "ult_idle"
+			frame = int(t * 7.0) % clips[key].size()
+		var bseq: Array = clips[key]
+		return bseq[clampi(frame, 0, bseq.size() - 1)]
 	match action:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
 		"run":
-			key = "walk" if id == "mizu" or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
+			key = "walk" if id in ["mizu", "knight"] or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
 			# Use the authored speed. Multiplying elapsed time by the instantaneous
 			# velocity would skip and reverse frames on every change of direction.
 			var stride: float = R.HEROES[id].run / 172.0
@@ -192,7 +221,11 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 			else:
 				frame = mini(count - 1, int(t * 16.0))
 		"wall":
-			frame = int(t * 6.0) % clips.wall.size()
+			if clips.has("wall"):
+				frame = int(t * 6.0) % clips.wall.size()
+			else:
+				key = "jump"
+				frame = 0
 		"aim":
 			frame = mini(clips.aim.size() - 1, int(t * 28.0))
 			if id == "storm" and t > 0.23:
@@ -206,7 +239,10 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 			var stats: Dictionary = R.HEROES[id]
 			var split: float = float(stats.impact) / stats.ult
 			var impact: int = IMPACT_FRAME[id]
-			if id == "mizu":
+			if id == "knight":
+				key = "ult_idle"
+				frame = int(t * clips[key].size())
+			elif id == "mizu":
 				# Clean blade-lunge poses; the Corte do Eco trail is drawn by effects.gd.
 				key = "melee"
 				var lunge_end: float = float(stats.impact + R.LUNGE) / stats.ult
@@ -224,7 +260,9 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 			key = "idle"
 	if key in ["aim", "shoot"]:
 		var aim: Vector2 = f.get("aim", Vector2.RIGHT)
-		key += ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
+		var elev_key: String = key + ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
+		if clips.has(elev_key):
+			key = elev_key
 	if left and clips.has(key + "_left"):
 		key += "_left"
 	var seq: Array = clips[key]
@@ -254,13 +292,15 @@ func _fighter(f: Dictionary) -> void:
 	if wall != 0:
 		action = "wall"
 		left = wall > 0
-	var frame := _pose(f, action, t, left)
-	var flip: bool = left and not Art.CLIPS[id].has("idle_left")
+	var clips := _clips_for(id)
+	var frame := _pose(f, action, t, left, clips)
+	var flip: bool = left and not clips.has("idle_left")
 	# Crouch poses are authored at low height with natural proportions — never squash vertically.
 	var squash := 1.0
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
-	var tex: Texture2D = TEXTURES[id]
+	var tex: Texture2D = _texture_for(id)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if (id == "knight" and dev_opts.get("style", "pixel") == "25d") else CanvasItem.TEXTURE_FILTER_NEAREST
 	var fade := Color(1, 1, 1, alpha)
 	# A dodge turns the whole frame toward where it goes, so the motion drawn
 	# behind the archer always trails along the path, up, down or diagonal.
@@ -278,9 +318,17 @@ func _fighter(f: Dictionary) -> void:
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet)
 		# Mizu and Storm dash frames already include their motion trails.
-		if action == "ult" and id != "mizu":
+		if action == "ult" and id not in ["mizu", "knight"]:
 			_aura(at, f, t, accent)
 		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y)
+		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
+			var bpulse := 0.55 + 0.25 * sin(_clock * 18.0)
+			var brad := roundi((f.half.y + 18.0) / _texel)
+			if f.get("berserk_armor", 0) > 0:
+				_ring(_snap(feet - Vector2(0, f.half.y)), brad, Color("ff3a4e", snappedf(bpulse, 0.1)))
+				_ring(_snap(feet - Vector2(0, f.half.y)), brad - 1, Color("ffd0b0", snappedf(bpulse * 0.7, 0.1)))
+			else:
+				_ring(_snap(feet - Vector2(0, f.half.y)), brad - 2, Color("ff3a4e", snappedf(bpulse * 0.4, 0.1)))
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
@@ -327,7 +375,7 @@ func _draw_trails() -> void:
 			var tone: Color = ACCENTS[c.hero].lerp(Color.WHITE, 0.35)
 			tone.a = snappedf(TRAIL_ALPHA * (1.0 - age / TRAIL_LIFE), 0.05)
 			for feet: Vector2 in _wraps(c.feet):
-				_sprite(TEXTURES[c.hero], c.frame, _snap(feet), c.flip, 1.0, Color.TRANSPARENT,
+				_sprite(_texture_for(c.hero), c.frame, _snap(feet), c.flip, 1.0, Color.TRANSPARENT,
 						tone, c.angle, c.lift)
 	draw_set_transform(Vector2.ZERO)
 

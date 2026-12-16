@@ -26,9 +26,11 @@ const CLEAR := Color(0, 0, 0, 0)
 const SLOT := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const PadStyle := preload("res://controls/pad_style.gd")
 const HEROES := preload("res://sim/rules.gd").ROSTER
+const DevMode := preload("res://dev/dev_mode.gd")
 const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
+	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Elmo lupino 3 s (absorve 1 flecha, sem besta) + 1 s só melee.", Color("ff5566")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
@@ -308,7 +310,11 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 
 ## Character portrait baked at 2x UI density (52 px for 26-unit cards, 32 px for 16-unit rows).
 func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> void:
-	art(FACES[hero][1 if small else 0], at, tint)
+	if FACES.has(hero):
+		art(FACES[hero][1 if small else 0], at, tint)
+	elif hero == "knight":
+		var sz := Vector2(16, 16) if small else Vector2(26, 26)
+		draw_texture_rect(DevMode.KNIGHT_SPLASH["25d"], Rect2(at.round(), sz), false, tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

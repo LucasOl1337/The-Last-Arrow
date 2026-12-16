@@ -1133,7 +1133,7 @@ func _echo_trail(e: Dictionary) -> void:
 func _telegraph(f: Dictionary) -> void:
 	var stats: Dictionary = Rules.HEROES[f.hero]
 	var fraction: float = float(f.anim) * Rules.HZ / stats.impact
-	if fraction >= 1 or f.hero == "mizu":
+	if fraction >= 1 or f.hero in ["mizu", "knight"]:
 		return
 	var center: Vector2 = f.pos
 	var c: Color = Paint.HERO[f.hero][3]
@@ -1239,6 +1239,16 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			if flash:
 				return
 		"ult":
+			if e.get("kind") == "knight":
+				var c_red := Color("ff384c")
+				for shift in _wrap(p, 96.0):
+					var origin := p + shift
+					if flash:
+						_spark(origin, Color("ffd2c8"), 10, Color.WHITE)
+					_ring(origin, 22.0 + 74.0 * k, 2 + roundi(3.0 * fade), _tone(c_red, fade), 0.0)
+					if fade > 0.35:
+						_ring(origin, 14.0 + 48.0 * k, 2, Color("ff9aa4", fade), 0.0)
+				return
 			if e.get("kind") != "mizu":
 				return
 			var dir: Vector2 = e.get("dir", Vector2.RIGHT).normalized()
@@ -1264,9 +1274,10 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 		"melee":
 			var a: float = e.dir.angle()
 			var sweep := float(e.get("radius", 78.0))
+			var mc := Color("ff4458") if e.get("kind") == "knight" else c
 			var r := sweep * (.73 + k * .27)
 			for shift in _wrap(p, sweep):
-				_ring(p + shift, r, 2 + roundi(4.0 * fade), _tone(c, fade), a + t * .5, .96 - t * .5)
+				_ring(p + shift, r, 2 + roundi(4.0 * fade), _tone(mc, fade), a + t * .5, .96 - t * .5)
 				if fade > .5:
 					_ring(p + shift, r + 2.0 * U, 2, Paint.PALE, a + t * .5, .7 - t * .5)
 			return
