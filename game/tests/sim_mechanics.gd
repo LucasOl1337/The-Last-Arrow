@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_ice_fortress()
 	_recording_fixes()
 	_comparativo_checks()
+	_dodge_rules()
 	print("Simulation: %d checks, %d failures" % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -143,8 +144,9 @@ func _movement() -> void:
 	_run(a, 7, [RIGHT])
 	a.step([JUMP])
 	_expect(not _event(a, "boost").is_empty() and f.vel.x > 750.0 and f.vel.y < -770.0, "dash jump")
-	_expect(f.invuln > 0.0 and f.invuln <= (R.DASH - 8) * R.DT + 0.0001 and f.dash_cd > 0.5,
-			"remaining catch window")
+	# A super jump is a jump-cancel: the dodge, its catch and its guard end there.
+	_expect(a._runtime[0].dash == 0 and f.invuln == 0.0 and is_equal_approx(f.dash_cd, R.DASH_REST + 2 * R.DT),
+			"a super jump ends the dodge and its catch")
 	a.step([JUMP])
 	_expect(_event(a, "boost").is_empty() and _event(a, "jump").is_empty(), "no second jump")
 	a.step([DASH])
@@ -159,15 +161,18 @@ func _movement() -> void:
 	a = _arena()
 	f = a.state.fighters[0]
 	a.step([{"dash": true, "jump": true, "jump_held": true}])
-	_run(a, 4, [{"jump_held": true}])
-	_expect(f.action == "dash" and f.grounded, "only a fresh jump edge can launch")
+	a.step([{"jump_held": true}])
+	_expect(not _event(a, "boost").is_empty() and f.action != "dash" and f.vel.x > R.HEROES.mizu.run,
+			"a jump pressed with the dodge is kept and launches a super jump")
 	a = _arena()
 	f = a.state.fighters[0]
 	f.pos = Vector2(233, 625)
 	f.grounded = false
 	a.step([DASH])
 	a.step([JUMP])
-	_expect(f.vel.x < -745.0 and f.vel.y < -780.0, "rebound away from a wall")
+	# Against a wall the jump is a wall jump and the dodge keeps catching.
+	_expect(f.vel.x == -R.WALL_KICK and f.vel.y < -780.0 and a._runtime[0].dash > 0,
+			"a wall jump during a dodge leaves the dodge going")
 	a = _arena()
 	f = a.state.fighters[0]
 	f.pos = Vector2(233, 625)
@@ -313,7 +318,8 @@ func _duels() -> void:
 	a.state.fighters[0].pos = Vector2(25, 768)
 	a.state.fighters[1].pos = Vector2(1490, 768)
 	a.step([{"shoot": true, "aim": Vector2.LEFT}])
-	_expect(_wait_for(a, "kill", 15).get("cause") == "arrow", "projectile crosses seam")
+	# The kill lands TWITCH ticks after the hit: the window for a twitch catch.
+	_expect(_wait_for(a, "kill", 15 + R.TWITCH).get("cause") == "arrow", "projectile crosses seam")
 
 
 func _abilities() -> void:
@@ -503,7 +509,8 @@ func _curtain() -> void:
 	rival.pos.x = 1000.0
 	_until(a, 10.0)
 	var reach := R.curtain("versus", "playing", 10.0 - R.DT)
-	f.pos = Vector2(Maps.WIDTH - reach - R.HALF.x - 14.0, 768)
+	# Just past one dodge tick (15.5 units) from the seam of the curtain.
+	f.pos = Vector2(Maps.WIDTH - reach - R.HALF.x - 20.0, 768)
 	f.invuln = R.PROTECTION
 	a.step([{"dash": true, "move": Vector2.RIGHT}])
 	_expect(f.alive and f.action == "dash", "dodge starts outside the curtain")
@@ -789,55 +796,6 @@ func _recording_fixes() -> void:
 	_run(a, 20)
 	_expect(a.state.arrows.size() == 1 and absf(a.state.arrows[0].pos.y - start_y) < 3.0
 			and not a.state.arrows[0].stuck, "level shot stays level for its first stretch")
-	# Holding more dodge buttons stretches the dodge clearly (~2.5x with all 4).
-	for hero: String in R.ROSTER:
-		var reach := []
-		for buttons in [1, 2, 3, 4]:
-			a = _arena(hero)
-			var f: Dictionary = a.state.fighters[0]
-			# Open floor to the right of x = 1150 and across the seam.
-			f.pos = Vector2(1150, 768)
-			a.state.fighters[1].pos = Vector2(800, 168)
-			var input := {"dash": true, "move": Vector2.RIGHT}
-			for n in range(2, buttons + 1):
-				input["dash_%d" % n] = true
-			a.step([input])
-			var from: float = f.pos.x
-			for tick in 90:
-				a.step([])
-			reach.append(fposmod(f.pos.x - from, Maps.WIDTH))
-		_expect(reach[1] > reach[0] + 60.0 and reach[2] > reach[1] + 70.0 and reach[3] > reach[2] + 80.0,
-				hero + ": progressive dodge stretch across 1..4 triggers %s" % [reach])
-		var ratio: float = reach[3] / reach[0]
-		_expect(ratio >= 2.35 and ratio <= 2.65,
-				hero + ": 4 triggers reach ~2.5x single dodge (%.2fx: %.0f vs %.0f)" % [ratio, reach[3], reach[0]])
-	# Staggered 4-trigger chord (bumpers then analog triggers) stretches instead of self-cancelling.
-	a = _arena("mizu")
-	var chord_f: Dictionary = a.state.fighters[0]
-	chord_f.pos = Vector2(1150, 768)
-	a.state.fighters[1].pos = Vector2(800, 168)
-	var chord_from: float = chord_f.pos.x
-	a.step([{"dash": true, "move": Vector2.RIGHT}])
-	for tick in range(1, 90):
-		var frame_in := {}
-		if tick == 3:
-			frame_in = {"dash": true, "dash_2": true}
-		elif tick == 7:
-			frame_in = {"dash": true, "dash_2": true, "dash_3": true}
-		elif tick == 11:
-			frame_in = {"dash": true, "dash_2": true, "dash_3": true, "dash_4": true}
-		a.step([frame_in])
-	var staggered := fposmod(chord_f.pos.x - chord_from, Maps.WIDTH)
-	_expect(staggered > 480.0, "staggered 4-trigger chord stretches instead of cancelling (%.0f)" % staggered)
-	# A late 4th trigger after DASH_CHORD while still adding to the chord must not cancel the dash.
-	a = _arena("mizu")
-	var late_f: Dictionary = a.state.fighters[0]
-	late_f.pos = Vector2(1150, 768)
-	a.state.fighters[1].pos = Vector2(800, 168)
-	a.step([{"dash": true, "dash_2": true, "dash_3": true, "move": Vector2.RIGHT}])
-	_run(a, R.DASH_CHORD)
-	a.step([{"dash": true, "dash_2": true, "dash_3": true, "dash_4": true}])
-	_expect(late_f.action == "dash", "late 4th trigger never self-cancels an active chord")
 	# Proportional jump height (#12): clears 3-tile ledges on Ice Fortress without dash.
 	var ice_jump := Arena.new()
 	ice_jump.setup({"humans": 2, "bots": 0, "characters": ["mizu", "storm"], "map": "ice_hall", "seed": 7})
@@ -857,12 +815,6 @@ func _recording_fixes() -> void:
 			peak = maxf(peak, jump_y - jf.pos.y)
 		_expect(peak >= 3.1 * Maps.TILE and peak <= 3.8 * Maps.TILE,
 				"%s proportional jump clears 3-tile ledges (%.2f tiles)" % [jf.hero, peak / Maps.TILE])
-	# Only the first R.DASH ticks of a long dodge catch arrows.
-	a = _arena()
-	var runner: Dictionary = a.state.fighters[0]
-	a.step([{"dash": true, "move": Vector2.RIGHT, "dash_4": true, "dash_3": true, "dash_2": true}])
-	_expect(a._runtime[0].dash_long == 3 * R.DASH_EXTRA and runner.invuln <= R.DASH * R.DT + 0.0001,
-			"long dodge keeps the normal catch window")
 	# A dropped arrow settles flat, never head down.
 	a = _arena()
 	var dropped := a._combat._arrow(0, "normal", Vector2(250, 700), Vector2.ZERO)
@@ -943,3 +895,232 @@ func _comparativo_checks() -> void:
 	q.state.fighters[1].pos = Vector2(1300, 768)
 	_run(q, 2 * R.HZ)
 	_expect(q.state.fighters[0].ammo.is_empty(), "versus never auto-refills empty quiver")
+
+
+## Open ground: only the floor row 16 (top at y = 800), nothing else.
+func _open(hero := "mizu") -> Arena:
+	var a := _arena(hero)
+	var cells := PackedByteArray()
+	cells.resize(Maps.COLS * Maps.ROWS)
+	for c in Maps.COLS:
+		cells[16 * Maps.COLS + c] = Maps.STONE
+	a._map.cells = cells
+	var f: Dictionary = a.state.fighters[0]
+	f.pos = Vector2(400, 768)
+	f.vel = Vector2.ZERO
+	a.state.fighters[1].pos = Vector2(1200, 768)
+	a.step([])
+	return a
+
+
+## The dodge rules of the classic arena (TowerFall), at 60 fps = 2 ticks a frame.
+func _dodge_rules() -> void:
+	# Stall: holding the button at the end keeps the dodge 5 more frames, still.
+	var a := _open()
+	var f: Dictionary = a.state.fighters[0]
+	a.step([{"dash": true, "dash_held": true, "move": Vector2.RIGHT}])
+	var ticks := 1
+	var still := true
+	while f.action == "dash" and ticks < 200:
+		a.step([{"dash_held": true}])
+		ticks += 1
+		if a._runtime[0].dash_stall and (f.vel != Vector2.ZERO or not f.dash_stall):
+			still = false
+	_expect(ticks == R.DASH + R.DASH_STALL + 1 and still, "a held dodge stalls in place for 5 frames (%d ticks)" % ticks)
+	a = _open()
+	f = a.state.fighters[0]
+	a.step([{"dash": true, "dash_held": true, "move": Vector2.RIGHT}])
+	_run(a, R.DASH + 2, [{"dash_held": true}])
+	_expect(f.action == "dash" and f.dash_stall, "stalling")
+	a.step([{}])
+	_expect(f.action != "dash" and not f.dash_stall and is_equal_approx(f.dash_cd, R.DASH_REST),
+			"letting go ends the stall and starts the rest")
+
+	# Cooldown: 20 + 25 = 45 frames between full dodges, 2 + 25 = 27 with a cancel at once.
+	for cancel in [false, true]:
+		a = _open()
+		f = a.state.fighters[0]
+		a.step([{"dash": true, "move": Vector2.RIGHT}])
+		var again := -1
+		for t in range(1, 200):
+			var press: bool = (cancel and t == R.DASH_CANCEL) or f.action != "dash"
+			a.step([{"dash": press, "move": Vector2.LEFT}])
+			if not _event(a, "dash").is_empty():
+				again = t
+				break
+		var frames := 27 if cancel else 45
+		_expect(again == frames * 2, "next dodge %d frames after the start%s (%d ticks)"
+				% [frames, " with a cancel" if cancel else "", again])
+
+	# A cancel from the 2nd frame; a press in the 1st frame is the same press.
+	a = _open()
+	f = a.state.fighters[0]
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	_expect(f.action == "dash", "two presses in one frame are one dodge")
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	_expect(f.action != "dash" and f.vel.x > 1500.0, "a cancel in the 2nd frame keeps the burst (%.0f u/s)" % f.vel.x)
+
+	# No limit in the air: only the cooldown.
+	a = _open()
+	f = a.state.fighters[0]
+	f.pos = Vector2(400, 150)
+	f.grounded = false
+	a._runtime[0].coyote = 0
+	var dodges := 0
+	for t in 300:
+		a.step([{"dash": f.action != "dash", "move": Vector2.UP if t % 2 == 0 else Vector2.RIGHT}])
+		if not _event(a, "dash").is_empty():
+			dodges += 1 if not f.grounded else 0
+		if f.grounded:
+			break
+	_expect(dodges >= 3, "dodges in the air are only limited by the cooldown (%d in one fall)" % dodges)
+
+	# Catch: the archer holds still until the dodge is over.
+	a = _open()
+	f = a.state.fighters[0]
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	a._combat._arrow(1, "normal", f.pos + Vector2(120, 0), Vector2.LEFT * R.SPEED)
+	_run(a, 5)
+	var spot: Vector2 = f.pos
+	_expect(f.catches == 1 and f.catch_lock and f.vel == Vector2.ZERO and f.ammo.size() == 4, "a catch locks the archer")
+	_run(a, R.DASH)
+	_expect(f.pos == spot and not f.catch_lock and f.action != "dash", "held in place until the dodge ends")
+
+	# Twitch catch: a dodge within 3 frames of the hit still catches.
+	for late in [R.TWITCH, R.TWITCH + 1]:
+		a = _open()
+		f = a.state.fighters[0]
+		f.ammo = ["normal"]
+		a._combat._arrow(1, "normal", f.pos + Vector2(-60, 0), Vector2.RIGHT * R.SPEED)
+		var hit := -1
+		for t in 30:
+			a.step([])
+			if a._runtime[0].twitch > 0:
+				hit = t
+				break
+		_run(a, late - 1)
+		a.step([{"dash": true, "move": Vector2.UP}])
+		if late <= R.TWITCH:
+			_expect(hit >= 0 and f.alive and f.catches == 1 and f.ammo.size() == 2 and f.catch_lock,
+					"twitch catch %d ticks after the hit" % late)
+		else:
+			_expect(hit >= 0 and not f.alive and f.catches == 0, "too late for a twitch catch")
+	a = _open()
+	f = a.state.fighters[0]
+	a._combat._arrow(1, "normal", f.pos + Vector2(-60, 0), Vector2.RIGHT * R.SPEED)
+	var died := -1
+	var struck := -1
+	for t in 40:
+		a.step([])
+		if struck < 0 and a._runtime[0].twitch > 0:
+			struck = t
+		if not f.alive:
+			died = t
+			break
+	_expect(struck >= 0 and died - struck == R.TWITCH, "an unanswered hit lands 3 frames later (%d)" % (died - struck))
+
+	# Guard: a dodge glances off blades, but a stomp still lands.
+	a = _open()
+	f = a.state.fighters[0]
+	a.step([{"dash": true, "move": Vector2.UP}])
+	a._combat._hit(f, 1, "melee")
+	_expect(not a._combat.hits.has(0), "a dodge glances off a blade")
+	a._combat._hit(f, 1, "stomp")
+	_expect(a._combat.hits.has(0), "a stomp lands on a dodging archer")
+	a = _open()
+	var top: Dictionary = a.state.fighters[1]
+	f = a.state.fighters[0]
+	top.pos = f.pos + Vector2(0, -150)
+	top.grounded = false
+	a._runtime[1].coyote = 0
+	var stomped := false
+	for t in 12:
+		# The archer below dodges down into the floor: dodging, but in place.
+		a.step([{"dash": t == 2, "move": Vector2.DOWN if t == 2 else Vector2.ZERO},
+				{"dash": t == 0, "move": Vector2.DOWN}])
+		if _event(a, "kill").get("cause", "") == "stomp":
+			stomped = true
+			break
+	_expect(stomped and not f.alive, "a dodge downward stomps, even onto a dodging archer")
+
+	# No shot during a dodge, and the dodge puts the draw away.
+	a = _open()
+	f = a.state.fighters[0]
+	a.step([{"shoot": true, "shoot_held": true, "aim": Vector2.RIGHT}])
+	_run(a, 3, [{"shoot_held": true, "aim": Vector2.RIGHT}])
+	_expect(f.charging, "drawing")
+	a.step([{"dash": true, "shoot_held": true, "move": Vector2.UP}])
+	_expect(not f.charging, "a dodge cancels the draw")
+	a.step([{"aim": Vector2.RIGHT}])
+	_run(a, R.DASH, [{"shoot_held": true, "aim": Vector2.RIGHT}])
+	_expect(a.state.arrows.is_empty() and not f.charging and f.ammo.size() == 3,
+			"no shot during the dodge, and a button still held does not draw again")
+	a.step([{"shoot": true, "shoot_held": true, "aim": Vector2.RIGHT}])
+	_expect(f.charging, "a fresh press draws again")
+
+	# Super jump keeps the dodge speed; a hyper jump (cancel, then jump) goes a little further.
+	var reach := {}
+	for kind in ["run", "super", "hyper"]:
+		a = _open()
+		f = a.state.fighters[0]
+		if kind == "run":
+			_run(a, 12, [RIGHT])
+		var x0: float = f.pos.x
+		a.step([{"dash": kind != "run", "jump": kind == "run", "jump_held": true, "move": Vector2.RIGHT}])
+		for t in range(1, 200):
+			var inp := {"move": Vector2.RIGHT, "jump_held": true}
+			if kind == "super" and t == 4:
+				inp.jump = true
+			if kind == "hyper" and t == 2:
+				inp.dash = true
+			if kind == "hyper" and t == 4:
+				inp.jump = true
+			a.step([inp])
+			if t > 6 and f.grounded:
+				break
+		reach[kind] = f.pos.x - x0
+	_expect(reach.super > reach.run * 1.3 and reach.hyper > reach.super and reach.hyper < reach.super * 1.25,
+			"super jump %.0f, hyper %.0f, running jump %.0f" % [reach.super, reach.hyper, reach.run])
+
+	# Stored jump: a press in the air during a dodge waits for the floor (12 frames).
+	a = _open()
+	f = a.state.fighters[0]
+	f.pos = Vector2(400, 700)
+	f.grounded = false
+	a._runtime[0].coyote = 0
+	a.step([{"dash": true, "move": Vector2(1, 1)}])
+	a.step([{"jump": true, "jump_held": true}])
+	var launched := false
+	for t in R.DASH_STORE:
+		a.step([{"jump_held": true}])
+		if not _event(a, "boost").is_empty():
+			launched = true
+			break
+	_expect(launched and f.vel.x > R.HEROES.mizu.run, "a jump stored in the air launches on landing")
+
+	# Down from the top of a full jump: a full dodge lands later than falling,
+	# a cancelled one sooner.
+	for hero: String in R.ROSTER:
+		var land := {}
+		for kind in ["fall", "dodge", "cancel"]:
+			a = _open(hero)
+			f = a.state.fighters[0]
+			a.step([JUMP])
+			var t := 1
+			while f.vel.y < 0.0:
+				a.step([{"jump_held": true}])
+				t += 1
+			for i in 200:
+				var inp := {}
+				if kind != "fall" and i == 0:
+					inp = {"dash": true, "move": Vector2.DOWN}
+				if kind == "cancel" and i == 2:
+					inp = {"dash": true}
+				a.step([inp])
+				t += 1
+				if f.grounded:
+					break
+			land[kind] = t
+		_expect(land.dodge > land.fall and land.dodge < land.fall * 1.35 and land.cancel < land.fall,
+				hero + ": down from a full jump: fall %d, dodge %d, cancelled %d ticks" % [land.fall, land.dodge, land.cancel])

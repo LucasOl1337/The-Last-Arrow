@@ -210,6 +210,7 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
 	f.merge({"pos": center, "vel": Vector2.ZERO, "facing": facing, "aim": Vector2(facing, 0),
 			"alive": true, "shield": false, "half": R.HALF, "grounded": true, "wall": 0, "action": "idle", "anim": 0.0,
+			"dash_stall": false, "catch_lock": false,
 			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
 			"respawn": 0.0, "charging": false, "directional": false, "ult_point": center,
 			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)

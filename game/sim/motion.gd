@@ -15,7 +15,8 @@ func _init(map_data: Maps, log: Array) -> void:
 static func fresh() -> Dictionary:
 	return {
 		"wall": 0, "wall_coyote": 0, "wall_last": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
-		"dash": 0, "dash_age": 0, "dash_long": 0, "dash_buttons": 1, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
+		"dash": 0, "dash_age": 0, "dash_dir": Vector2.ZERO, "dash_x": 0, "dash_stall": false, "catch_lock": false,
+		"dash_kick": false, "bow_block": false, "twitch": 0, "twitch_hits": [], "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
 		"echo_armed": 0, "echo_recast": false, "echo_dir": Vector2.ZERO,
 		"berserk": 0, "berserk_lock": 0, "berserk_armor": 0,
@@ -30,10 +31,10 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var dash: bool = input.get("dash", false)
 	var action: String = f.action
 	f.directional = input.get("directional", false)
-	var ending: bool = m.dash == 1 and not m.boost
+	var dodging: bool = m.dash > 0
 	_tick_timers(f, m, stats)
-	if ending:
-		_end_dash(f, stats, move)
+	if dodging:
+		_dodge_clock(f, m, input.get("dash_held", dash))
 	var locked: bool = m.melee > 0 or m.ult >= 0
 	# Keep the bow in its release pose even if the sticks return to centre
 	# during recovery. A new attack still reads its own direction immediately.
@@ -50,14 +51,15 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			or input.get("shoot_held", false) or input.get("melee", false) or input.get("ult", false)):
 		f.facing = int(signf(f.aim.x))
 
-	_stretch_dash(f, m, input)
-	m.coyote = R.COYOTE if f.grounded else maxi(0, m.coyote - 1)
-	m.buffer = R.BUFFER if jump and not locked else maxi(0, m.buffer - 1)
+	_steer_dash(f, m)
+	# A jump pressed during a dodge is kept longer, and so is the ledge grace
+	# after a dodge leaves a surface (the stored jump).
+	var store: bool = m.dash > 0
+	m.coyote = (R.DASH_STORE if store else R.COYOTE) if f.grounded else maxi(0, m.coyote - 1)
+	m.buffer = (R.DASH_STORE if store else R.BUFFER) if jump and not locked else maxi(0, m.buffer - 1)
 	_set_height(f, input.get("crouch", false) and f.grounded and not jump and not dash
 			and not locked and m.dash == 0 and not input.get("ult", false))
 	m.previous = f.pos
-	if f.grounded:
-		m.air_dash = true
 	var launch := false
 	# Mizu's parked shadow can be reactivated on a 2nd ult press without locking
 	# her own movement, redirecting along her current aim (or keeping its saved
@@ -70,8 +72,8 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		m.echo_armed = 0
 		f.ult_cd = R.ULT_CD
 	if not locked and m.dash == 0:
-		if dash and f.dash_cd <= 0.0 and m.air_dash:
-			_begin_dash(f, m, stats, move, input)
+		if dash and f.dash_cd <= 0.0:
+			_begin_dash(f, m, stats, move)
 		elif input.get("ult", false) and not recasting and m.get("echo_armed", 0) <= 0 \
 				and f.ult_cd <= 0.0 and f.half == R.HALF:
 			_begin_ult(f, m, stats)
@@ -81,30 +83,40 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			f.charging = false
 			events.append({"type": "melee", "actor": f.id, "pos": f.pos, "dir": f.aim,
 					"kind": f.hero, "radius": stats.reach})
-	elif jump and m.dash > 0 and m.dash_x != 0 and not m.boost and f.half == R.HALF:
-		# Only a fresh press after a horizontal dodge triggers the launch.
-		# Preserve the remaining catch window but resume gravity immediately.
-		var rebound: bool = m.wall == m.dash_x or grid.blocked(
-				f.pos + Vector2(f.vel.x * R.DT, 0), f.half)
-		if rebound or f.grounded or m.coyote > 0:
+	elif dash and m.dash > 0 and m.dash_age >= R.DASH_CANCEL:
+		# A fresh press from the 2nd frame on cancels. One in the very frame the
+		# dodge began is the same press (two buttons at once count as one).
+		_cancel_dash(f, m, stats)
+	elif m.dash > 0 and m.buffer > 0 and f.half == R.HALF and not m.dash_kick:
+		# A jump during a dodge, pressed now or stored. Against a wall it is a
+		# wall jump that keeps the dodge (and its catch) going. From the floor,
+		# or within the stored ledge grace, a dodge to the side or downward
+		# becomes a super jump: it ends the dodge and keeps its horizontal
+		# speed. Anywhere else the press waits in the buffer.
+		var wall_dir: int = m.wall if m.wall != 0 else (m.wall_last if m.wall_coyote > 0 else 0)
+		if wall_dir != 0:
 			launch = true
-			m.boost = true
-			m.steer_lock = 14 if rebound else 8
-			f.vel.x = stats.dash * 0.76 * (-m.dash_x if rebound else m.dash_x)
+			m.dash_kick = true
+			m.catch_lock = false
+			m.dash_stall = false
+			m.steer_lock = 16
+			m.wall_coyote = 0
+			f.vel.x = -wall_dir * R.WALL_KICK
+			_jump(f, m, stats, false)
+		elif (f.grounded or m.coyote > 0) and m.dash_dir.y >= 0.0:
+			launch = true
+			_cancel_dash(f, m, stats)
 			_jump(f, m, stats, true)
-	elif dash and m.dash > 0 and not m.boost and m.dash_age > R.DASH_CHORD \
-			and R.dodge_buttons(input) <= m.get("dash_buttons", 1):
-		_cancel_dash(f, m)
 
 	if m.ult >= 0 and f.hero == "mizu" and m.ult < stats.impact + R.LUNGE:
 		f.vel = f.aim * (stats.range / (R.LUNGE * R.DT)) if m.ult >= stats.impact else Vector2.ZERO
-	elif m.dash <= 0 or m.boost:
+	elif m.dash <= 0 or (m.dash_kick and not m.catch_lock):
 		if f.hero == "mizu" and m.ult == stats.impact + R.LUNGE:
 			f.vel = Vector2.ZERO
 		# With a single stick, draw and turn in place on the ground. With
 		# the right stick engaged the left one remains free to strafe.
 		var plant: bool = input.get("plant", false) and input.get("shoot_held", false) \
-				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.boost
+				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.bow_block
 		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, input.get("jump_held", false), launch)
 	_integrate(f, m)
 	# Public wall-cling state for renderer/effects: airborne, pressing into a real
@@ -118,6 +130,8 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	if m.ult >= 0 and f.hero == "storm":
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
+	f.dash_stall = m.dash_stall
+	f.catch_lock = m.catch_lock
 	f.action = _action(f, m)
 	f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
 
@@ -152,8 +166,6 @@ func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 		f.berserk = m.get("berserk", 0) * R.DT
 		f.berserk_lock = m.get("berserk_lock", 0) * R.DT
 		f.berserk_armor = m.get("berserk_armor", 0)
-	if m.dash == 0:
-		m.boost = false
 
 
 func _set_height(f: Dictionary, crouch: bool) -> void:
@@ -166,72 +178,72 @@ func _set_height(f: Dictionary, crouch: bool) -> void:
 		f.half = half
 
 
-func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2, input_held: Dictionary) -> void:
+func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2) -> void:
 	var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
-	var buttons := R.dodge_buttons(input_held)
-	m.dash_buttons = buttons
-	m.dash = R.DASH + (buttons - 1) * R.DASH_EXTRA
-	m.dash_long = m.dash - R.DASH
+	m.dash = R.DASH
 	m.dash_age = 0
-	m.dash_x = int(signf(dir.x)) if is_zero_approx(dir.y) else 0
-	m.air_dash = false
+	m.dash_dir = dir
+	m.dash_x = int(signf(dir.x)) if dir.y >= 0.0 else 0
+	m.dash_stall = false
+	m.catch_lock = false
+	m.dash_kick = false
 	m.steer_lock = 0
 	m.jump_cut = false
-	f.vel = dir * stats.dash * R.DASH_BURST * R.dash_boost(buttons)
-	if f.vel.y < 0.0:
-		f.vel.y *= R.DASH_LIFT
-	f.invuln = maxf(f.invuln, R.DASH * R.DT)
+	# No shooting during a dodge, and the bow being drawn is put away.
+	f.charging = false
+	m.bow_block = true
+	var top: float = stats.dash * R.DASH_BURST
+	if dir.y > 0.0 and not f.grounded:
+		top *= R.DASH_DROP
+	f.vel = dir * top
 	f.dash_cd = R.DASH_CD
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
 
 
-## More dodge buttons pressed with the first one, or a moment after it,
-## make the same dodge travel further. Only the first DASH ticks catch arrows.
-## The speed fades every tick over the whole dodge, stretch included.
-func _stretch_dash(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
-	if m.dash <= 0 or m.boost:
+## Brakes the dodge along its curve. A component a wall or the floor stopped
+## stays stopped. Stalling or holding a caught arrow keeps the archer still;
+## after a wall jump the normal movement drives the body instead.
+func _steer_dash(f: Dictionary, m: Dictionary) -> void:
+	if m.dash <= 0:
 		return
 	m.dash_age += 1
-	f.vel *= R.dash_decay(R.DASH + m.dash_long)
-	if m.dash_age > R.DASH_CHORD:
+	if m.dash_stall or m.catch_lock:
+		f.vel = Vector2.ZERO
+	elif not m.dash_kick and m.dash_age < R.DASH:
+		f.vel *= R.dash_speed(1.0, m.dash_age) / R.dash_speed(1.0, m.dash_age - 1)
+
+
+## Runs on every dodge tick once the timers have advanced. When its time is
+## up, a held dodge button stalls it in place for DASH_STALL more ticks (let
+## go and the stall ends); otherwise it ends and the next one waits DASH_REST.
+func _dodge_clock(f: Dictionary, m: Dictionary, held: bool) -> void:
+	if m.dash > 0:
+		if not m.dash_stall or held:
+			return
+		m.dash = 0
+	elif held and not m.dash_stall and not m.dash_kick:
+		m.dash = R.DASH_STALL
+		m.dash_stall = true
+		f.vel = Vector2.ZERO
 		return
-	var buttons := R.dodge_buttons(input)
-	var extra: int = (buttons - 1) * R.DASH_EXTRA
-	if extra > m.dash_long:
-		var prev_boost := R.dash_boost(m.get("dash_buttons", 1))
-		var next_boost := R.dash_boost(buttons)
-		var prev_rate := pow(R.dash_decay(R.DASH + m.dash_long), m.dash_age)
-		var next_rate := pow(R.dash_decay(R.DASH + extra), m.dash_age)
-		f.vel *= (next_boost / prev_boost) * (next_rate / maxf(prev_rate, 0.0001))
-		m.dash_buttons = buttons
-		m.dash += extra - m.dash_long
-		m.dash_long = extra
+	_clear_dash(m)
+	f.dash_cd = R.DASH_REST
 
 
-## A dodge ends on its last tick at a fixed speed: running on in the held
-## direction, or stopped when nothing (or the other way) is held. The end
-## point repeats exactly and the next command answers without a slide. A dodge
-## upward keeps a little lift and one downward keeps falling.
-func _end_dash(f: Dictionary, stats: Dictionary, move: Vector2) -> void:
-	var run: float = stats.run
-	if is_zero_approx(move.x) or signf(move.x) != signf(f.vel.x):
-		f.vel.x = 0.0
-	else:
-		f.vel.x = signf(f.vel.x) * run
-	f.vel.y = clampf(f.vel.y, -run, run)
-
-
-## A dodge cancelled by a fresh press keeps its speed, which then eases off
-## like any jump or run. It stops catching arrows at once and only the dodge's
-## own protection goes; the next dodge waits DASH_REST.
-func _cancel_dash(f: Dictionary, m: Dictionary) -> void:
-	var protection := maxi(0, R.DASH - m.dash_age) * R.DT
-	if f.invuln <= protection + 0.000001:
-		f.invuln = 0.0
+## A dodge cancelled by a fresh press or a super jump keeps its speed, but
+## never rises faster than a jump. It stops catching at once and the next
+## dodge waits DASH_REST counted after the frame of the cancel.
+func _cancel_dash(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 	m.dash = 0
-	m.dash_long = 0
-	m.dash_buttons = 1
-	f.dash_cd = minf(f.dash_cd, R.DASH_REST)
+	_clear_dash(m)
+	f.vel.y = maxf(f.vel.y, -stats.jump)
+	f.dash_cd = R.DASH_REST + 2 * R.DT
+
+
+func _clear_dash(m: Dictionary) -> void:
+	m.dash_stall = false
+	m.catch_lock = false
+	m.dash_kick = false
 
 
 func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
@@ -296,7 +308,6 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		if not f.grounded and (m.wall != 0 or (m.coyote == 0 and m.get("wall_coyote", 0) > 0)):
 			f.vel.x = -wall_dir * R.WALL_KICK
 			m.steer_lock = 16
-			m.air_dash = true
 			m.wall_coyote = 0
 		_jump(f, m, stats, false)
 	if m.jump_cut and not held and not launch:
@@ -366,6 +377,12 @@ func _bow(f: Dictionary, m: Dictionary, stats: Dictionary, input: Dictionary) ->
 		f.charging = false
 		return
 	var held: bool = input.get("shoot_held", false)
+	# No shot leaves during a dodge. The draw it put away only comes back with
+	# a fresh press (or after letting go), never from a button still held.
+	if m.dash > 0 or (m.bow_block and held and not input.get("shoot", false)):
+		f.charging = false
+		return
+	m.bow_block = false
 	if (input.get("shoot", false) or held) and m.shot == 0:
 		f.charging = true
 	if f.charging and not held:
@@ -379,7 +396,7 @@ func _action(f: Dictionary, m: Dictionary) -> String:
 		return "ult"
 	if m.melee > 0:
 		return "melee"
-	if m.dash > 0 and not m.boost:
+	if m.dash > 0 and not m.dash_kick:
 		return "dash"
 	if m.shot > 0:
 		return "shoot"

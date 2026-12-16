@@ -249,12 +249,10 @@ func _shield() -> void:
 	a._combat.hazard(f)
 	_check(f.alive and f.shield, "dash and spawn protection take precedence over shield")
 	f.invuln = 0.0
-	a._runtime[0].dash = 3
-	a._runtime[0].dash_long = 6
-	a._combat.hazard(f)
+	# A cancelled dodge (no dodge ticks left) is plain movement again.
 	a._runtime[0].dash = 0
-	a._runtime[0].dash_long = 0
-	_check(f.alive and not f.shield and _count(a, "shield_break") == 1, "the stretched part of a long dash does not dodge monsters")
+	a._combat.hazard(f)
+	_check(f.alive and not f.shield and _count(a, "shield_break") == 1, "a cancelled dodge no longer dodges monsters")
 	f.shield = true
 	f.invuln = 0.0
 	a._combat.hazard(f)

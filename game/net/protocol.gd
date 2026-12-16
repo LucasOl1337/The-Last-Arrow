@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4107
+const VERSION := 0x544c4108
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -16,7 +16,7 @@ const DIFFICULTIES := ["easy", "normal", "hard"]
 const MAPS := ["moss", "totem", "canopy", "falls", "roots", "ice"]
 const TARGETS := [3, 5, 7]
 const BUTTONS := ["jump", "jump_held", "shoot", "shoot_held", "dash", "melee", "ult", "crouch", "cancel",
-		"directional", "plant", "dash_2", "dash_3", "dash_4"]
+		"directional", "plant", "dash_held"]
 const PHASES := ["countdown", "playing", "roundover", "matchover"]
 const ACTIONS := ["idle", "run", "jump", "fall", "dash", "aim", "shoot", "melee", "ult", "death", "crouch"]
 const ARROWS := ["normal", "bolt", "bomb"]
@@ -113,7 +113,7 @@ func _snapshot(s: Dictionary) -> Dictionary:
 
 
 func _fighter(f: Dictionary, slot: int) -> Dictionary:
-	var result := _flags(f, ["alive", "grounded", "charging", "directional"])
+	var result := _flags(f, ["alive", "grounded", "charging", "directional", "dash_stall", "catch_lock"])
 	result["id"] = slot
 	result["human"] = true
 	result["pos"] = _position(f)

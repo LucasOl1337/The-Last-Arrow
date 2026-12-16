@@ -13,8 +13,9 @@ const U := PixelScreen.UNIT
 const WARD := Color("7effbd")
 const ARROW := {"normal": Color("ffe39a"), "bolt": Color("63efff"), "bomb": Color("ff7750"), "drill": Color("dc9aff")}
 const MAX_FLASHES := 56
+## No "dash" entry: the dodge's trail (the rastro leve) is drawn by cast.gd.
 const LIFE := {
-	"jump": .25, "boost": .34, "dash": .20, "kill": .58, "catch": .40, "clash": .31,
+	"jump": .25, "boost": .34, "kill": .58, "catch": .40, "clash": .31,
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
 	"melee": .19, "explosion": .41, "ult": .34, "echo": .28,
 	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
@@ -1325,7 +1326,7 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 					_px(q, Paint.PALE if fade > 0.6 and i % 3 == 0 else _tone(c_echo, fade),
 							2 if fade > 0.55 and i % 2 == 0 else 1, 2 if fade > 0.55 and i % 2 == 0 else 1)
 			return
-		"dash", "boost", "jump":
+		"boost", "jump":
 			size = 25.0 if e.type == "jump" else 48.0
 			amount = 11
 		"catch", "clash":

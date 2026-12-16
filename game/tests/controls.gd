@@ -289,7 +289,7 @@ func _pads() -> void:
 	_check(_frames()[0].dash, "Toque rápido no gatilho")
 	_button(7, JOY_BUTTON_LEFT_SHOULDER)
 	_check(_frames()[0].dash, "Ombreira")
-	# Quatro gatilhos (L1/R1 + L2/R2 com limiar responsivo em 0.25) formam o acorde completo.
+	# Quatro gatilhos (L1/R1 + L2/R2 com limiar responsivo em 0.25) juntos são uma esquiva só.
 	_button(7, JOY_BUTTON_LEFT_SHOULDER, false)
 	_frames()
 	_button(7, JOY_BUTTON_LEFT_SHOULDER, true)
@@ -297,14 +297,14 @@ func _pads() -> void:
 	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.30)
 	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.30)
 	var chord: Dictionary = _frames()[0]
-	_check(chord.dash and chord.dash_2 and chord.dash_3 and chord.dash_4,
-			"Quatro gatilhos juntos com L2/R2 em 0.30 ativam dash_4")
+	_check(chord.dash and chord.dash_held and not chord.has("dash_2"),
+			"Quatro gatilhos juntos com L2/R2 em 0.30 contam como uma esquiva segurada")
 	_button(7, JOY_BUTTON_LEFT_SHOULDER, false)
 	_button(7, JOY_BUTTON_RIGHT_SHOULDER, false)
 	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	_frames()
-	# Mesmo um toque rápido (pressionar e soltar no mesmo tick) preserva os 4 gatilhos.
+	# Um toque rápido (pressionar e soltar no mesmo tick) ainda é uma esquiva, sem segurar.
 	_button(7, JOY_BUTTON_LEFT_SHOULDER, true)
 	_button(7, JOY_BUTTON_RIGHT_SHOULDER, true)
 	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.35)
@@ -314,7 +314,7 @@ func _pads() -> void:
 	_axis(7, JOY_AXIS_TRIGGER_LEFT, 0.0)
 	_axis(7, JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	var tap_chord: Dictionary = _frames()[0]
-	_check(tap_chord.dash and tap_chord.dash_4, "Toque rápido dos quatro gatilhos preserva dash_4")
+	_check(tap_chord.dash and not tap_chord.dash_held, "Toque rápido dos quatro gatilhos esquiva sem segurar")
 	input.reset()
 	_button(7, JOY_BUTTON_X)
 	_button(7, JOY_BUTTON_X, false)
