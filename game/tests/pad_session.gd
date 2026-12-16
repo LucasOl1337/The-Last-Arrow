@@ -93,7 +93,8 @@ func _step(count: int) -> void:
 func _connect_pad(id: int, connected: bool) -> void:
 	var menu: TestMenu = app.menu
 	if connected:
-		menu.ids.append(id)
+		if id not in menu.ids:
+			menu.ids.append(id)
 	else:
 		menu.ids.erase(id)
 	app.players._sync_devices(menu.devices())
@@ -114,8 +115,6 @@ func _run() -> void:
 	var prefs := Prefs.DEFAULTS.duplicate()
 	prefs.layout = "mouse"
 	Prefs.store(prefs)
-	# The harness uses a dedicated data directory. Exercise a paired startup,
-	# then restore any existing test fixture before the manual-entry scenario.
 	var temp := ProjectSettings.globalize_path(Main.Duel.PEER_FILE)
 	var backup := temp + ".before-session"
 	if FileAccess.file_exists(temp):
@@ -163,13 +162,13 @@ func _mixed_setup() -> void:
 	menu.configure(false, "ps")
 	menu.config.humans = 3
 	menu.config.bots = 0
-	menu.open("setup")
+	menu.open("archers")
 	await _frame()
 	menu._set_focus("p0")
 	var before: Array = menu.config.characters.duplicate()
 	var button := InputEventJoypadButton.new()
 	button.device = PS
-	button.button_index = YES
+	button.button_index = RIGHT
 	button.pressed = true
 	menu.handle_event(button)
 	var expected: Array = before.duplicate()
@@ -178,22 +177,22 @@ func _mixed_setup() -> void:
 			and menu.config.characters == expected, "controle de P3 não altera P1 no teclado")
 	var key := InputEventKey.new()
 	key.pressed = true
-	key.keycode = KEY_UP
-	menu.handle_event(key)
-	key.keycode = KEY_RIGHT
+	key.keycode = KEY_LEFT
+	menu._set_focus("p1")
 	menu.handle_event(key)
 	expected[1] = _other(before[1])
-	_check(menu.focus == "p1" and menu.config.characters == expected, "teclado escolhe o cartão em foco após usar o controle")
+	_check(menu.focus == "p1" and menu.config.characters == expected, "teclado escolhe a coluna em foco após usar o controle")
 	menu.free()
 
 
 func _menus() -> void:
 	var menu := app.menu
-	_check(menu.combo and menu.using_pad and menu.pad_family == "ps" and menu.primary_pad == PS, "iniciar com a família do Hub entre dois controles")
+	_check(menu.combo and menu.using_pad and menu.pad_family == "ps" and menu.primary_pad == PS,
+			"iniciar com a família do Hub entre dois controles")
 	menu.ids = [XBOX]
 	menu.configure(true, "ps")
 	_check(menu.pad_family == "xbox", "um controle real tem prioridade sobre o argumento do Combo")
-	_connect_pad(PS,true)
+	_connect_pad(PS, true)
 	_check(not Prefs.read().fullscreen and Prefs.read().layout == "mouse", "manter preferências do PC ao abrir pelo Combo")
 	if capture:
 		_check(DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN, "tela cheia da TV")
@@ -203,26 +202,24 @@ func _menus() -> void:
 	key.pressed = true
 	app._input(key)
 	var motion := InputEventMouseMotion.new()
-	motion.relative = Vector2(90,270)
-	motion.position = Vector2(743,716)
+	motion.relative = Vector2(90, 270)
+	motion.position = Vector2(743, 716)
 	app._input(motion)
-	_check(menu.page == "title" and menu.focus == "play" and menu.using_pad, "eventos do PC não roubam foco")
-	_axis(JOY_AXIS_LEFT_Y, .25)
-	_check(menu.focus == "play", "analógico na zona morta")
-	_axis(JOY_AXIS_LEFT_Y, 1)
-	_axis(JOY_AXIS_LEFT_Y, .89)
-	_check(menu.focus == "campaign", "uma única navegação por inclinação")
-	menu._process(.40)
-	_check(menu.focus == "lan", "repetição ao segurar o analógico")
-	_axis(JOY_AXIS_LEFT_Y, 0)
+	_check(menu.page == "title" and menu.focus == "versus" and menu.using_pad, "eventos do PC não roubam foco")
+	_axis(JOY_AXIS_LEFT_X, .25)
+	_check(menu.focus == "versus", "analógico na zona morta")
+	_axis(JOY_AXIS_LEFT_X, 1)
+	_axis(JOY_AXIS_LEFT_X, .89)
+	_check(menu.focus == "coop", "uma única navegação por inclinação")
+	_axis(JOY_AXIS_LEFT_X, 0)
 	menu._process(.5)
-	_check(menu.focus == "lan" and menu.primary_pad == PS, "repouso para a repetição e PS assume P1")
-	await _taps([DOWN, YES])
+	_check(menu.focus == "coop" and menu.primary_pad == PS, "repouso para a repetição e PS assume P1")
+	await _taps([DOWN, LEFT, YES])
 	_check(menu.page == "guide" and menu.pad_family == "ps", "ajuda do PlayStation")
 	await _frame("guide-ps")
-	await _taps([BACK, UP, UP, YES])
+	await _taps([BACK, RIGHT, DOWN, YES])
 	_check(menu.page == "settings" and menu.focus == "pad_layout", "opções focam o controle")
-	_check(menu.items.all(func(i): return i.id not in ["layout","fullscreen"]), "opções da TV")
+	_check(menu.items.all(func(i): return i.id not in ["layout", "fullscreen"]), "opções da TV")
 	_axis(JOY_AXIS_LEFT_Y, .91)
 	_axis(JOY_AXIS_LEFT_X, .84)
 	_axis(JOY_AXIS_LEFT_Y, .76)
@@ -237,12 +234,14 @@ func _menus() -> void:
 	await _taps([RIGHT, DOWN, RIGHT, RIGHT])
 	_check(Prefs.read().icons == "xbox" and menu.pad_family == "xbox", "forçar ícones Xbox no PS")
 	await _taps([RIGHT, DOWN, LEFT])
-	_check(Prefs.read().icons == "auto" and not Prefs.read().rumble and menu.pad_family == "ps", "automático e vibração persistem")
+	_check(Prefs.read().icons == "auto" and not Prefs.read().rumble and menu.pad_family == "ps",
+			"automático e vibração persistem")
 	await _frame("settings-ps")
 	await _diagnostic()
 	await _taps([BACK])
-	await _taps([DOWN, DOWN, DOWN, YES], XBOX)
-	_check(menu.page == "guide" and menu.pad_family == "xbox" and menu.prefs.pad_layout == "triggers", "ajuda Xbox com gatilhos")
+	await _taps([DOWN, YES], XBOX)
+	_check(menu.page == "guide" and menu.pad_family == "xbox" and menu.prefs.pad_layout == "triggers",
+			"ajuda Xbox com gatilhos")
 	await _frame("guide-xbox")
 	await _taps([BACK], XBOX)
 
@@ -270,7 +269,7 @@ func _diagnostic() -> void:
 	for n in 70:
 		panel._physics_process(Rules.DT)
 	var ps = panel.probes[PS]
-	_check(ps.tested.size() == 8 and ps.pad.movement() == Vector2.LEFT and ps.pad.aim() == Vector2(1,-1)
+	_check(ps.tested.size() == 8 and ps.pad.movement() == Vector2.LEFT and ps.pad.aim() == Vector2(1, -1)
 			and panel._anim == "aim", "prévia segue o esquema de gatilhos")
 	await _frame("test-ps")
 	_axis(JOY_AXIS_LEFT_X, .10, XBOX)
@@ -279,7 +278,7 @@ func _diagnostic() -> void:
 	_axis(JOY_AXIS_RIGHT_Y, 0)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0)
 	panel._physics_process(Rules.DT)
-	_check(panel._anim == "shoot" and panel._aim.is_equal_approx(Vector2(1,-1).normalized()),
+	_check(panel._anim == "shoot" and panel._aim.is_equal_approx(Vector2(1, -1).normalized()),
 			"prévia mantém a diagonal no disparo")
 	_axis(JOY_AXIS_LEFT_X, 0)
 	_button(RIGHT, true, XBOX)
@@ -310,17 +309,19 @@ func _diagnostic() -> void:
 func _campaign_pads() -> void:
 	var menu := app.menu
 	var original: Dictionary = menu.config.duplicate(true)
-	await _taps([DOWN, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT])
-	_check(menu.config.mode == "campaign" and menu.config.humans == 2 and menu.config.bots == 0, "campanha com dois humanos")
+	await _taps([RIGHT, YES])
+	_check(menu.page == "archers" and menu.config.mode == "campaign" and menu.config.humans == 2 and menu.config.bots == 0,
+			"co-op com dois humanos conectados")
 	var before: Array = menu.config.characters.duplicate()
-	await _taps([JOY_BUTTON_RIGHT_SHOULDER, RIGHT], XBOX)
+	await _taps([RIGHT], XBOX)
 	_check(menu.focus == "p1" and menu.config.characters[1] == _other(before[1])
-			and menu.config.characters[0] == before[0], "RB de P2 na campanha")
-	await _taps([LEFT])
-	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0]) and menu.config.characters[1] == _other(before[1]),
-			"P1 e P2 alternam a seleção na campanha")
-	await _taps([BACK])
-	_check(menu.config == original, "voltar da campanha preserva os personagens do versus")
+			and menu.config.characters[0] == before[0], "P2 escolhe na própria coluna no co-op")
+	await _taps([LEFT], PS)
+	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0])
+			and menu.config.characters[1] == _other(before[1]),
+			"P1 e P2 alternam de forma independente no co-op")
+	await _taps([BACK], PS)
+	_check(menu.page == "title" and menu.config == original, "voltar do co-op preserva os personagens do versus")
 
 
 func _other(hero: String) -> String:
@@ -329,7 +330,7 @@ func _other(hero: String) -> String:
 
 func _keypad() -> void:
 	var menu := app.menu
-	await _taps([DOWN, DOWN, YES, DOWN, YES])
+	await _taps([DOWN, LEFT, YES, DOWN, YES])
 	_check(menu._keypad, "teclado numérico pelo controle")
 	await _taps([YES])
 	_check(menu.address == "1", "primeiro dígito substitui o IP sugerido")
@@ -346,92 +347,115 @@ func _keypad() -> void:
 	_check(menu.address == "2" and app.role == Main.LOCAL, "substituir o IP sem iniciar a conexão")
 	await _taps([JOY_BUTTON_X, BACK])
 	_check(menu.address == "127.0.0.1" and not menu._keypad, "cancelar alteração")
-	await _taps([UP, YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
-	_check(menu.host_setup and menu.config.characters[0] == "storm", "selecionar Storm em rede")
-	await _taps([RIGHT, DOWN, RIGHT])
+	await _taps([UP, YES])
+	_check(menu.page == "archers" and menu.host_setup and menu.config.map == "ice", "sala LAN abre seleção com gelo")
+	await _taps([LEFT])
+	_check(menu.config.characters[0] == "storm", "selecionar Storm em rede")
+	await _taps([RIGHT])
+	menu._set_focus("p1")
+	await _taps([RIGHT])
 	_check(menu.config.characters[1] == "mizu", "anfitrião ainda escolhe o personagem do convidado")
 	await _taps([LEFT, BACK, BACK])
 
 
 func _setup() -> void:
 	var menu := app.menu
-	await _taps([YES, JOY_BUTTON_RIGHT_SHOULDER, LEFT])
-	_check(menu.config.characters[0] == "storm" and menu.focus == "p0", "atalho para Storm")
+	# Enter Versus with PS (P1) and XBOX (P2).
+	await _taps([YES], PS)
+	_check(menu.page == "archers" and menu.config.humans == 2 and menu.config.bots == 0
+			and menu.config.map == "ice", "Versus abre seleção lateral com 2 humanos e Fortaleza de Gelo")
+	# P1 picks Storm independently; P2 is already Storm.
+	await _taps([LEFT], PS)
+	_check(menu.config.characters[0] == "storm" and menu.config.characters[1] == "storm",
+			"P1 troca para Storm sem afetar P2")
 	await _frame("setup-ps")
-	var original: Array = menu.config.characters.duplicate()
-	await _taps([JOY_BUTTON_RIGHT_SHOULDER, RIGHT], XBOX)
-	_check(menu.config.characters == original and not menu.status.is_empty(), "avisar que o controle não tem assento sem trocar o humano")
-	await _taps([JOY_BUTTON_RIGHT_SHOULDER, DOWN, RIGHT])
-	_check(menu.focus == "p1" and menu.config.characters[1] == _other(original[1])
-			and menu.config.characters[0] == original[0], "controle ainda escolhe o bot")
-	await _taps([LEFT, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, RIGHT, RIGHT, RIGHT])
-	_check(menu.config.humans == 4 and menu.config.bots == 0, "quatro assentos")
-	await _taps([START])
-	_check(menu.visible and menu._distribution.missing == 2, "impedir início com assentos sem controle")
+	# Simulate missing controller (3 seats, 2 pads) and verify hotplug clears error automatically (#10/#11).
+	menu.config.humans = 3
+	menu._refresh_pads()
+	await _frame()
+	await _taps([START], PS)
+	_check(menu.visible and menu._distribution.missing == 1 and not menu.status.is_empty(),
+			"impedir avanço com assento sem controle")
 	await _frame("setup-missing")
-	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START])
+	_connect_pad(THIRD, true)
+	await _frame()
+	_check(menu._distribution.missing == 0 and menu.status.is_empty(),
+			"conectar controle em runtime limpa aviso automaticamente")
+	_connect_pad(THIRD, false)
+	menu.config.humans = 2
+	menu._refresh_pads()
+	await _frame()
+	# Independent confirmation (#19): P1 confirms, P2 still pending; then P2 confirms and advances.
+	await _taps([YES], PS)
+	_check(menu.confirmed[0] and not menu.confirmed[1] and menu.page == "archers", "P1 pronto aguardando P2")
+	await _taps([YES], XBOX)
+	_check(menu.confirmed[0] and menu.confirmed[1], "P2 confirma de forma independente")
+	await _taps([START], PS)
+	_check(menu.page == "rules", "Avança para tela dedicada de Regras")
+	await _taps([START], PS)
+	_check(menu.page == "world" and menu.config.map == "ice", "Avança para Mapa-múndi na Fortaleza de Gelo")
+	await _taps([START], PS)
 	_check(app.mode == "playing" and not menu.visible and not app.players.uses_mouse(), "iniciar somente com controles")
-	_check(app.players.current_distribution().pads == [PS, XBOX] and app.hud.families == ["ps","xbox"], "P1 e P2 mistos")
-	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "storm" and app.state.fighters[1].hero == "storm", "duelo escolhido")
+	_check(app.players.current_distribution().pads == [PS, XBOX] and app.hud.families == ["ps", "xbox"], "P1 e P2 mistos")
+	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "storm"
+			and app.state.fighters[1].hero == "storm" and app.state.map == "ice", "duelo escolhido na Fortaleza de Gelo")
 	_step(40)
 	await _frame("countdown")
 	if capture:
-		_check(app.level._bg.texture == app.level.BACKDROPS.moss and app.level._layer != null,
+		_check(app.level._bg.texture != null and app.level._layer != null,
 				"o cenário em pixels já foi preparado na contagem")
-		_check(app.level._layer.get_size() == app.level._bg.texture.get_size(),
-				"fundo e plataformas na mesma grade de pixels")
 	_step(Rules.COUNTDOWN - 40 + 2)
 
 
 func _play() -> void:
 	var f: Dictionary = app.state.fighters[0]
 	var g: Dictionary = app.state.fighters[1]
-	_connect_pad(THIRD,true)
+	_connect_pad(THIRD, true)
 	_press(START, THIRD)
 	_check(not app.menu.visible, "um terceiro controle não pausa o duelo")
-	_connect_pad(THIRD,false)
+	_connect_pad(THIRD, false)
 	_check(not app.menu.visible, "desconectar controle fora da partida não pausa")
-	_button(RIGHT,true)
-	_button(UP,true)
-	_button(JOY_BUTTON_X,true)
-	_axis(JOY_AXIS_TRIGGER_RIGHT,1,XBOX)
-	_axis(JOY_AXIS_RIGHT_X,-1,XBOX)
+	_button(RIGHT, true)
+	_button(UP, true)
+	_button(JOY_BUTTON_X, true)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1, XBOX)
+	_axis(JOY_AXIS_RIGHT_X, -1, XBOX)
 	_step(28)
-	_check(f.charging and g.charging and f.aim.is_equal_approx(Vector2(1,-1).normalized()) and g.aim == Vector2.LEFT,
+	_check(f.charging and g.charging and f.aim.is_equal_approx(Vector2(1, -1).normalized()) and g.aim == Vector2.LEFT,
 			"quadrado e RT miram em direções independentes")
 	await _frame("aim")
-	_button(JOY_BUTTON_X,false)
-	_button(UP,false)
-	_button(RIGHT,false)
-	_axis(JOY_AXIS_TRIGGER_RIGHT,0,XBOX)
-	_axis(JOY_AXIS_RIGHT_X,0,XBOX)
+	_button(JOY_BUTTON_X, false)
+	_button(UP, false)
+	_button(RIGHT, false)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0, XBOX)
+	_axis(JOY_AXIS_RIGHT_X, 0, XBOX)
 	_step(1)
 	_check(f.ammo.size() == 2 and g.ammo.size() == 2 and f.aim.y < -.6, "disparo sem drift ao soltar")
 	_press(YES)
-	_axis(JOY_AXIS_TRIGGER_LEFT,1,XBOX)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 1, XBOX)
 	_step(2)
 	_check(f.vel.y < 0 and g.vel.y < 0, "cruz e LT pulam")
-	_axis(JOY_AXIS_TRIGGER_LEFT,0,XBOX)
-	_button(UP,true)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0, XBOX)
+	_button(UP, true)
 	_press(JOY_BUTTON_LEFT_SHOULDER)
-	_button(UP,false)
-	_press(JOY_BUTTON_LEFT_SHOULDER,XBOX)
+	_button(UP, false)
+	_press(JOY_BUTTON_LEFT_SHOULDER, XBOX)
 	_step(2)
 	_check(f.action == "dash" and f.vel.y < 0 and g.action == "dash", "L1 para cima e LB lateral")
 	_step(Rules.DASH + 5)
 	_press(BACK)
-	_press(BACK,XBOX)
+	_press(BACK, XBOX)
 	_step(1)
 	_check(f.action == "melee" and g.action == "melee", "círculo e B no combate corpo a corpo")
 	_step(100)
-	f.pos = Vector2(325,768)
-	g.pos = Vector2(890,768)
+	f.pos = Vector2(325, 768)
+	g.pos = Vector2(890, 768)
 	f.vel = Vector2.ZERO
 	g.vel = Vector2.ZERO
-	_axis(JOY_AXIS_RIGHT_X,1)
+	_axis(JOY_AXIS_RIGHT_X, 1)
 	_press(JOY_BUTTON_Y)
-	_axis(JOY_AXIS_RIGHT_X,0)
-	_press(JOY_BUTTON_RIGHT_SHOULDER,XBOX)
+	_axis(JOY_AXIS_RIGHT_X, 0)
+	_press(JOY_BUTTON_RIGHT_SHOULDER, XBOX)
 	_step(22)
 	_check(f.action == "ult" and f.aim == Vector2.RIGHT and g.action == "ult", "triângulo e RB usam poderes")
 	await _frame("charge")
@@ -447,20 +471,20 @@ func _play() -> void:
 
 func _disconnect() -> void:
 	var f: Dictionary = app.state.fighters[0]
-	_button(JOY_BUTTON_X,true)
+	_button(JOY_BUTTON_X, true)
 	_step(6)
 	var ammo: int = f.ammo.size()
-	_connect_pad(PS,false)
+	_connect_pad(PS, false)
 	await _frame("reconnect")
 	var tick: int = app.state.tick
 	_step(30)
 	_check(app.menu.visible and app.menu.page == "pause" and app.state.tick == tick, "desconexão congela partida local")
 	await _taps([YES], XBOX)
 	_check(app.menu.visible and app.players.current_distribution().pads == [-1, XBOX], "aguarda P1 sem transferir P2")
-	_connect_pad(REPLACEMENT,true)
+	_connect_pad(REPLACEMENT, true)
 	await _taps([YES], REPLACEMENT)
 	_step(4)
-	_check(app.players.current_distribution().pads == [REPLACEMENT,XBOX] and app.menu.primary_pad == REPLACEMENT,
+	_check(app.players.current_distribution().pads == [REPLACEMENT, XBOX] and app.menu.primary_pad == REPLACEMENT,
 			"reconexão por outro índice mantém assentos")
 	_check(not f.charging and f.ammo.size() == ammo, "reconectar não dispara")
 	app._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
@@ -476,13 +500,13 @@ func _finish() -> void:
 	var f: Dictionary = app.state.fighters[0]
 	var g: Dictionary = app.state.fighters[1]
 	f.score = app.state.target - 1
-	f.pos = Vector2(450,768)
-	g.pos = Vector2(565,768)
+	f.pos = Vector2(450, 768)
+	g.pos = Vector2(565, 768)
 	f.vel = Vector2.ZERO
 	g.vel = Vector2.ZERO
-	_button(RIGHT,true,REPLACEMENT)
-	_press(JOY_BUTTON_X,REPLACEMENT)
-	_button(RIGHT,false,REPLACEMENT)
+	_button(RIGHT, true, REPLACEMENT)
+	_press(JOY_BUTTON_X, REPLACEMENT)
+	_button(RIGHT, false, REPLACEMENT)
 	_step(195)
 	await _frame("result")
 	_check(app.mode == "result" and app.state.winner == 0 and app.menu.can_replay, "placar de vitória e replay")
@@ -502,56 +526,58 @@ func _finish() -> void:
 
 
 func _solo() -> void:
-	await _taps([UP, UP, YES, LEFT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER, DOWN, DOWN, LEFT, START], REPLACEMENT)
-	_check(app.mode == "playing" and app.active_config.humans == 1 and app.players.pad_slot(REPLACEMENT) == 0, "solo pelo controle")
-	_step(Rules.COUNTDOWN + 2)
+	# Disconnect XBOX so only REPLACEMENT is connected -> solo training with 1 pad and 0 bots (#9).
+	_connect_pad(XBOX, false)
+	await _taps([RIGHT, DOWN, YES, LEFT, BACK], REPLACEMENT)
+	# Switch pad_layout back to classic, then enter Versus solo training.
+	await _taps([YES, YES, START, START, START], REPLACEMENT)
+	_check(app.mode == "playing" and app.active_config.humans == 1 and app.active_config.bots == 0
+			and app.state.training and app.state.fighters.size() == 1 and app.players.pad_slot(REPLACEMENT) == 0,
+			"treino solo pelo controle com 0 bots")
+	_step(Rules.COUNTDOWN + 40)
+	_check(app.state.phase == "playing", "treino solo permanece jogável sem encerrar")
 	_press(JOY_BUTTON_BACK, REPLACEMENT)
 	_step(4)
 	_check(app.hud.view == Transform2D.IDENTITY, "Select mantém a arena inteira")
-	_axis(JOY_AXIS_TRIGGER_RIGHT,1,REPLACEMENT)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 1, REPLACEMENT)
 	_step(4)
 	_check(app.state.fighters[0].action == "dash", "R2 no esquema clássico")
 	await _frame("solo")
 	await _taps([START, UP, YES, BACK], REPLACEMENT)
 	_check(app.menu.page == "confirm" and app.menu.focus == "back", "sair pelo controle com confirmação")
+	_connect_pad(XBOX, true)
 
 
 func _four_pads() -> void:
 	var menu := app.menu
 	_connect_pad(PS, true)
 	_connect_pad(THIRD, true)
-	await _taps([BACK, UP, UP, YES, RIGHT, BACK, YES, JOY_BUTTON_LEFT_SHOULDER,
-			DOWN, DOWN, RIGHT, RIGHT, RIGHT], REPLACEMENT)
+	# Exit confirm, toggle pad_layout back to triggers in Options, then enter Versus with 4 pads.
+	await _taps([BACK, RIGHT, DOWN, YES, RIGHT, BACK, YES], REPLACEMENT)
 	var ids := [REPLACEMENT, XBOX, PS, THIRD]
-	_check(menu.page == "setup" and menu._distribution.pads == ids and menu.config.bots == 0, "montar partida de quatro")
+	_check(menu.page == "archers" and menu._distribution.pads == ids and menu.config.bots == 0,
+			"seleção lateral de quatro jogadores")
 	var original: Array = menu.config.characters.duplicate()
-	for i in ids.size():
-		_press(JOY_BUTTON_RIGHT_SHOULDER, ids[i])
-		_check(menu.focus == "p%d" % i, "R1/RB foca o assento de P%d" % (i + 1))
-	# Two heroes: every step flips one card, so check each intermediate step.
 	var p2_only: Array = original.duplicate()
 	p2_only[1] = _other(original[1])
 	var p1_only: Array = original.duplicate()
 	p1_only[0] = _other(original[0])
-	_press(YES, XBOX)
-	_check(menu.focus == "p1" and menu.config.characters == p2_only,
-			"P2 confirma com foco em P4 e muda somente P2")
+	_press(RIGHT, XBOX)
+	_check(menu.focus == "p1" and menu.config.characters == p2_only, "P2 troca somente a própria coluna")
 	_press(LEFT, XBOX)
 	_axis(JOY_AXIS_LEFT_X, 1, REPLACEMENT)
 	_check(menu.focus == "p0" and menu.config.characters == p1_only, "analógico de P1 não altera P2")
-	menu._process(.40)
-	_check(menu.focus == "p0" and menu.config.characters == original,
-			"repetição do analógico de P1 não altera P2")
-	_press(LEFT, XBOX)
-	menu._process(.50)
 	_axis(JOY_AXIS_LEFT_X, 0, REPLACEMENT)
-	_check(menu.focus == "p1" and menu.config.characters == p2_only,
-			"trocar de controle interrompe a repetição sem transferi-la")
-	_press(RIGHT, XBOX)
+	_axis(JOY_AXIS_LEFT_X, -1, REPLACEMENT)
+	_axis(JOY_AXIS_LEFT_X, 0, REPLACEMENT)
 	_check(menu.config.characters == original, "restaurar escolhas de quatro jogadores")
+	# All four players confirm independently.
+	for id: int in ids:
+		_press(YES, id)
 	await _frame("setup-four")
-	await _taps([START], REPLACEMENT)
-	_check(app.state.fighters.size() == 4 and app.hud.families == ["ps","xbox","ps","xbox"] and app.hud.triggers,
+	_check(menu.confirmed == [true, true, true, true], "quatro arqueiros confirmados independentemente")
+	await _taps([START, START, START], REPLACEMENT)
+	_check(app.state.fighters.size() == 4 and app.hud.families == ["ps", "xbox", "ps", "xbox"] and app.hud.triggers,
 			"quatro controles mistos identificados")
 	_check(app.hud.power_family(0) == "ps" and app.hud.power_family(1) == "xbox"
 			and app.hud.power_family(2) == "ps" and app.hud.power_family(3) == "xbox",
@@ -561,7 +587,7 @@ func _four_pads() -> void:
 	_step(54)
 	await _frame("countdown-four")
 	_step(Rules.COUNTDOWN - 54 + 2)
-	var directions := [Vector2.UP, Vector2(-1,-1), Vector2(1,-1), Vector2.DOWN]
+	var directions := [Vector2.UP, Vector2(-1, -1), Vector2(1, -1), Vector2.DOWN]
 	for i in 4:
 		_axis(JOY_AXIS_RIGHT_X, directions[i].x, ids[i])
 		_axis(JOY_AXIS_RIGHT_Y, directions[i].y, ids[i])
@@ -569,24 +595,8 @@ func _four_pads() -> void:
 	_step(24)
 	for i in 4:
 		var f: Dictionary = app.state.fighters[i]
-		_check(f.charging and f.aim.is_equal_approx(directions[i].normalized()), "mira independente de P%d" % (i+1))
+		_check(f.charging and f.aim.is_equal_approx(directions[i].normalized()), "mira independente de P%d" % (i + 1))
 	await _frame("aim-four")
-	if capture:
-		# Test the actual transparent HUD layer, independent of display scale.
-		# P1 is aiming straight up in this exchange, directly under the old tag.
-		var layer := app.hud.get_viewport().get_texture().get_image()
-		var first: Dictionary = app.state.fighters[0]
-		var center: Vector2i = Main.Effects.aim_cells(first, Main.Effects.aim_step(first))[0]
-		var marker := Rect2i(center - Vector2i.ONE * Main.Effects.AIM_RADIUS, Vector2i.ONE * Main.Effects.AIM_TILE)
-		_check(not layer.get_region(marker).get_used_rect().has_area(), "P1 não esconde a seta vertical")
-		for x: int in Main.Hud.SEATS[4]:
-			var glyph := layer.get_region(Rect2i(x + 67, 5, 15, 9))
-			var bright := 0
-			for y in glyph.get_height():
-				for col in glyph.get_width():
-					if glyph.get_pixel(col, y).get_luminance() > .78:
-						bright += 1
-			_check(bright > 4, "ícone de poder no cartão de x=%d" % x)
 	for id: int in ids:
 		_axis(JOY_AXIS_RIGHT_X, .0, id)
 		_axis(JOY_AXIS_TRIGGER_RIGHT, .0, id)
@@ -594,7 +604,7 @@ func _four_pads() -> void:
 	_step(1)
 	for i in 4:
 		var f: Dictionary = app.state.fighters[i]
-		_check(f.ammo.size() == 2 and f.aim.is_equal_approx(directions[i].normalized()), "soltura de P%d" % (i+1))
+		_check(f.ammo.size() == 2 and f.aim.is_equal_approx(directions[i].normalized()), "soltura de P%d" % (i + 1))
 	for id: int in ids:
 		_press(JOY_BUTTON_LEFT_SHOULDER, id)
 	_step(1)

@@ -8,7 +8,8 @@ extends SceneTree
 const Game := preload("res://main.gd")
 const Rules := preload("res://sim/rules.gd")
 const DT := 1.0 / 120
-const PAD := 6
+const PAD_PS := 11
+const PAD_XB := 6
 var output := OS.get_environment("TLA_SCREENSHOTS")
 var game: Game
 var failures := 0
@@ -21,7 +22,7 @@ class ShotMenu extends "res://ui/menu.gd":
 	func family(id: int) -> String:
 		if prefs.icons != "auto":
 			return prefs.icons
-		return "xbox" if id in ids else _fallback
+		return "ps" if id == PAD_PS else ("xbox" if id == PAD_XB else _fallback)
 
 
 func _initialize() -> void:
@@ -40,13 +41,14 @@ func _shot(name: String) -> void:
 		print("TLA_SHOT ", file)
 
 
-func _pads(on: bool, family := "xbox") -> void:
+func _pads(list: Array, force_family := "auto", is_combo := false) -> void:
 	var menu: ShotMenu = game.menu
-	menu.ids = [PAD] if on else []
-	menu.prefs.icons = family if on else "auto"
-	menu.using_pad = on
-	menu.last_pad = PAD if on else -1
-	menu.primary_pad = PAD if on else -1
+	menu.combo = is_combo
+	menu.ids = list.duplicate()
+	menu.prefs.icons = force_family
+	menu.using_pad = not list.is_empty() or is_combo
+	menu.last_pad = list[0] if not list.is_empty() else -1
+	menu.primary_pad = menu.last_pad
 	menu._refresh_pads()
 
 
@@ -71,96 +73,80 @@ func _run() -> void:
 	game.menu.prefs.sfx = 0
 	game._apply_preferences(false)
 	var menu: ShotMenu = game.menu
-	_pads(false)
-	await _shot("01-titulo")
-	_pads(true)
-	await _shot("02-titulo-controle")
-	_pads(false)
-	menu.config.merge({"humans":1, "bots":3, "characters":["mizu", "storm", "storm", "mizu"]}, true)
-	_page("setup")
+
+	# 1. Tela inicial — Versus e Co-op (#3)
+	_pads([PAD_PS], "auto", true)
+	_page("title")
+	await _shot("01-titulo-versus-coop-ps")
+
+	# 2. Opções com ícones PlayStation nítidos em 1080p (#1)
+	_pads([PAD_PS], "auto", true)
+	_page("settings")
+	menu.focus = "muted"
+	menu.queue_redraw()
+	await _shot("02-opcoes-icones-ps")
+
+	# 3. Seleção lateral independente de arqueiros — 2 controles (P1 pronto, P2 escolhendo) (#19)
+	_pads([PAD_PS, PAD_XB], "auto", true)
+	menu.config.merge({"humans": 2, "bots": 0, "map": "ice", "mode": "versus",
+			"characters": ["mizu", "storm", "mizu", "storm"]}, true)
+	_page("archers")
+	menu.confirmed = [true, false, false, false]
 	menu.focus = "p1"
-	await _shot("03-montar-partida")
-	menu.focus = "map"
-	for map: String in ["totem", "canopy", "falls", "roots"]:
-		menu.config.map = map
-		menu.queue_redraw()
-		await _shot("03-montar-partida-" + map)
-	menu.config.merge({"humans":2, "bots":0, "map":"totem", "mode":"last"}, true)
-	menu.focus = "map"
-	_pads(true)
-	await _shot("04-montar-partida-dois")
-	_pads(false)
-	menu.config.merge({"humans":1, "bots":3, "map":"moss", "mode":"versus"}, true)
-	_page("settings")
-	await _shot("05-opcoes")
-	_page("guide")
-	await _shot("06-como-jogar")
-	_pads(true, "ps")
-	_page("guide")
-	await _shot("07-como-jogar-controle")
-	_pads(false)
-	_page("settings")
-	_page("test_pad")
-	await _shot("08-testar-sem-controle")
-	_pads(true)
-	_page("settings")
-	_page("test_pad")
-	for e: InputEvent in _probe_events():
-		menu.pad_check.feed(e)
-	await create_timer(.3).timeout
-	await _shot("09-testar-controle")
-	_pads(false)
-	_page("lan")
-	menu.address = "192.168.0.12"
-	await _shot("10-duelo-em-rede")
-	_page("waiting", "Endereços da sala     192.168.0.12   /   100.64.0.7")
-	await _shot("11-aguardando")
-	_pads(true)
-	_page("lan")
-	menu._activate("ip")
-	await _shot("12-teclado-numerico")
-	_pads(false)
-	_page("confirm")
-	await _shot("13-sair")
-	_page("credits")
-	await _shot("14-creditos")
-	# Match overlay with four bots.
-	var config := menu.DEFAULT_MATCH.duplicate(true)
-	config.merge({"map":"moss", "humans":0, "bots":4, "seed":42, "target":3}, true)
-	game._start(config)
+	menu.queue_redraw()
+	await _shot("03-selecao-lateral-dois-controles")
+
+	# 4. Estado "Falta 1 controle" + status exclusivo sem sobreposição com ícone Start (#10)
+	_pads([PAD_PS], "auto", true)
+	menu.config.merge({"humans": 2, "bots": 0, "map": "ice", "mode": "versus"}, true)
+	_page("archers")
+	menu.status = "Conecte os controles ou reduza os jogadores."
+	menu.focus = "go"
+	menu.queue_redraw()
+	await _shot("04-falta-controle-sem-sobreposicao")
+
+	# 5. Seleção lateral em Treino Solo (1 jogador, 0 bots, 1 controle) (#9)
+	_pads([PAD_PS], "auto", true)
+	menu.config.merge({"humans": 1, "bots": 0, "map": "ice", "mode": "versus"}, true)
+	_page("archers")
+	menu.confirmed = [true, false, false, false]
+	menu.focus = "p0"
+	menu.queue_redraw()
+	await _shot("05-selecao-treino-solo")
+
+	# 6. Tela dedicada de Regras da partida (#20)
+	_pads([PAD_PS, PAD_XB], "auto", true)
+	menu.config.merge({"humans": 2, "bots": 1, "map": "ice", "mode": "versus", "target": 5, "difficulty": "normal"}, true)
+	_page("rules")
+	menu.focus = "mode"
+	menu.queue_redraw()
+	await _shot("06-regras-da-partida")
+
+	# 7. Mapa-múndi — Fortaleza de Gelo como único destino ativo no Versus (#5 / #21)
+	_pads([PAD_PS], "auto", true)
+	menu.config.merge({"humans": 1, "bots": 0, "map": "ice", "mode": "versus"}, true)
+	_page("world")
+	menu.focus = "go"
+	menu.queue_redraw()
+	await _shot("07-mapa-mundi-fortaleza-de-gelo")
+
+	# 8. Mapa-múndi — Co-op As Cinco Fendas (#21)
+	_pads([PAD_PS, PAD_XB], "auto", true)
+	menu.config.merge({"humans": 2, "bots": 0, "map": "rift1", "mode": "campaign", "stage": 1, "hardcore": false}, true)
+	_page("world")
+	menu.focus = "go"
+	menu.queue_redraw()
+	await _shot("08-mapa-mundi-coop-fendas")
+
+	# 9. Treino solo em partida na Fortaleza de Gelo (1 jogador, 0 bots, HUD Treino Livre) (#9)
+	var solo_cfg := menu.DEFAULT_MATCH.duplicate(true)
+	solo_cfg.merge({"map": "ice", "humans": 1, "bots": 0, "mode": "versus", "seed": 42}, true)
+	game._start(solo_cfg)
 	game.hud.pad_family = "ps"
-	game.hud.families = ["ps", "xbox"]
-	_advance(60)
-	await _shot("15-contagem")
-	_advance(486)
-	await _shot("16-partida")
-	game.hud.notify_player("A câmera ampla mantém todos os arqueiros à vista.")
-	game._process(DT)
-	await _shot("17-aviso")
-	var guard := 0
-	while game.state.phase != "roundover" and guard < 20000:
-		_advance(1)
-		guard += 1
-	_advance(30)
-	await _shot("18-fim-da-rodada")
-	game._pause()
-	await _shot("19-pausa")
-	menu.hide()
-	game.hud.replay = .42
-	game.hud.queue_redraw()
-	await _shot("20-reprise")
-	game.hud.replay = -1.0
-	menu.hide()
-	game.mode = "result"
-	game.hud.hide()
-	menu.match_state = {"winner":1, "map":"moss", "mode":"versus", "fighters":[
-		{"hero":"mizu", "human":true, "score":2, "kills":4, "catches":1, "stomps":0},
-		{"hero":"storm", "human":false, "score":3, "kills":6, "catches":2, "stomps":1},
-		{"hero":"mizu", "human":false, "score":1, "kills":2, "catches":0, "stomps":2},
-		{"hero":"storm", "human":false, "score":0, "kills":1, "catches":3, "stomps":0}]}
-	menu.can_replay = true
-	_page("result")
-	await _shot("21-resultado")
+	game.hud.families = ["ps"]
+	_advance(Rules.COUNTDOWN + 40)
+	await _shot("09-treino-solo-fortaleza-de-gelo")
+
 	game.free()
 	await create_timer(.4).timeout
 	quit(1 if failures else 0)
@@ -170,33 +156,3 @@ func _advance(ticks: int) -> void:
 	for i in ticks:
 		game._physics_process(DT)
 		game._process(DT)
-
-
-func _probe_events() -> Array:
-	var events := []
-	for code: JoyButton in [JOY_BUTTON_A, JOY_BUTTON_X, JOY_BUTTON_LEFT_SHOULDER]:
-		var e := InputEventJoypadButton.new()
-		e.device = PAD
-		e.button_index = code
-		e.pressed = true
-		events.append(e)
-		var up := e.duplicate()
-		up.pressed = false
-		events.append(up)
-	var hold := InputEventJoypadButton.new()
-	hold.device = PAD
-	hold.button_index = JOY_BUTTON_B
-	hold.pressed = true
-	events.append(hold)
-	for axis: JoyAxis in [JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y]:
-		var m := InputEventJoypadMotion.new()
-		m.device = PAD
-		m.axis = axis
-		m.axis_value = .72 if axis == JOY_AXIS_RIGHT_X else -.7
-		events.append(m)
-	var trigger := InputEventJoypadMotion.new()
-	trigger.device = PAD
-	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
-	trigger.axis_value = .6
-	events.append(trigger)
-	return events
