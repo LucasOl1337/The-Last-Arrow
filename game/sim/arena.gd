@@ -36,9 +36,11 @@ var _fuses := {}
 
 func setup(config: Dictionary) -> void:
 	var humans := clampi(config.get("humans", 1), 0, 4)
-	var count := clampi(humans + maxi(0, config.get("bots", 3)), maxi(2, humans), 4)
+	var bots := maxi(0, config.get("bots", 3))
 	var map_id: String = config.get("map", "moss")
 	var mode: String = config.get("mode", "versus")
+	var training := mode != "campaign" and humans == 1 and bots == 0
+	var count := 1 if training else clampi(humans + bots, maxi(2, humans), 4)
 	var difficulty: String = config.get("difficulty", "normal")
 	var target: int = config.get("target", 5)
 	var seed_value: int = config.get("seed", 1)
@@ -57,7 +59,7 @@ func setup(config: Dictionary) -> void:
 	_runtime.clear()
 	state = {
 		"map": map_id, "level": _map.level, "broken": 0, "mode": mode if mode in ["versus", "headhunter", "last", "campaign"] else "versus",
-		"phase": "countdown", "remaining": 0.0,
+		"training": training, "phase": "countdown", "remaining": 0.0,
 		"target": target if target in [3, 5, 7] else 5, "tick": 0, "round": 0, "winner": -1,
 		"platforms": _map.blocks, "fighters": [], "arrows": [], "chests": [], "echoes": [],
 	}
@@ -92,7 +94,7 @@ func _round() -> void:
 	state.arrows.clear()
 	_chest_ticks = R.FIRST_CHEST
 	_last_stand = -1
-	_chests_left = state.fighters.size() + R.CHEST_BONUS if state.mode == "versus" else -1
+	_chests_left = -1 if state.get("training", false) else (state.fighters.size() + R.CHEST_BONUS if state.mode == "versus" else -1)
 	for f: Dictionary in state.fighters:
 		var slot: int = (f.id + state.round - 1) % _map.starts.size()
 		_spawn(f, _map.starts[slot] * Maps.TILE)
@@ -187,7 +189,8 @@ func step(inputs: Array) -> void:
 	if state.phase == "matchover":
 		return
 	state.tick += 1
-	_phase_ticks -= 1
+	if not (state.get("training", false) and state.phase == "playing"):
+		_phase_ticks -= 1
 	state.remaining = _phase_ticks * DT
 	if state.phase != "playing":
 		for f: Dictionary in state.fighters:
@@ -216,7 +219,8 @@ func step(inputs: Array) -> void:
 			_movement.advance(f, _runtime[f.id], orders[f.id])
 	_crumble()
 	_combat.step()
-	_combat.curtain(R.curtain(state.mode, state.phase, state.remaining))
+	if not state.get("training", false):
+		_combat.curtain(R.curtain(state.mode, state.phase, state.remaining))
 	if state.mode != "last" and _phase_ticks > 0:
 		_chest_ticks -= 1
 		if _chest_ticks == 0:
@@ -242,16 +246,24 @@ func _resolve_wave() -> void:
 
 
 func _respawn() -> void:
+	var training: bool = state.get("training", false)
 	for f: Dictionary in state.fighters:
 		if f.alive:
 			continue
 		f.anim += DT
-		if state.mode != "headhunter" and (not _campaign or f.respawn <= 0.0):
+		if not training and state.mode != "headhunter" and (not _campaign or f.respawn <= 0.0):
 			continue
 		var m: Dictionary = _runtime[f.id]
+		if training and m.respawn <= 0 and f.respawn <= 0.0:
+			m.respawn = R.RESPAWN
+			f.respawn = m.respawn * DT
+			continue
 		m.respawn = maxi(0, m.respawn - 1)
 		f.respawn = m.respawn * DT
 		if m.respawn > 0:
+			continue
+		if training:
+			_spawn(f, _map.starts[0] * Maps.TILE)
 			continue
 		var best := Vector2.ZERO
 		var best_distance := 0.0
@@ -306,6 +318,8 @@ func _chest() -> void:
 
 
 func _score() -> void:
+	if state.get("training", false):
+		return
 	if state.mode == "headhunter":
 		if _phase_ticks > 0:
 			return
