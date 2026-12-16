@@ -168,6 +168,8 @@ func _voice_policy(audio: Mixer) -> void:
 	_check(audio._pool[0].stream == Mixer.CLIPS.mizu_shoot, "Disparo de Mizu usa clipe autoral restaurado")
 	_check(audio._pool[1].stream == Mixer.CLIPS.mizu_dash, "Dash de Mizu usa clipe autoral restaurado")
 	_check(audio._pool[2].stream == Mixer.CLIPS.mizu_melee, "Golpe de Mizu usa clipe autoral restaurado")
+	_check(Mixer.CLIPS.mizu_melee.data != Mixer.CLIPS.mizu_shoot.data,
+			"Ataque básico da espada de Mizu é distinto do som de flecha")
 	_check(audio._pool[3].stream == Mixer.CLIPS.storm_dash, "Dash de Storm Dragon usa clipe autoral restaurado")
 	_check(audio._pool[4].stream == Mixer.CLIPS.storm_melee, "Golpe de Storm Dragon usa clipe autoral restaurado")
 	# Chest spawn emits no sound in versus (visual/sim event only), while chest_open still plays.
@@ -240,7 +242,9 @@ func _run() -> void:
 	_check(audio._music.stream_paused and silence == 0.0, "Volume da música em zero")
 	audio.play("navigate")
 	audio.play("mizu_shoot")
+	audio.play("mizu_melee")
 	audio.play("storm_shoot")
+	audio.play("storm_melee")
 	audio.play("storm_dash")
 	audio.play("jump")
 	audio.play("kill")

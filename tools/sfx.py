@@ -32,13 +32,17 @@ ROOT = Path(__file__).resolve().parent.parent
 TAKES = Path(os.environ.get("TLA_SFX_TAKES", str(ROOT / ".local/sfx_takes")))
 SRC = ROOT / "tools/sfx_src"
 OUT = ROOT / "game/audio/clips/sfx"
+CLIPS_OUT = ROOT / "game/audio/clips"
 RATE = 44100
 
 STYLE = ", crisp punchy video game sound effect, close and dry, no music, no voice"
 
-# Preserved sample cues (prompt, seconds, takes to fetch).
+# Preserved & ElevenLabs sample cues (prompt, seconds, takes to fetch).
 CUES: dict[str, tuple[str, float, int]] = {
 	"kill": ("brutal fatal hit, arrow piercing body with a heavy punchy bass thump and impact crunch", 0.9, 6),
+	"jump": ("short light leather boot footstep push-off on stone floor with subtle swift cloth tunic rustle, agile leap foley, dry realistic foley, no human voice, no grunt, no sigh, no synth, no cartoon boing, no music", 0.5, 6),
+	"mizu_melee": ("sharp fast katana steel sword slash through air, crisp metallic blade cut whoosh with bright keen steel ring, close dry weapon foley, no bow, no arrow, no voice, no music", 0.6, 6),
+	"storm_melee": ("heavy broad steel blade cleave swing through air with crisp low thunder snap and deep metallic swoosh, close dry weapon foley, no voice, no music", 0.6, 5),
 	"count": ("single deep taiko drum hit, punchy", 0.7, 4),
 	"start": ("big taiko drum hit with a cymbal crash and a sharp whoosh, battle start", 1.4, 5),
 	"round": ("short triumphant shakuhachi flute and taiko sting, round won", 2.0, 4),
@@ -48,9 +52,10 @@ CUES: dict[str, tuple[str, float, int]] = {
 	"curtain": ("deep ominous rumble of stone walls closing in, grinding", 2.0, 3),
 }
 
-# Chosen takes for preserved sample cues (bit-exact with tools/sfx_src).
+# Chosen takes for sample SFX banks in game/audio/clips/sfx (bit-exact with tools/sfx_src).
 PICKS: dict[str, list[int]] = {
 	"kill": [1, 2],
+	"jump": [2, 3, 5],
 	"count": [2],
 	"start": [1, 5],
 	"round": [4, 1],
@@ -60,9 +65,18 @@ PICKS: dict[str, list[int]] = {
 	"curtain": [3],
 }
 
-# Final shaping for preserved sample cues.
+# Chosen ElevenLabs takes for authored hero combat clips in game/audio/clips/.
+HERO_CLIP_PICKS: dict[str, tuple[int, str]] = {
+	"mizu_melee": (2, "wav"),
+	"storm_melee": (2, "ogg"),
+}
+
+# Final shaping for sample cues.
 SHAPE: dict[str, dict] = {
 	"kill": {"trim": 0.58, "fade": 0.12, "layers": [("thump", 0.38, 0.28, 150.0, 42.0, 0.085)]},
+	"jump": {"trim": 0.24, "fade": 0.06, "hp": 110.0},
+	"mizu_melee": {"trim": 0.36, "fade": 0.06, "hp": 180.0},
+	"storm_melee": {"trim": 0.45, "fade": 0.08, "hp": 65.0},
 	"count": {"trim": 0.45, "fade": 0.10, "layers": [("thump", 0.25, 0.22, 135.0, 58.0, 0.07)]},
 	"start": {"trim": 1.05, "fade": 0.18, "layers": [("thump", 0.22, 0.28, 135.0, 52.0, 0.09)]},
 	"round": {"trim": 1.25, "fade": 0.22, "hp": 70.0},
@@ -74,7 +88,6 @@ SHAPE: dict[str, dict] = {
 
 # Procedural retro-arcade match cues: cue -> number of variations.
 SYNTH_COUNTS: dict[str, int] = {
-	"jump": 3,
 	"boost": 2,
 	"land_stone": 2,
 	"land_wood": 2,
@@ -95,8 +108,20 @@ SYNTH_COUNTS: dict[str, int] = {
 }
 
 
+def _elevenlabs_key() -> str:
+	key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+	if key:
+		return key
+	helper = Path.home() / ".agents/skills/elevenlabs-voz/scripts"
+	if helper.is_dir():
+		sys.path.insert(0, str(helper))
+		import elevenlabs_tts  # type: ignore
+		return elevenlabs_tts.api_key()
+	raise KeyError("ELEVENLABS_API_KEY")
+
+
 def fetch(names: list[str]) -> None:
-	key = os.environ["ELEVENLABS_API_KEY"]
+	key = _elevenlabs_key()
 	jobs = []
 	for name in names or CUES:
 		prompt, seconds, count = CUES[name]
@@ -133,6 +158,8 @@ def pick() -> None:
 	for name, takes in PICKS.items():
 		for n in takes:
 			shutil.copyfile(TAKES / f"{name}_{n}.mp3", SRC / f"{name}_{n}.mp3")
+	for name, (n, _ext) in HERO_CLIP_PICKS.items():
+		shutil.copyfile(TAKES / f"{name}_{n}.mp3", SRC / f"{name}_{n}.mp3")
 
 
 def decode(path: Path) -> np.ndarray:
@@ -317,23 +344,6 @@ def _finalize(x: np.ndarray, fade_in: float = 0.0015, fade_out: float = 0.025,
 # ---------------------------------------------------------------------------
 # Individual procedural cue recipes (retro-arcade / TowerFall aesthetic)
 # ---------------------------------------------------------------------------
-
-def _synth_jump(idx: int) -> np.ndarray:
-	"""Crisp, agile arcade jump: soft boot push + warm rising air-fwip (ZERO voice)."""
-	rng = np.random.default_rng(1001 + idx * 97)
-	scale = [0.96, 1.00, 1.05][idx]
-	t = _t(0.16)
-	# Warm upward pitch glide (triangle + sine blend, clean retro-arcade feel)
-	tone = (0.72 * _sweep(t, 195 * scale, 470 * scale, curve=0.65, wave="sine")
-			+ 0.28 * _sweep(t, 390 * scale, 820 * scale, curve=0.70, wave="tri"))
-	tone = _fft_band(tone, 140.0, 1500.0, order=2) * _env(t, 0.003, 0.052, 1.25)
-	# Soft boot tap push-off
-	push = _fft_band(rng.standard_normal(len(t)), 240.0, 920.0, order=2) * _env(t, 0.001, 0.018)
-	# Airy cloth swish rising with the leap
-	air = _swept_noise(t, 650 * scale, 2400 * scale, 420.0, rng, curve=0.8) * _env(t, 0.006, 0.058)
-	out = 0.72 * tone + 0.34 * push + 0.30 * air
-	return _finalize(out, fade_in=0.0012, fade_out=0.030, hp=110.0, drive=1.15)
-
 
 def _synth_boost(idx: int) -> np.ndarray:
 	"""Energetic super-jump / wall-boost leap: punchy kick + wide upward air surge."""
@@ -638,7 +648,6 @@ def _synth_crack(idx: int) -> np.ndarray:
 
 
 SYNTH_RECIPES = {
-	"jump": _synth_jump,
 	"boost": _synth_boost,
 	"land_stone": _synth_land_stone,
 	"land_wood": _synth_land_wood,
@@ -666,6 +675,13 @@ def encode(path: Path, x: np.ndarray) -> None:
 			"-map_metadata", "-1", str(path)], input=pcm, check=True)
 
 
+def encode_wav(path: Path, x: np.ndarray) -> None:
+	pcm = (np.clip(x, -1, 1) * 32767).astype("<i2").tobytes()
+	subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+			"-c:a", "pcm_s16le", "-fflags", "+bitexact", "-flags:a", "+bitexact",
+			"-map_metadata", "-1", str(path)], input=pcm, check=True)
+
+
 def build() -> None:
 	OUT.mkdir(parents=True, exist_ok=True)
 	wanted = {f"{name}_{i + 1}.ogg" for name, takes in PICKS.items() for i in range(len(takes))}
@@ -681,6 +697,14 @@ def build() -> None:
 			_, x = build_one(name, n)
 			encode(OUT / f"{name}_{i + 1}.ogg", x)
 			print(f"{name}_{i + 1}.ogg  {len(x) / RATE:.2f} s  [sample]")
+	for name, (n, ext) in HERO_CLIP_PICKS.items():
+		_, x = build_one(name, n)
+		target = CLIPS_OUT / f"{name}.{ext}"
+		if ext == "wav":
+			encode_wav(target, x)
+		else:
+			encode(target, x)
+		print(f"{target.name}  {len(x) / RATE:.2f} s  [hero-sample]")
 	for name, count in SYNTH_COUNTS.items():
 		recipe = SYNTH_RECIPES[name]
 		for i in range(count):

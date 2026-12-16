@@ -135,9 +135,9 @@ const FAMILIES := {
 const GAIN := {
 	"mizu_shoot": 16.5, "storm_shoot": -10.5,
 	"mizu_dash": -16.5, "storm_dash": -11.5,
-	"mizu_melee": -12.0, "storm_melee": -17.0,
+	"mizu_melee": -12.0, "storm_melee": -12.0,
 	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0,
-	"jump": -17.5, "boost": -14.5,
+	"jump": -15.5, "boost": -14.5,
 	"land_stone": -21.5, "land_wood": -21.0, "land_ice": -20.5,
 	"impact": -16.5, "impact_stone": -16.5, "impact_wood": -16.0, "impact_ice": -15.5,
 	"pickup": -16.0, "catch": -11.0, "clash": -11.5, "parry": -11.5,

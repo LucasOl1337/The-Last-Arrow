@@ -113,8 +113,14 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	var distance := d.length()
 	var stats: Dictionary = R.HEROES[f.hero]
 	var visible := grid.clear_line(f.pos, rival.pos) and not _across_curtain(world, f.pos, rival.pos)
+	var recast := _recast_echo(world, f, m, rival)
+	if not recast.is_zero_approx():
+		input.aim = recast
+		input.ult = true
+		next_ult = elapsed + 1200
+		return input
 	var special := Vector2.ZERO
-	if elapsed >= next_ult and f.ult_cd <= 0.0 and visible:
+	if elapsed >= next_ult and f.ult_cd <= 0.0 and m.get("echo_armed", 0) <= 0 and visible:
 		special = _special(f, rival, d, stats)
 	if not special.is_zero_approx():
 		input.aim = special
@@ -137,6 +143,21 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 			input.shoot = true
 			input.shoot_held = true
 	return input
+
+
+func _recast_echo(world: Dictionary, f: Dictionary, m: Dictionary, rival: Dictionary) -> Vector2:
+	if f.hero != "mizu" or m.get("echo_armed", 0) <= 0 or m.ult >= 0:
+		return Vector2.ZERO
+	for e: Dictionary in world.get("echoes", []):
+		if e.owner != f.id or e.delay <= 0.0:
+			continue
+		var ed := Maps.delta(e.pos, rival.pos)
+		var dist := ed.length()
+		if dist > 1.0 and dist <= R.ECHO_RANGE + 24.0 and grid.clear_line(e.pos, rival.pos):
+			return ed.normalized()
+		if e.delay <= 0.35 and dist > 1.0 and dist <= R.ECHO_RANGE + 140.0:
+			return ed.normalized()
+	return Vector2.ZERO
 
 
 func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -> Vector2:
@@ -424,7 +445,7 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			push = -inward
 		if push * inward < 0.0 and room < 280.0:
 			input.jump = false
-	if input.get("ult", false) and f.hero == "mizu":
+	if input.get("ult", false) and f.hero == "mizu" and m.get("echo_armed", 0) <= 0:
 		var lunge: float = R.direction(input, "aim").x * stats.range
 		if lunge * inward < 0.0 and absf(lunge) > room - 20.0:
 			input.erase("ult")

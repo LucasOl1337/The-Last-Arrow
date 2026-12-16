@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4106
+const VERSION := 0x544c4107
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -119,6 +119,7 @@ func _fighter(f: Dictionary, slot: int) -> Dictionary:
 	result["pos"] = _position(f)
 	result["vel"] = _vector(f.get("vel", Vector2.ZERO), 4096.0)
 	result["facing"] = 1 if _number(int(f.get("facing", 1) > 0), 1) else -1
+	result["wall"] = _number(f.get("wall", 0), 1, -1)
 	result["aim"] = _vector(f.get("aim", Vector2.ZERO), 1.0)
 	result["half"] = _choice(f.get("half"), [Rules.HALF, Rules.LOW])
 	result["action"] = _choice(f.get("action"), ACTIONS)
@@ -153,7 +154,7 @@ func _echo(e: Dictionary) -> Dictionary:
 	return {
 		"pos": _position(e), "owner": _number(e.get("owner", 0), 1),
 		"aim": _vector(e.get("aim", Vector2.ZERO), 1.0),
-		"delay": _float(e.get("delay", 0.0), 0.0, 2.0), "age": _float(e.get("age", 0.0), 0.0, 2.0),
+		"delay": _float(e.get("delay", 0.0), 0.0, 6.0), "age": _float(e.get("age", 0.0), 0.0, 6.0),
 	}
 
 

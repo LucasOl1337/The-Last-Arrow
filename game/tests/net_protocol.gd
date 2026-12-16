@@ -74,6 +74,20 @@ func _validation() -> void:
 	body.events[0].cause = "arrow"
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Só a cortina mata sem autor")
 	body.events = []
+	state.fighters[0].wall = -1
+	state.fighters[1].wall = 1
+	state.echoes = [
+		{"pos": Vector2(400, 500), "owner": 0, "aim": Vector2.RIGHT, "delay": 4.9, "age": 0.1},
+		{"pos": Vector2(600, 500), "owner": 1, "aim": Vector2.LEFT, "delay": 0.0, "age": 5.15},
+	]
+	var echo_snap := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
+	_check(not echo_snap.is_empty() and echo_snap.state.fighters[0].wall == -1 and echo_snap.state.fighters[1].wall == 1
+			and echo_snap.state.echoes.size() == 2 and is_equal_approx(echo_snap.state.echoes[0].delay, 4.9)
+			and is_equal_approx(echo_snap.state.echoes[1].age, 5.15),
+			"Snapshot preserva apoio na parede e janela de 5 s da sombra")
+	state.echoes.clear()
+	state.fighters[0].wall = 0
+	state.fighters[1].wall = 0
 	state.fighters[1].ammo.resize(7)
 	_check(wire.encode(Protocol.SNAPSHOT, 1, body).is_empty(), "Aljava acima do limite")
 	state.fighters[1].ammo.clear()
