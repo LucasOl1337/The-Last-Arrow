@@ -186,7 +186,13 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 				var count: int = clips.jump.size()
 				frame = mini(count - 2, int(t * 16.0)) if action == "jump" else count - 1
 		"crouch":
-			frame = mini(clips.crouch.size() - 1, int(t * 16.0))
+			var count: int = clips.crouch.size()
+			if count >= 3 and t >= 0.08:
+				frame = 1 + (int((t - 0.08) * 3.0) % (count - 1))
+			else:
+				frame = mini(count - 1, int(t * 16.0))
+		"wall":
+			frame = int(t * 6.0) % clips.wall.size()
 		"aim":
 			frame = mini(clips.aim.size() - 1, int(t * 28.0))
 			if id == "storm" and t > 0.23:
@@ -244,19 +250,14 @@ func _fighter(f: Dictionary) -> void:
 		left = f.vel.x < 0
 	elif action in ["aim", "shoot", "melee", "ult"] and absf(f.aim.x) > 0.01:
 		left = f.aim.x < 0
-	var wall := wall_slide(f, _state.get("platforms", []))
-	var frame := _pose(f, action, t, left)
+	var wall := wall_contact(f, action, _state.get("platforms", []))
 	if wall != 0:
-		var clips: Dictionary = Art.CLIPS[id]
-		var key := "jump_left" if wall < 0 and clips.has("jump_left") else "jump"
-		frame = clips[key][0]
-		left = wall < 0
+		action = "wall"
+		left = wall > 0
+	var frame := _pose(f, action, t, left)
 	var flip: bool = left and not Art.CLIPS[id].has("idle_left")
-	# Crouch poses are baked at the low height. Other actions under a low ceiling
-	# drop whole rows instead of resampling, so the pixels stay square.
+	# Crouch poses are authored at low height with natural proportions — never squash vertically.
 	var squash := 1.0
-	if action != "crouch" and f.half.y < R.HALF.y and frame[5] > 0:
-		squash = maxf(1.0, roundf(frame[5] * f.half.y / R.HALF.y)) / frame[5]
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = TEXTURES[id]
@@ -274,9 +275,8 @@ func _fighter(f: Dictionary) -> void:
 	# player and hero, including new ones. The rim mask stays off: a second edge made
 	# the outline 2 px thick. Players are told apart by the HUD and name tags.
 	var rim := Color.TRANSPARENT
-	var wall_shift := Vector2(wall * 2.0 * _texel, 0.0)
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
-		var at := _snap(feet) + wall_shift
+		var at := _snap(feet)
 		# Mizu and Storm dash frames already include their motion trails.
 		if action == "ult" and id != "mizu":
 			_aura(at, f, t, accent)
@@ -412,22 +412,38 @@ func _draw_sparks() -> void:
 			_dot(_snap(p), s.size, s.tone)
 
 
+## Authoritative wall-cling side (-1 left wall, 1 right wall, 0 none) when airborne
+## and not locked into an attack or dodge. Reads `f.wall` from the simulation snapshot
+## when available, falling back to a geometry probe for legacy snapshots.
+static func wall_contact(f: Dictionary, action: String, platforms: Array) -> int:
+	if not f.get("alive", false) or f.get("grounded", true):
+		return 0
+	if action not in ["jump", "fall"]:
+		return 0
+	var vy: float = f.get("vel", Vector2.ZERO).y
+	if f.has("wall"):
+		var w: int = int(f.get("wall", 0))
+		return w if w != 0 and vy >= -40.0 else 0
+	return wall_slide(f, platforms)
+
+
 ## Non-zero (-1 left, 1 right) when the archer is pressing against a solid wall
 ## during a controlled descent, distinguishing wall-slide from free fall.
 static func wall_slide(f: Dictionary, platforms: Array) -> int:
-	if not f.get("alive", false) or f.get("grounded", true) or f.get("action", "") != "fall":
+	if not f.get("alive", false) or f.get("grounded", true) or f.get("action", "") not in ["jump", "fall"]:
 		return 0
 	var vy: float = f.get("vel", Vector2.ZERO).y
-	if vy <= 1.0 or vy > 156.0:
+	if vy < -40.0 or vy > 220.0:
 		return 0
-	var side: int = 1 if f.get("facing", 1) >= 0 else -1
+	var first: int = 1 if f.get("facing", 1) >= 0 else -1
 	var pos: Vector2 = f.pos
 	var half: Vector2 = f.half
-	var probe := Rect2(pos + Vector2(side * (half.x + 1.5) - 1.5, -half.y + 8.0), Vector2(3.0, maxf(8.0, half.y * 2.0 - 16.0)))
-	for r: Rect2 in platforms:
-		# Ignore thin one-way ledges and check actual vertical wall faces.
-		if r.size.y >= 40.0 and r.intersects(probe):
-			return side
+	for side: int in [first, -first]:
+		var probe := Rect2(pos + Vector2(side * (half.x + 1.5) - 1.5, -half.y + 8.0), Vector2(3.0, maxf(8.0, half.y * 2.0 - 16.0)))
+		for r: Rect2 in platforms:
+			# Ignore thin one-way ledges and check actual vertical wall faces.
+			if r.size.y >= 40.0 and r.intersects(probe):
+				return side
 	return 0
 
 

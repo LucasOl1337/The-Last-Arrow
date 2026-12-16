@@ -5,8 +5,8 @@ extends SceneTree
 class Preview extends "res://ui/palette.gd":
 	const Cast := preload("res://render/cast.gd")
 	const Rules := preload("res://sim/rules.gd")
-	const Actions := ["idle", "run", "jump", "fall", "crouch", "aim", "shoot", "dash", "melee", "ult", "death"]
-	const Titles := ["Repouso", "Corrida", "Salto", "Queda", "Agachar", "Mira", "Disparo", "Esquiva", "Golpe", "Poder", "Derrota"]
+	const Actions := ["idle", "run", "jump", "fall", "crouch", "wall", "aim", "shoot", "dash", "melee", "ult", "death"]
+	const Titles := ["Repouso", "Corrida", "Salto", "Queda", "Agachar", "Parede", "Mira", "Disparo", "Esquiva", "Golpe", "Poder", "Derrota"]
 	const Rates := [.25, .5, 1.0]
 	const Dirs := ["Direita", "Diagonal inferior direita", "Baixo", "Diagonal inferior esquerda",
 			"Esquerda", "Diagonal superior esquerda", "Cima", "Diagonal superior direita"]
@@ -62,6 +62,7 @@ class Preview extends "res://ui/palette.gd":
 		var length := seq.size() / 16.0
 		match Actions[action]:
 			"idle": length = seq.size() / 5.0
+			"wall": length = seq.size() / 6.0
 			"run": length = 172.0 / stats.run
 			"jump", "fall": length = seq.size() / (17.0 if clips.has("fall") else 16.0)
 			"aim": length = seq.size() / 28.0

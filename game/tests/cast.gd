@@ -7,7 +7,7 @@ const Effects = preload("res://render/effects.gd")
 const PixelScreen = preload("res://render/pixel_screen.gd")
 const R = preload("res://sim/rules.gd")
 const HEROES := R.ROSTER
-const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "death"]
+const ACTIONS := ["idle", "run", "jump", "fall", "aim", "shoot", "dash", "melee", "ult", "crouch", "wall", "death"]
 var failures := 0
 var checks := 0
 
@@ -49,16 +49,22 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 128 * Cast.Art.DENSITY, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [174, 218][id], "Total de poses de " + hero)
+	_check(total == [182, 226][id], "Total de poses de " + hero)
+	_check(clips.has("wall") and clips.wall.size() >= 2, hero + " deve ter animação dedicada de parede")
+	if clips.has("idle_left"):
+		_check(clips.has("wall_left") and clips.wall_left.size() >= 2, hero + " deve ter wall_left dedicado")
+	_check(clips.crouch.size() >= 3, hero + " deve ter animação legítima de agache multi-frame")
+	_check(clips.crouch[-1][3] < clips.idle[0][3] and clips.crouch[-1][3] >= int(clips.idle[0][3] * 0.72),
+			hero + " agache deve ser mais baixo por postura natural sem achatamento extremo")
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
 			for t: float in [0.0, 0.47, 0.99]:
 				var frame := Cast._pose(actor, action, t, left)
 				_check(frame.size() == 6, hero + " na pose " + action)
-				if action in ["run","idle","aim"]:
-					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés")
-				if action in ["jump", "fall"]:
+				if action in ["run","idle","aim","crouch"]:
+					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés em " + action)
+				if action in ["jump", "fall", "wall"]:
 					_check(frame[3] > 30 * Cast.Art.DENSITY, hero + " precisa aparecer de corpo inteiro no ar")
 			if action in ["aim","shoot"]:
 				for j in 5:
@@ -188,6 +194,17 @@ func _run() -> void:
 	_check(Cast._wraps(Vector2(800,400)).size() == 1, "Sem duplicação no centro")
 	_check(Cast._wraps(Vector2(0,400)).has(Vector2(1600,400)), "Borda horizontal")
 	_check(Cast._wraps(Vector2(1599,899)).has(Vector2(-1,-1)), "Canto oposto")
+	# Authoritative f.wall triggers dedicated wall pose when airborne, never when grounded or dashing.
+	var wall_left_f := {"alive": true, "grounded": false, "action": "fall", "vel": Vector2(0, 80), "wall": -1}
+	var wall_right_f := {"alive": true, "grounded": false, "action": "fall", "vel": Vector2(0, 80), "wall": 1}
+	var wall_ground_f := {"alive": true, "grounded": true, "action": "idle", "vel": Vector2.ZERO, "wall": -1}
+	_check(Cast.wall_contact(wall_left_f, "fall", []) == -1, "wall_contact deve ler f.wall == -1")
+	_check(Cast.wall_contact(wall_right_f, "fall", []) == 1, "wall_contact deve ler f.wall == 1")
+	_check(Cast.wall_contact(wall_ground_f, "idle", []) == 0, "wall_contact não ativa no chão")
+	_check(Cast.wall_contact(wall_left_f, "dash", []) == 0, "wall_contact não sobrescreve dash")
+	var mizu_crouch_start := Cast._pose(_actor(0, "crouch", Vector2.ZERO, 1), "crouch", 0.01, false)
+	var mizu_crouch_hold := Cast._pose(_actor(0, "crouch", Vector2.ZERO, 1), "crouch", 0.25, false)
+	_check(mizu_crouch_start != mizu_crouch_hold, "crouch deve transicionar da entrada para a pose agachada")
 	var capture := "--capture" in OS.get_cmdline_user_args()
 	if capture:
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://../.local/cast"))

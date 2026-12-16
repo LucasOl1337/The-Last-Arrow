@@ -2,7 +2,7 @@
 """Bake the archers as HD 2x (+20%) pixel art on the 1920x1080 arena canvas.
 
 Reads the large sheets from tools/cast.mjs (game/art/cast + game/render/cast_atlas.gd)
-plus the procedural HD Mizu clips from tools/mizu_hd.py (idle, walk, aim, shoot),
+plus the custom HD source clips from tools/cast_src/ (manifest.json: idle, walk, crouch, wall),
 and writes game/art/cast_px/<hero>.png and game/art/cast_px/atlas.gd.
 Each sheet holds the colors above a matching 1 px rim mask.
 
@@ -14,17 +14,17 @@ deterministic: the same sources always give the same bytes.
 """
 
 import argparse
+import json
 import re
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-import mizu_hd
-
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_TABLE = ROOT / "game/render/cast_atlas.gd"
 SOURCE_ART = ROOT / "game/art/cast"
+CUSTOM_SRC = ROOT / "tools/cast_src"
 OUT = ROOT / "game/art/cast_px"
 HEROES = ["mizu", "storm"]
 
@@ -34,9 +34,6 @@ UNIT = 0.6 * DENSITY
 SCALE_BOOST = 1.2
 SPRITE_HEIGHT = 72.0 * SCALE_BOOST
 HEIGHTS = {"mizu": 79.0, "storm": 71.0}
-# Visual crouch height scaled +20% to match standing archers (simulation rules.gd LOW stays 19).
-LOW_HALF = 19.0 * SCALE_BOOST
-SQUASHED_CROUCH = {"mizu", "storm"}
 SHEET_WIDTH = 1024
 # Share of a cell the source must fill to become a pixel, and the weaker share
 # that still keeps a thin bow or arrow connected between two solid pixels.
@@ -445,12 +442,8 @@ def pack(sprites: list) -> tuple:
 	return spots, y + shelf
 
 
-def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
-	style = STYLE[hero]
-	pal = Palette(style)
-	ink = hex_rgb(style["ink"])
-	src = np.array(Image.open(SOURCE_ART / f"{hero}.png").convert("RGBA"))
-	src = src[:src.shape[0] // 2]
+def prepare_layer(src: np.ndarray, pal: Palette, style: dict) -> tuple[np.ndarray, np.ndarray]:
+	"""Classify source pixels into coverage weight and palette shade index."""
 	seen = src[..., 3] > 0
 	opaque = src[..., 3] >= 128
 	light = np.zeros(src.shape[:2])
@@ -463,24 +456,69 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 	weight = src[..., 3] / 255.0 * np.where(line, LINE_WEIGHT, 1.0)
 	index = np.full(src.shape[:2], -1)
 	index[seen & ~line] = pal.index(src[seen & ~line][:, :3])
+	return weight, index
+
+
+def load_custom(hero: str) -> dict:
+	manifest_path = CUSTOM_SRC / "manifest.json"
+	if not manifest_path.exists():
+		return {}
+	data = json.loads(manifest_path.read_text())
+	return data.get(hero, {})
+
+
+def bake_custom_frame(path: Path, entry: dict, pal: Palette, style: dict, ink: np.ndarray,
+		grounded_feet: bool) -> tuple:
+	"""Bake one custom HD source PNG through the same palette + 1 px outline pipeline."""
+	img = np.array(Image.open(path).convert("RGBA"))
+	h, w = img.shape[:2]
+	ax_raw = int(entry["ax"])
+	if entry.get("flip_x", False):
+		img = img[:, ::-1].copy()
+		ax_raw = w - ax_raw
+	# Pad by 2 px transparent border so edge line detection treats sprite boundaries cleanly.
+	pad = 2
+	padded = np.zeros((h + pad * 2, w + pad * 2, 4), np.uint8)
+	padded[pad:pad + h, pad:pad + w] = img
+	weight, index = prepare_layer(padded, pal, style)
+	ax = ax_raw + pad
+	ay = int(entry["ay"]) + pad
+	sc = float(entry["scale"])
+	frame = [0, 0, padded.shape[1], padded.shape[0], ax, ay]
+	rgba, rim, anchor = trim(*convert(weight, index, frame, sc, sc, pal, ink))
+	if grounded_feet:
+		# Standing/crouching clips rest directly on the floor line (anchor y = h - 1).
+		anchor[1] = rgba.shape[0] - 1
+	return rgba, rim, anchor
+
+
+def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
+	style = STYLE[hero]
+	pal = Palette(style)
+	ink = hex_rgb(style["ink"])
+	src = np.array(Image.open(SOURCE_ART / f"{hero}.png").convert("RGBA"))
+	src = src[:src.shape[0] // 2]
+	weight, index = prepare_layer(src, pal, style)
 	scale = UNIT * SPRITE_HEIGHT / HEIGHTS[hero]
-	procedural = mizu_hd.generate_mizu_clips() if hero == "mizu" else {}
+	custom = load_custom(hero)
+	ordered_names = list(clips.keys()) + [k for k in custom.keys() if k not in clips]
 	sprites, keys, cache = [], [], {}
-	for name, seq in clips.items():
-		if name in procedural:
-			for rgba, rim, anchor in procedural[name]:
+	for name in ordered_names:
+		if name in custom:
+			grounded_feet = not name.startswith("wall")
+			for entry in custom[name]:
+				rgba, rim, anchor = bake_custom_frame(
+					CUSTOM_SRC / hero / entry["file"], entry, pal, style, ink, grounded_feet)
 				keys.append((name, len(sprites)))
 				sprites.append((rgba, rim, anchor))
 			continue
+		seq = clips[name]
 		strip = ("red", "ghost") if hero == "mizu" and name.startswith("ult") else ()
 		for frame in seq:
-			sy = scale
-			if name.startswith("crouch") and hero in SQUASHED_CROUCH:
-				sy = UNIT * LOW_HALF * 2.36 / (frame[3] - 4.0)
-			key = (tuple(frame), round(sy, 6), strip)
+			key = (tuple(frame), round(scale, 6), strip)
 			if key not in cache:
 				cache[key] = len(sprites)
-				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink, strip)))
+				sprites.append(trim(*convert(weight, index, frame, scale, scale, pal, ink, strip)))
 			keys.append((name, cache[key]))
 	spots, half = pack(sprites)
 	atlas = np.zeros((half * 2, SHEET_WIDTH, 4), np.uint8)
@@ -538,7 +576,7 @@ def contact(hero: str, table: dict, atlas: np.ndarray, half: int, colors: np.nda
 
 
 def write_table(tables: dict) -> None:
-	lines = ["# Generated by tools/cast_px.py from game/render/cast_atlas.gd and tools/mizu_hd.py.",
+	lines = ["# Generated by tools/cast_px.py from game/render/cast_atlas.gd and tools/cast_src/.",
 		f"# One entry per frame in HD {DENSITY}x arena pixels: x, y, w, h, anchor x, anchor y.",
 		"# The anchor is the point under the soles. The rim mask fills the lower half of each sheet.",
 		"extends RefCounted", "", f"const DENSITY := {DENSITY}", "", "const CLIPS := {"]
