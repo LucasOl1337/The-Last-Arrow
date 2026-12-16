@@ -404,7 +404,7 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
 		var speed: float = absf(dir.x) * stats.dash
 		# A dodge ends at no more than the run speed, then eases off in the air.
-		var travel := speed * R.DASH * R.DT + _glide(minf(speed, stats.run), R.AIR_DRAG)
+		var travel := R.dash_travel(speed) + _glide(minf(speed, stats.run), R.AIR_DRAG)
 		if not _clear(x + signf(dir.x) * travel, f.half.x):
 			if _clear(x - signf(dir.x) * travel, f.half.x):
 				input.move = Vector2(-dir.x, dir.y)

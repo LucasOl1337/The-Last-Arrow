@@ -79,6 +79,8 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			m.steer_lock = 14 if rebound else 8
 			f.vel.x = stats.dash * 0.76 * (-m.dash_x if rebound else m.dash_x)
 			_jump(f, m, stats, true)
+	elif dash and m.dash > 0 and not m.boost and m.dash_age > R.DASH_CHORD:
+		_cancel_dash(f, m)
 
 	if m.ult >= 0 and f.hero == "mizu" and m.ult < stats.impact + R.LUNGE:
 		f.vel = f.aim * (stats.range / (R.LUNGE * R.DT)) if m.ult >= stats.impact else Vector2.ZERO
@@ -139,7 +141,9 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 	m.air_dash = false
 	m.steer_lock = 0
 	m.jump_cut = false
-	f.vel = dir * stats.dash
+	f.vel = dir * stats.dash * R.DASH_BURST
+	if f.vel.y < 0.0:
+		f.vel.y *= R.DASH_LIFT
 	f.invuln = maxf(f.invuln, R.DASH * R.DT)
 	f.dash_cd = R.DASH_CD
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
@@ -147,10 +151,12 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 
 ## More dodge buttons pressed with the first one, or a moment after it,
 ## make the same dodge travel further. Only the first DASH ticks catch arrows.
+## The speed fades every tick over the whole dodge, stretch included.
 func _stretch_dash(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	if m.dash <= 0 or m.boost:
 		return
 	m.dash_age += 1
+	f.vel *= R.dash_decay(R.DASH + m.dash_long)
 	if m.dash_age > R.DASH_CHORD:
 		return
 	var extra: int = (R.dodge_buttons(input) - 1) * R.DASH_EXTRA
@@ -168,8 +174,20 @@ func _end_dash(f: Dictionary, stats: Dictionary, move: Vector2) -> void:
 	if is_zero_approx(move.x) or signf(move.x) != signf(f.vel.x):
 		f.vel.x = 0.0
 	else:
-		f.vel.x = clampf(f.vel.x, -run, run)
+		f.vel.x = signf(f.vel.x) * run
 	f.vel.y = clampf(f.vel.y, -run, run)
+
+
+## A dodge cancelled by a fresh press keeps its speed, which then eases off
+## like any jump or run. It stops catching arrows at once and only the dodge's
+## own protection goes; the next dodge waits DASH_REST.
+func _cancel_dash(f: Dictionary, m: Dictionary) -> void:
+	var protection := maxi(0, R.DASH - m.dash_age) * R.DT
+	if f.invuln <= protection + 0.000001:
+		f.invuln = 0.0
+	m.dash = 0
+	m.dash_long = 0
+	f.dash_cd = minf(f.dash_cd, R.DASH_REST)
 
 
 func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:

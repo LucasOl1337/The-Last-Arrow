@@ -28,7 +28,20 @@ const MAX_AMMO := 6
 const CHEST_REACH := Vector2(17.0 + 22.0 * 43.3 / 52.0, 32.0 + 14.0 * 36.7 / 38.0)
 const HALF := Vector2(17, 32)
 const LOW := Vector2(17, 19)
-const DASH := 18
+## A dodge lasts DASH ticks, a third of a second like the classic arena
+## archers. It bursts out at DASH_BURST times the hero's dash speed and fades
+## by the same factor every tick down to DASH_FADE times on its last tick, so
+## most of the distance comes at the start and the end eases into a fall. A
+## dodge upward rises higher than a jump (see DASH_LIFT). A fresh dodge press
+## once DASH_CHORD ticks have passed cancels it, keeping its speed but ending
+## the catch and the protection; the next dodge is then ready after DASH_REST.
+const DASH := 40
+const DASH_BURST := 1.3
+const DASH_FADE := 0.2
+const DASH_REST := 0.42
+## The upward part of a dodge is this much stronger, so a dodge straight up
+## climbs clearly higher than a jump, as far as a dodge forward carries.
+const DASH_LIFT := 1.4
 ## Movement, tuned toward the classic arena archers: firm, short and precise.
 ## On ordinary floor the run reaches full speed in RUN_TICKS ticks, letting go
 ## stops it in STOP_TICKS and a reversal drops the old direction at once.
@@ -54,7 +67,8 @@ const WALL_KICK := 510.0
 ## Ticks a jump is still accepted after leaving a ledge, and kept before landing.
 const COYOTE := 8
 const BUFFER := 8
-const DASH_CD := 0.60
+## Time from the start of one dodge to the next: the dodge, then DASH_REST.
+const DASH_CD := DASH * DT + DASH_REST
 const ULT_CD := 10.0
 const ECHO_DELAY := 60
 const ECHO_TRAVEL := 26
@@ -83,7 +97,7 @@ const BOW_LOW := 30.0
 ## Each extra dodge button held with the first one stretches the dodge by
 ## this many ticks, up to four buttons. Presses that land within
 ## DASH_CHORD ticks of the first one still count.
-const DASH_EXTRA := 8
+const DASH_EXTRA := 10
 const DASH_CHORD := 8
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
@@ -141,6 +155,22 @@ static func arrow_velocity(f: Dictionary) -> Vector2:
 ## The part of the archer's movement a free-aimed shot carries.
 static func carried(f: Dictionary) -> Vector2:
 	return (f.vel * HEROES[f.hero].inherit).limit_length(INHERIT_CAP)
+
+
+## Factor the dodge speed keeps every tick, for a dodge of this many ticks.
+static func dash_decay(ticks: int) -> float:
+	return pow(DASH_FADE / DASH_BURST, 1.0 / maxi(1, ticks - 1))
+
+
+## Distance a dodge of this hero dash speed covers on open ground.
+static func dash_travel(speed: float, ticks := DASH) -> float:
+	var decay := dash_decay(ticks)
+	var step := speed * DASH_BURST * DT
+	var total := 0.0
+	for i in ticks:
+		total += step
+		step *= decay
+	return total
 
 
 ## How many dodge buttons the input holds together, 1 to 4.

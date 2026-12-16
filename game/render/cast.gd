@@ -20,6 +20,12 @@ const ACCENTS := {
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
 const SHADE := Color(0.02, 0.04, 0.07)
+## A dodge leaves a trail of fading copies of the archer's own frame along the
+## path it took, whatever the art and the direction: one every TRAIL_EVERY
+## seconds, each fading out over TRAIL_LIFE, starting at TRAIL_ALPHA.
+const TRAIL_EVERY := 0.03
+const TRAIL_LIFE := 0.16
+const TRAIL_ALPHA := 0.5
 
 var _state: Dictionary = {}
 var _clock := 0.0
@@ -27,6 +33,8 @@ var _final_since := -1.0
 # Canvas transform to device pixels and the local length of one sprite texel.
 var _device := Transform2D.IDENTITY
 var _texel := PixelScreen.UNIT
+# Fighter id -> recent dodge copies: feet, frame, flip, angle, pivot height, time.
+var _trails := {}
 
 
 func _init() -> void:
@@ -37,6 +45,7 @@ func reset() -> void:
 	_state = {}
 	_clock = 0.0
 	_final_since = -1.0
+	_trails = {}
 	queue_redraw()
 
 
@@ -59,6 +68,7 @@ func _draw() -> void:
 		_shadow(f)
 	for e: Dictionary in _state.echoes:
 		_echo(e)
+	_draw_trails()
 	for alive: bool in [false, true]:
 		for f: Dictionary in _state.fighters:
 			if f.alive == alive:
@@ -219,6 +229,15 @@ func _fighter(f: Dictionary) -> void:
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = TEXTURES[id]
 	var fade := Color(1, 1, 1, alpha)
+	# A dodge turns the whole frame toward where it goes, so the motion drawn
+	# behind the archer always trails along the path, up, down or diagonal.
+	var angle := dash_angle(f, left) if action == "dash" and f.alive else 0.0
+	if action == "dash" and f.alive:
+		# Pinned under a ceiling or against a wall, keep the last heading.
+		var trail: Array = _trails.get(f.id, [])
+		if f.vel.length() < 1.0 and not trail.is_empty():
+			angle = trail[-1].angle
+		_remember(f, frame, flip, angle)
 	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
 	# player and hero, including new ones. The rim mask stays off: a second edge made
 	# the outline 2 px thick. Players are told apart by the HUD and name tags.
@@ -229,12 +248,56 @@ func _fighter(f: Dictionary) -> void:
 		# Mizu and Storm dash frames already include their motion trails.
 		if action == "ult":
 			_aura(at, f, t, accent)
-		_sprite(tex, frame, at, flip, squash, rim, fade)
+		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
 			var radius := roundi((f.half.y + 9.0) / _texel)
 			_ring(_snap(feet - Vector2(0, f.half.y)), radius, Color(slot, snappedf(pulse, 0.1)))
+
+
+## How far a dodging frame turns so its front points where the archer moves:
+## zero sideways, a quarter turn straight up or down. Frames facing left point
+## the other way to begin with.
+static func dash_angle(f: Dictionary, left: bool) -> float:
+	var v: Vector2 = f.get("vel", Vector2.ZERO)
+	if v.length() < 1.0 or absf(v.y) < 1.0:
+		return 0.0
+	var angle := v.angle()
+	if left:
+		angle = wrapf(angle - PI, -PI, PI)
+	return angle
+
+
+func _remember(f: Dictionary, frame: Array, flip: bool, angle: float) -> void:
+	var trail: Array = _trails.get(f.id, [])
+	if not trail.is_empty() and _clock - trail[-1].time < TRAIL_EVERY:
+		return
+	trail.append({"feet": f.pos + Vector2(0, f.half.y), "frame": frame, "flip": flip,
+			"angle": angle, "lift": f.half.y, "time": _clock, "hero": f.hero})
+	_trails[f.id] = trail
+
+
+## Fading copies behind dodging archers, oldest first, so the newest sits on top.
+func _draw_trails() -> void:
+	for id: int in _trails.keys():
+		var trail: Array = _trails[id].filter(func(c: Dictionary) -> bool:
+			return _clock >= c.time and _clock - c.time < TRAIL_LIFE)
+		if trail.is_empty():
+			_trails.erase(id)
+			continue
+		_trails[id] = trail
+		# The copy taken this very frame sits under the archer; skip it.
+		for c: Dictionary in trail:
+			var age: float = _clock - c.time
+			if age <= 0.0:
+				continue
+			var tone: Color = ACCENTS[c.hero].lerp(Color.WHITE, 0.35)
+			tone.a = snappedf(TRAIL_ALPHA * (1.0 - age / TRAIL_LIFE), 0.05)
+			for feet: Vector2 in _wraps(c.feet):
+				_sprite(TEXTURES[c.hero], c.frame, _snap(feet), c.flip, 1.0, Color.TRANSPARENT,
+						tone, c.angle, c.lift)
+	draw_set_transform(Vector2.ZERO)
 
 
 ## Non-zero (-1 left, 1 right) when the archer is pressing against a solid wall
@@ -269,11 +332,19 @@ func _snap(point: Vector2) -> Vector2:
 	return _device.affine_inverse() * (_device * point).round()
 
 
+## Draws a frame with its soles at `at`. A non-zero `angle` turns it around the
+## middle of the body, `lift` above the soles.
 func _sprite(tex: Texture2D, frame: Array, at: Vector2, flip: bool, squash: float,
-		rim: Color, tint: Color) -> void:
+		rim: Color, tint: Color, angle := 0.0, lift := 0.0) -> void:
 	var src := Rect2(frame[0], frame[1], frame[2], frame[3])
 	var dest := Rect2(-frame[4], -frame[5], frame[2], frame[3])
-	draw_set_transform(at, 0.0, Vector2(-_texel if flip else _texel, _texel * squash))
+	var scale := Vector2(-_texel if flip else _texel, _texel * squash)
+	if is_zero_approx(angle):
+		draw_set_transform(at, 0.0, scale)
+	else:
+		var pivot := at - Vector2(0, lift)
+		draw_set_transform_matrix(Transform2D(angle, pivot) * Transform2D(0.0, at - pivot)
+				* Transform2D(0.0, Vector2.ZERO).scaled(scale))
 	if rim.a > 0.0:
 		var mask := src
 		mask.position.y += tex.get_height() * 0.5
