@@ -15,6 +15,12 @@ const TEXTURES := {
 }
 const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
+## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
+## where the dodge goes, in steps of 45 degrees from straight up to straight down,
+## and are never turned. The four poses start at these shares of a DASH-tick
+## dodge (2, 6, 8 and 4 frames at 60 fps); a longer one holds the last pose.
+const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "dash_down"]
+const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
 	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"),
@@ -51,6 +57,8 @@ var _trails := {}
 var _sparks: Array = []
 # Fighter id -> the dodge being drawn: last body centre, direction, start time.
 var _dodges := {}
+# Fighter id -> heading of the dodge being drawn, read at its start, and its age.
+var _headings := {}
 var _rng := RandomNumberGenerator.new()
 ## Isolated Modo Dev options (used only when rendering the Cavaleiro Negro prototype).
 var dev_opts: Dictionary = {}
@@ -67,6 +75,7 @@ func reset() -> void:
 	_trails = {}
 	_sparks = []
 	_dodges = {}
+	_headings = {}
 	_rng.seed = 7
 	queue_redraw()
 
@@ -179,7 +188,8 @@ func _texture_for(id: String) -> Texture2D:
 
 
 # Array layout: frame rectangle in the atlas followed by its pivot at the soles.
-static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_clips: Dictionary = {}) -> Array:
+static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_clips: Dictionary = {},
+		heading := Vector2.ZERO) -> Array:
 	var id: String = f.hero
 	var clips: Dictionary = custom_clips if not custom_clips.is_empty() else Art.CLIPS[id]
 	var key := action
@@ -232,7 +242,14 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 				frame = 4 + int(t * 18.0) % 3
 		"shoot":
 			frame = int(t * clips.shoot.size())
-		"melee", "dash", "death":
+		"dash":
+			key = dash_clip(clips, f, heading)
+			if clips.has("dash_up"):
+				for start: float in DASH_POSES:
+					frame += 1 if t >= start else 0
+			else:
+				frame = int(t * clips[key].size())
+		"melee", "death":
 			frame = int(t * clips[key].size())
 		"ult":
 			# Match each wind-up to the exact impact tick in the shared combat rules.
@@ -284,8 +301,9 @@ func _fighter(f: Dictionary) -> void:
 		t = age
 	var id: String = f.hero
 	var left: bool = f.facing < 0
-	if action == "dash" and absf(f.vel.x) > 0.01:
-		left = f.vel.x < 0
+	var heading := _dash_heading(f, action)
+	if action == "dash" and absf(heading.x) > 0.01:
+		left = heading.x < 0
 	elif action in ["aim", "shoot", "melee", "ult"] and absf(f.aim.x) > 0.01:
 		left = f.aim.x < 0
 	var wall := wall_contact(f, action, _state.get("platforms", []))
@@ -293,7 +311,7 @@ func _fighter(f: Dictionary) -> void:
 		action = "wall"
 		left = wall > 0
 	var clips := _clips_for(id)
-	var frame := _pose(f, action, t, left, clips)
+	var frame := _pose(f, action, t, left, clips, heading)
 	var flip: bool = left and not clips.has("idle_left")
 	# Crouch poses are authored at low height with natural proportions — never squash vertically.
 	var squash := 1.0
@@ -338,8 +356,11 @@ func _fighter(f: Dictionary) -> void:
 
 ## How far a dodging frame turns so its front points where the archer moves:
 ## zero sideways, a quarter turn straight up or down. Frames facing left point
-## the other way to begin with.
+## the other way to begin with. Heroes with a clip per heading are never turned;
+## the turn is only the fallback for heroes without them.
 static func dash_angle(f: Dictionary, left: bool) -> float:
+	if Art.CLIPS.get(f.get("hero", ""), {}).has("dash_up"):
+		return 0.0
 	var v: Vector2 = f.get("vel", Vector2.ZERO)
 	if v.length() < 1.0 or absf(v.y) < 1.0:
 		return 0.0
@@ -347,6 +368,43 @@ static func dash_angle(f: Dictionary, left: bool) -> float:
 	if left:
 		angle = wrapf(angle - PI, -PI, PI)
 	return angle
+
+
+## The dodge clip for a heading (or, without one, for the fighter's velocity).
+## Heroes without directional clips use "dash" for every heading.
+static func dash_clip(clips: Dictionary, f: Dictionary, heading := Vector2.ZERO) -> String:
+	if not clips.has("dash_up"):
+		return "dash"
+	if heading.is_zero_approx():
+		heading = dash_heading(f)
+	return DASH_HEADINGS[2 + roundi(atan2(heading.y, absf(heading.x)) / (PI * .25))]
+
+
+## Where a dodge goes: its velocity, or the held direction when it starts against
+## a wall or the floor, or the way the archer faces.
+static func dash_heading(f: Dictionary) -> Vector2:
+	var v: Vector2 = f.get("vel", Vector2.ZERO)
+	if v.length() >= 1.0:
+		return v
+	var aim: Vector2 = f.get("aim", Vector2.ZERO)
+	if not aim.is_zero_approx():
+		return aim
+	return Vector2(f.get("facing", 1), 0)
+
+
+## The heading of the dodge being drawn, read when it starts, so one stopped by a
+## wall, the floor or a catch keeps its poses to the end. Zero when not dodging.
+func _dash_heading(f: Dictionary, action: String) -> Vector2:
+	if action != "dash" or not f.alive:
+		_headings.erase(f.id)
+		return Vector2.ZERO
+	var seen: Dictionary = _headings.get(f.id, {})
+	# A younger dodge than the one on record is a new one (or a rewound replay).
+	if seen.is_empty() or f.anim < seen.age:
+		seen = {"heading": dash_heading(f)}
+	seen.age = f.anim
+	_headings[f.id] = seen
+	return seen.heading
 
 
 func _remember(f: Dictionary, frame: Array, flip: bool, angle: float) -> void:
