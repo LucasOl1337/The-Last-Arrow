@@ -1,0 +1,299 @@
+{
+  "mizu": {
+    "idle": [
+      {
+        "file": "idle_00.png",
+        "ax": 60,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "idle_01.png",
+        "ax": 60,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "idle_02.png",
+        "ax": 61,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "idle_03.png",
+        "ax": 61,
+        "ay": 214,
+        "scale": 0.5
+      }
+    ],
+    "idle_left": [
+      {
+        "file": "idle_left_00.png",
+        "ax": 98,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "idle_left_01.png",
+        "ax": 92,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "idle_left_02.png",
+        "ax": 96,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "idle_left_03.png",
+        "ax": 99,
+        "ay": 214,
+        "scale": 0.5
+      }
+    ],
+    "walk": [
+      {
+        "file": "walk_00.png",
+        "ax": 61,
+        "ay": 213,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_01.png",
+        "ax": 61,
+        "ay": 212,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_02.png",
+        "ax": 62,
+        "ay": 215,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_03.png",
+        "ax": 61,
+        "ay": 213,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_04.png",
+        "ax": 61,
+        "ay": 215,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_05.png",
+        "ax": 61,
+        "ay": 215,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_06.png",
+        "ax": 62,
+        "ay": 215,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_07.png",
+        "ax": 60,
+        "ay": 212,
+        "scale": 0.5
+      }
+    ],
+    "walk_left": [
+      {
+        "file": "walk_left_00.png",
+        "ax": 111,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_01.png",
+        "ax": 112,
+        "ay": 213,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_02.png",
+        "ax": 111,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_03.png",
+        "ax": 109,
+        "ay": 222,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_04.png",
+        "ax": 111,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_05.png",
+        "ax": 111,
+        "ay": 213,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_06.png",
+        "ax": 111,
+        "ay": 214,
+        "scale": 0.5
+      },
+      {
+        "file": "walk_left_07.png",
+        "ax": 109,
+        "ay": 221,
+        "scale": 0.5
+      }
+    ],
+    "crouch": [
+      {
+        "file": "crouch_00.png",
+        "ax": 66,
+        "ay": 201,
+        "scale": 0.5
+      },
+      {
+        "file": "crouch_01.png",
+        "ax": 73,
+        "ay": 174,
+        "scale": 0.5
+      },
+      {
+        "file": "crouch_02.png",
+        "ax": 71,
+        "ay": 172,
+        "scale": 0.5
+      }
+    ],
+    "crouch_left": [
+      {
+        "file": "crouch_left_00.png",
+        "ax": 95,
+        "ay": 199,
+        "scale": 0.5
+      },
+      {
+        "file": "crouch_left_01.png",
+        "ax": 88,
+        "ay": 172,
+        "scale": 0.5
+      },
+      {
+        "file": "crouch_left_02.png",
+        "ax": 88,
+        "ay": 172,
+        "scale": 0.5
+      }
+    ],
+    "wall": [
+      {
+        "file": "wall_00.png",
+        "ax": 41,
+        "ay": 187,
+        "scale": 0.5
+      },
+      {
+        "file": "wall_01.png",
+        "ax": 41,
+        "ay": 185,
+        "scale": 0.5
+      }
+    ],
+    "wall_left": [
+      {
+        "file": "wall_left_00.png",
+        "ax": 158,
+        "ay": 186,
+        "scale": 0.5
+      },
+      {
+        "file": "wall_left_01.png",
+        "ax": 156,
+        "ay": 183,
+        "scale": 0.5
+      }
+    ]
+  },
+  "storm": {
+    "crouch": [
+      {
+        "file": "crouch_00.png",
+        "ax": 68,
+        "ay": 188,
+        "scale": 0.5
+      },
+      {
+        "file": "crouch_01.png",
+        "ax": 69,
+        "ay": 166,
+        "scale": 0.5
+      },
+      {
+        "file": "crouch_02.png",
+        "ax": 70,
+        "ay": 163,
+        "scale": 0.5
+      }
+    ],
+    "wall": [
+      {
+        "file": "wall_00.png",
+        "ax": 41,
+        "ay": 183,
+        "scale": 0.5
+      },
+      {
+        "file": "wall_01.png",
+        "ax": 41,
+        "ay": 183,
+        "scale": 0.5
+      }
+    ],
+    "crouch_left": [
+      {
+        "file": "crouch_00.png",
+        "ax": 68,
+        "ay": 188,
+        "scale": 0.5,
+        "flip_x": true
+      },
+      {
+        "file": "crouch_01.png",
+        "ax": 69,
+        "ay": 166,
+        "scale": 0.5,
+        "flip_x": true
+      },
+      {
+        "file": "crouch_02.png",
+        "ax": 70,
+        "ay": 163,
+        "scale": 0.5,
+        "flip_x": true
+      }
+    ],
+    "wall_left": [
+      {
+        "file": "wall_00.png",
+        "ax": 41,
+        "ay": 183,
+        "scale": 0.5,
+        "flip_x": true
+      },
+      {
+        "file": "wall_01.png",
+        "ax": 41,
+        "ay": 183,
+        "scale": 0.5,
+        "flip_x": true
+      }
+    ]
+  }
+}
