@@ -56,6 +56,7 @@ var _demo := false
 var _was_full := false
 var _applied_layout := ""
 var _applied_pad := ""
+var _known_pads: Array = []
 
 
 func _ready() -> void:
@@ -88,6 +89,7 @@ func _ready() -> void:
 		if "--loopback" not in args:
 			menu.address = Duel.preferred_peer()
 	menu.configure("--combo" in args, "ps" if "--pad=ps" in args else "xbox")
+	_known_pads = menu.devices()
 	_apply_preferences(false)
 	if _demo:
 		var options := Menu.DEFAULT_MATCH.duplicate(true)
@@ -135,7 +137,9 @@ func _exit_tree() -> void:
 
 
 func _pad_changed(_device: int, connected: bool) -> void:
+	_known_pads = menu.devices()
 	if mode == "playing" and not _demo:
+		players.sync_devices(_known_pads)
 		var pads: Array = players.current_distribution().pads
 		if not pads.is_empty() and pads[0] >= 0:
 			menu.primary_pad = pads[0]
@@ -150,6 +154,35 @@ func _pad_changed(_device: int, connected: bool) -> void:
 		menu.queue_redraw()
 		_show_bindings()
 	_update_mouse()
+
+
+func _poll_pads() -> void:
+	var live: Array = menu.devices()
+	if live == _known_pads:
+		return
+	var previous := _known_pads
+	_known_pads = live.duplicate()
+	var changed := false
+	for id in previous:
+		if id not in live:
+			changed = true
+			if mode == "playing" and not _demo:
+				players.sync_devices(live)
+			menu._pad_changed(id, false)
+			_pad_changed(id, false)
+	for id in live:
+		if id not in previous:
+			changed = true
+			if mode == "playing" and not _demo:
+				players.sync_devices(live)
+			menu._pad_changed(id, true)
+			_pad_changed(id, true)
+	if not changed:
+		if mode == "playing" and not _demo:
+			players.sync_devices(live)
+		menu._refresh_pads()
+		_show_bindings()
+		_update_mouse()
 
 
 func _apply_preferences(save := true) -> void:
@@ -500,6 +533,8 @@ func _play_events(events: Array, view: Dictionary) -> void:
 
 
 func _process(dt: float) -> void:
+	if not _smoke:
+		_poll_pads()
 	if mode in ["home", "result"] or (menu.visible and role == LOCAL):
 		return
 	dt = minf(.1, dt)

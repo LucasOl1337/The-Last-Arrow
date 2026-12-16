@@ -369,7 +369,20 @@ func _setup() -> void:
 	await _taps([START])
 	_check(menu.visible and menu._distribution.missing == 2, "impedir início com assentos sem controle")
 	await _frame("setup-missing")
-	await _taps([LEFT, LEFT, DOWN, LEFT, LEFT, START])
+	# Hotplug em runtime no menu setup: com 2 humanos e 1 controle, conectar P2 atualiza sem sair.
+	await _taps([LEFT, LEFT])
+	_connect_pad(XBOX, false)
+	_check(menu.config.humans == 2 and menu._distribution.pads == [PS, -1] and menu._distribution.missing == 1
+			and menu._distribution.devices[1] == "Sem controle", "2P com 1 controle mostra P2 ausente")
+	# Simula o segundo controle aparecendo no OS mesmo sem sinal manual: _process sincroniza.
+	var test_menu: TestMenu = menu
+	test_menu.ids.append(XBOX)
+	app._process(Rules.DT)
+	_check(menu._distribution.pads == [PS, XBOX] and menu._distribution.missing == 0
+			and menu._distribution.devices[0].begins_with("PlayStation")
+			and menu._distribution.devices[1].begins_with("Xbox"),
+			"hotplug do 2o controle no setup atualiza P2 imediatamente e preserva P1")
+	await _taps([DOWN, LEFT, LEFT, START])
 	_check(app.mode == "playing" and not menu.visible and not app.players.uses_mouse(), "iniciar somente com controles")
 	_check(app.players.current_distribution().pads == [PS, XBOX] and app.hud.families == ["ps","xbox"], "P1 e P2 mistos")
 	_check(app.state.fighters.size() == 2 and app.state.fighters[0].hero == "storm" and app.state.fighters[1].hero == "storm", "duelo escolhido")
