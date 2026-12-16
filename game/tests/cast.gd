@@ -49,7 +49,8 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 128 * Cast.Art.DENSITY, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [182, 226][id], "Total de poses de " + hero)
+	_check(total == [214, 258][id], "Total de poses de " + hero)
+	_check_dash(hero, clips)
 	_check(clips.has("wall") and clips.wall.size() >= 2, hero + " deve ter animação dedicada de parede")
 	if clips.has("idle_left"):
 		_check(clips.has("wall_left") and clips.wall_left.size() >= 2, hero + " deve ter wall_left dedicado")
@@ -90,6 +91,40 @@ func _check_atlas(id: int) -> void:
 	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
 	if hero == "storm":
 		_check(after == clips.ult[3] and after[2] >= 100 * Cast.Art.DENSITY, "Descarga de Storm incompleta")
+
+
+# One dodge clip per heading, chosen by where the dodge goes, timed 2/6/8/4 frames
+# at 60 fps and never turned.
+func _check_dash(hero: String, clips: Dictionary) -> void:
+	var headings := {
+		Vector2(1, 0): "dash", Vector2(-1, 0): "dash", Vector2(0, -1): "dash_up", Vector2(0, 1): "dash_down",
+		Vector2(1, -1.16): "dash_diag_up", Vector2(-1, -1.16): "dash_diag_up",
+		Vector2(1, 1): "dash_diag_down", Vector2(-1, 1): "dash_diag_down",
+	}
+	var idle_height: int = clips.idle[0][3]
+	for clip: String in Cast.DASH_HEADINGS:
+		for side: String in ["", "_left"]:
+			var seq: Array = clips.get(clip + side, [])
+			_check(seq.size() == 4, "%s sem %s%s de 4 poses" % [hero, clip, side])
+			for frame: Array in seq:
+				_check(frame[5] == frame[3] - 1, "%s com âncora fora das solas em %s%s" % [hero, clip, side])
+				_check(frame[3] >= idle_height * 0.7 and frame[3] <= idle_height * 1.5,
+						"%s fora da escala do corpo em %s%s" % [hero, clip, side])
+	for v: Vector2 in headings:
+		var actor := {"hero": hero, "vel": v * 900.0, "facing": 1, "aim": Vector2.RIGHT}
+		var left := v.x < 0
+		var key: String = headings[v] + ("_left" if left else "")
+		for t: float in [0.0, 0.5, 0.99]:
+			_check(Cast._pose(actor, "dash", t, left) in clips[key], "%s deve usar %s indo %s" % [hero, key, v])
+		_check(Cast.dash_angle(actor, left) == 0.0, hero + " não deve girar no dash")
+	# Pose by tick: 4, 12, 16 and 8 ticks of a 40-tick dodge at 120 Hz.
+	var side_seq: Array = clips.dash
+	var expected := {0: 0, 3: 0, 4: 1, 15: 1, 16: 2, 31: 2, 32: 3, 39: 3, 60: 3}
+	var actor := {"hero": hero, "vel": Vector2(900, 0), "facing": 1, "aim": Vector2.RIGHT, "action": "dash"}
+	for tick: int in expected:
+		var t := Cast._elapsed(actor, "dash", tick * R.DT * R.DASH / 40.0)
+		var pose := Cast._pose(actor, "dash", t, false)
+		_check(pose == side_seq[expected[tick]], "%s no tick %d deveria estar na pose %d" % [hero, tick, expected[tick]])
 
 
 # Pixel art: opaque or empty texels only and a short palette per hero.
@@ -171,6 +206,30 @@ func _sheet(facing: int) -> Dictionary:
 	return state
 
 
+# The heading is read when the dodge starts and kept while a wall, the floor or a
+# catch stops it; heroes without clips per heading keep the turned frame.
+func _check_heading() -> void:
+	var cast := Cast.new()
+	var f := {"id": 0, "hero": "mizu", "alive": true, "action": "dash", "anim": 0.0,
+			"vel": Vector2(-700, -800), "facing": -1, "aim": Vector2(-1, 0)}
+	_check(Cast.dash_clip(Cast.Art.CLIPS.mizu, f, cast._dash_heading(f, "dash")) == "dash_diag_up",
+			"Dash na diagonal para cima")
+	f.anim = 0.1
+	f.vel = Vector2.ZERO
+	_check(cast._dash_heading(f, "dash").is_equal_approx(Vector2(-700, -800)), "Direção do dash deve ficar até o fim")
+	f.anim = 0.0
+	f.vel = Vector2(0, 900)
+	_check(cast._dash_heading(f, "dash").is_equal_approx(Vector2(0, 900)), "Um dash novo lê a direção de novo")
+	_check(cast._dash_heading(f, "idle") == Vector2.ZERO, "Fora do dash não há direção")
+	f.vel = Vector2.ZERO
+	f.aim = Vector2(0, 1)
+	_check(Cast.dash_clip(Cast.Art.CLIPS.mizu, f) == "dash_down", "Dash para baixo parado no chão")
+	var knight := {"hero": "knight", "vel": Vector2(0, -900), "facing": 1}
+	_check(not is_zero_approx(Cast.dash_angle(knight, false)), "Herói sem clipes por direção ainda gira")
+	_check(Cast.dash_clip({"dash": []}, knight) == "dash", "Herói sem clipes por direção usa dash")
+	cast.free()
+
+
 func _background() -> void:
 	var backdrop := TextureRect.new()
 	backdrop.texture = preload("res://art/bg/ruins.jpg")
@@ -202,6 +261,7 @@ func _run() -> void:
 	_check(Cast.wall_contact(wall_right_f, "fall", []) == 1, "wall_contact deve ler f.wall == 1")
 	_check(Cast.wall_contact(wall_ground_f, "idle", []) == 0, "wall_contact não ativa no chão")
 	_check(Cast.wall_contact(wall_left_f, "dash", []) == 0, "wall_contact não sobrescreve dash")
+	_check_heading()
 	var mizu_crouch_start := Cast._pose(_actor(0, "crouch", Vector2.ZERO, 1), "crouch", 0.01, false)
 	var mizu_crouch_hold := Cast._pose(_actor(0, "crouch", Vector2.ZERO, 1), "crouch", 0.25, false)
 	_check(mizu_crouch_start != mizu_crouch_hold, "crouch deve transicionar da entrada para a pose agachada")
