@@ -33,11 +33,15 @@ func _run() -> void:
 	game.menu.prefs.music = 0
 	game.menu.prefs.sfx = 0
 	game._apply_preferences(false)
-	await _walk()
-	await _dodge()
-	await _short_shot()
-	await _gap_shot()
-	await _stick()
+	if OS.get_environment("TLA_CENAS") == "longo":
+		await _long_shot()
+	else:
+		await _walk()
+		await _dodge()
+		await _short_shot()
+		await _gap_shot()
+		await _stick()
+		await _long_shot()
 	game.free()
 	await create_timer(.3).timeout
 	quit(0)
@@ -52,6 +56,8 @@ func _begin(name: String, map: String, me: Vector2, other: Vector2) -> Dictionar
 	config.merge({"map": map, "mode": "versus", "humans": 2, "bots": 0, "seed": 5, "target": 7,
 			"characters": ["mizu", "storm"]}, true)
 	game._start(config)
+	# Sem pausa automática quando o Xvfb tira o foco da janela.
+	game._demo = true
 	while game.state.phase == "countdown":
 		game.arena.step([{}, {}])
 	var f: Dictionary = game.state.fighters[0]
@@ -76,6 +82,9 @@ func _play(input: Dictionary, ticks := 2) -> void:
 
 
 func _capture() -> void:
+	# O Xvfb às vezes tira o foco da janela e o jogo abre a pausa sozinho.
+	if game.menu.visible:
+		game.menu.hide()
 	game._process(1.0 / 60.0)
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -156,3 +165,11 @@ func _stick() -> void:
 	f.ammo = ["normal", "normal", "normal", "normal", "normal", "normal"]
 	await _play({"move": Vector2.RIGHT}, 26)
 	await _idle(120)
+
+
+## Tiro reto e longo num mapa aberto, atravessando a passagem lateral.
+func _long_shot() -> void:
+	_begin("tiro-longo", "canopy", Vector2(1550, 350 + Rules.HALF.y), Vector2(800, 50 + Rules.HALF.y))
+	await _idle(40)
+	await _play({"shoot": true, "aim": Vector2.RIGHT}, 1)
+	await _idle(Rules.HEROES.mizu.shot + 300)

@@ -244,9 +244,40 @@ func _arrow_flight() -> void:
 			drop = arrow.pos.y - start.y
 			break
 	_expect(drop > 0.2 * Maps.TILE and drop < 0.7 * Maps.TILE, "a level shot drops a little over ten tiles (%.1f)" % drop)
+	_long_shot()
 	# Running and jumping add to a shot, within limits.
 	var runner := {"hero": "mizu", "vel": Vector2(465, -1330), "aim": Vector2.RIGHT, "directional": false}
 	_expect(R.arrow_velocity(runner).length() <= R.SPEED + R.INHERIT_CAP + 0.01, "movement adds at most INHERIT_CAP")
+
+
+## A normal arrow does not fly forever: a level shot keeps its light arc over
+## short and medium range, then slows and dives before it crosses one screen
+## width, instead of circling the arena through the side passages. Same steps
+## as the arena's own flight (gravity, then drag, each tick).
+func _long_shot() -> void:
+	var vel := Vector2(R.SPEED, 0)
+	var pos := Vector2.ZERO
+	var age := 0.0
+	var at := {}
+	while age < 3.0 and pos.y < 12.0 * Maps.TILE:
+		age += R.DT
+		vel.y = minf(vel.y + R.arrow_gravity("normal", age) * R.DT, maxf(vel.y, R.ARROW_MAX_FALL))
+		vel.x *= exp(-R.arrow_drag("normal", age) * R.DT)
+		pos += vel * R.DT
+		for tiles: int in [10, 15, 20, 32]:
+			if not at.has(tiles) and pos.x >= tiles * Maps.TILE:
+				at[tiles] = pos.y
+	var light := func(tiles: float) -> float:
+		var t := tiles * Maps.TILE / R.SPEED
+		return 0.5 * R.GRAVITY * t * t
+	_expect(absf(at[10] - light.call(10.0)) < 3.0, "ten tiles fly exactly as before (%.1f)" % at[10])
+	_expect(absf(at[15] - light.call(15.0)) < 4.0, "fifteen tiles fly as before (%.1f)" % at[15])
+	_expect(at[20] > 1.5 * Maps.TILE and at[20] < 3.0 * Maps.TILE, "twenty tiles: about two tiles of drop (%.1f)" % at[20])
+	_expect(not at.has(32) or at[32] > 6.0 * Maps.TILE, "dives before one screen width (%s)" % str(at.get(32, "landed")))
+	_expect(pos.y >= 12.0 * Maps.TILE and pos.x < Maps.WIDTH * 1.1, "falls twelve tiles within a screen width and a bit (%.0f)" % pos.x)
+	_expect(absf(R.arrow_drop("normal", 0.5) - 0.5 * R.GRAVITY * 0.25) < 1.0, "bots expect the light arc on short shots")
+	_expect(R.arrow_drop("normal", 1.2) > 0.5 * R.GRAVITY * 1.44 * 1.2, "bots expect the dive on long shots")
+	_expect(R.arrow_drag("bolt", 2.0) == 0.0 and R.arrow_gravity("bolt", 2.0) == R.BOLT_GRAVITY, "bolts keep flying straight")
 
 
 ## Shots into a wall, the floor and a ceiling at several angles. The tip stays

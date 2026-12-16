@@ -156,7 +156,7 @@ func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -
 
 
 func _lead(f: Dictionary, rival: Dictionary, d: Vector2) -> Vector2:
-	var gravity := R.BOLT_GRAVITY if f.ammo[0] == "bolt" else R.GRAVITY
+	var kind: String = f.ammo[0]
 	# The bow lets go after the draw: by then an airborne shooter has moved
 	# and fallen a little, which also changes what the shot carries.
 	var lag: float = tune.draw * R.DT
@@ -180,7 +180,7 @@ func _lead(f: Dictionary, rival: Dictionary, d: Vector2) -> Vector2:
 			var fall: float = R.HEROES[rival.hero].gravity
 			travel.y = minf(rival.vel.y * ahead + fall * ahead * ahead * 0.5, R.MAX_FALL * ahead)
 		lead = d + travel * 0.69 - carried * t
-		lead.y -= gravity * t * t * 0.5
+		lead.y -= R.arrow_drop(kind, t)
 		t = lead.length() / R.SPEED
 	return lead.normalized().rotated(rng.randf_range(-tune.error, tune.error))
 

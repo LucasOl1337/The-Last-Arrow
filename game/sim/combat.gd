@@ -334,7 +334,10 @@ func _projectiles() -> void:
 			if a.age > 6.0 and state.mode == "headhunter":
 				state.arrows.remove_at(i)
 			continue
-		a.vel.y += R.arrow_gravity(a.kind, a.age) * R.DT
+		a.vel.y = minf(a.vel.y + R.arrow_gravity(a.kind, a.age) * R.DT, maxf(a.vel.y, R.ARROW_MAX_FALL))
+		var drag := R.arrow_drag(a.kind, a.age)
+		if drag > 0.0:
+			a.vel.x *= exp(-drag * R.DT)
 		_seek(a, reach)
 		a.angle = a.vel.angle()
 		steps = maxi(steps, ceili(a.vel.length() * R.DT / 6.0))

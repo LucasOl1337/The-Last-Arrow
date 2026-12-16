@@ -84,6 +84,18 @@ const LUNGE := 15
 const SPEED := 1000.0
 const INHERIT_CAP := 250.0
 const GRAVITY := 160.0
+## A normal arrow does not fly forever. Up to DROOP_START seconds (about 15
+## tiles) it keeps the light gravity above; then the air slows its sideways
+## speed by ARROW_DRAG per second and gravity grows to DROOP_GRAVITY by
+## DROOP_FULL, so a long shot bends into a dive and lands, or sticks in a
+## wall, instead of circling the screen through the side passages. A level
+## shot drops about 2 tiles over 20 tiles and has fallen about 9 tiles before
+## it crosses one screen width. Bolts keep their own light gravity.
+const DROOP_START := 0.75
+const DROOP_FULL := 1.25
+const DROOP_GRAVITY := 1500.0
+const ARROW_DRAG := 1.0
+const ARROW_MAX_FALL := 1500.0
 ## Kept at zero: gravity pulls from the first tick, without a kink in the arc.
 const STRAIGHT := 0.0
 ## A stuck arrow keeps the exact point where its tip met the surface. The
@@ -192,7 +204,32 @@ static func bow_point(f: Dictionary) -> Vector2:
 static func arrow_gravity(kind: String, age: float) -> float:
 	if kind == "bolt":
 		return BOLT_GRAVITY
-	return GRAVITY if age >= STRAIGHT else 0.0
+	if age < STRAIGHT:
+		return 0.0
+	if age <= DROOP_START:
+		return GRAVITY
+	return lerpf(GRAVITY, DROOP_GRAVITY, minf(1.0, (age - DROOP_START) / (DROOP_FULL - DROOP_START)))
+
+
+## How much a flying arrow loses of its sideways speed per second, as a rate:
+## nothing on a short or medium shot, then the air slows it down.
+static func arrow_drag(kind: String, age: float) -> float:
+	return 0.0 if kind == "bolt" or age < DROOP_START else ARROW_DRAG
+
+
+## How far an arrow has dropped `t` seconds after leaving the bow, by its
+## gravity alone (bots aim this much higher).
+static func arrow_drop(kind: String, t: float) -> float:
+	var drop := 0.0
+	var vy := 0.0
+	var step := 1.0 / 60.0
+	var age := 0.0
+	while age < t:
+		var h := minf(step, t - age)
+		vy = minf(vy + arrow_gravity(kind, age) * h, ARROW_MAX_FALL)
+		drop += vy * h
+		age += h
+	return drop
 
 
 static func direction(input: Dictionary, key: String) -> Vector2:
