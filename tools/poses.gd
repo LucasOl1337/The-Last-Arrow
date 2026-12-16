@@ -201,7 +201,9 @@ class Preview extends "res://ui/palette.gd":
 			var focus := i == current
 			var cell := Rect2(x-width*.5+2,648,width-4,138)
 			strip(cell, Color("133738") if focus else Color("091b1c"),GOLD if focus else EDGE,6,2 if focus else 1)
-			var factor := maxf(1.0, floorf(minf(3.0,minf((width-10)*.5/extent.x, 96/extent.y))))
+			var factor := minf(2.0, minf((width - 10.0) * .5 / extent.x, 96.0 / extent.y))
+			if factor >= 1.0:
+				factor = floorf(factor)
 			sprite(seq[i],Vector2(x,751-below*factor),factor,1.0 if focus else .72)
 			if i == impact:
 				diamond(Vector2(x,648),7,ink)

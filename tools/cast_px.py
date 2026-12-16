@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Bake the archers as pixel art at their final size on the 960x540 arena canvas.
+"""Bake the archers as HD 2x (+20%) pixel art on the 1920x1080 arena canvas.
 
 Reads the large sheets from tools/cast.mjs (game/art/cast + game/render/cast_atlas.gd)
+plus the procedural HD Mizu clips from tools/mizu_hd.py (idle, walk, aim, shoot),
 and writes game/art/cast_px/<hero>.png and game/art/cast_px/atlas.gd.
-Each sheet holds the colors above a matching 1 px rim mask, like the large sheets.
+Each sheet holds the colors above a matching 1 px rim mask.
 
     python3 tools/cast_px.py [--sheet DIR] [--hero NAME]
 
---sheet also writes a 6x contact sheet per hero for review. --hero bakes only that
+--sheet also writes a 3x contact sheet per hero for review. --hero bakes only that
 hero and leaves the table untouched. Needs Pillow and numpy. The output is
 deterministic: the same sources always give the same bytes.
 """
@@ -19,20 +20,24 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import mizu_hd
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE_TABLE = ROOT / "game/render/cast_atlas.gd"
 SOURCE_ART = ROOT / "game/art/cast"
 OUT = ROOT / "game/art/cast_px"
 HEROES = ["mizu", "storm"]
 
-# Arena pixels per arena unit (960 / 1600) and the on-screen heights cast.gd used.
-UNIT = 0.6
-SPRITE_HEIGHT = 72.0
+# HD 2x pixel density (1920x1080 = 2 * 960x540) and +20% visual archer scale (#15).
+DENSITY = 2
+UNIT = 0.6 * DENSITY
+SCALE_BOOST = 1.2
+SPRITE_HEIGHT = 72.0 * SCALE_BOOST
 HEIGHTS = {"mizu": 79.0, "storm": 71.0}
-# Crouching Unity heroes were squashed to fit the low collider (rules.gd LOW.y = 19).
-LOW_HALF = 19.0
+# Visual crouch height scaled +20% to match standing archers (simulation rules.gd LOW stays 19).
+LOW_HALF = 19.0 * SCALE_BOOST
 SQUASHED_CROUCH = {"mizu", "storm"}
-SHEET_WIDTH = 512
+SHEET_WIDTH = 1024
 # Share of a cell the source must fill to become a pixel, and the weaker share
 # that still keeps a thin bow or arrow connected between two solid pixels.
 COVERAGE = 0.40
@@ -48,18 +53,52 @@ LINE_WEIGHT = 0.36
 STYLE = {
 	"mizu": {
 		"line": 0.09, "ink": "0d0a12",
+		# Shares exact hex tones with tools/mizu_hd.py so all clips form one unified palette.
+		# "red" and "ghost" classify the old Unity ult smear so convert() can strip it cleanly (#17).
 		"materials": [
-			("hair", 0.95, False, [("181624", ["080508", "14121d", "1c1a28"]), ("34364e", ["282a3b", "34364a"])]),
-			("wood", 1.15, False, [("5c2f20", ["3c2016", "562c1e", "6a3622"]), ("945838", ["7c442a", "925436"])]),
-			("red", 1.0, False, [("7c141d", ["4b0a0c", "600e14", "6e1218"]),
-				("c4242d", ["8a0c12", "9c3638", "b81c22", "c82428"])]),
-			("kimono", 1.05, False, [("213c68", ["1a3052", "243c60"]), ("39659b", ["2e527e", "355b84"]),
-				("5c8ec4", ["44709e", "5684b4"])]),
-			("skin", 1.5, False, [("ad6750", ["9c5d4a", "b26e58"]), ("ebb086", ["ce8e6a", "e1a87f", "ecc09c"])]),
-			("cloth", 1.25, False, [("e8f0f4", ["aeb8c2", "c8d4dc", "dce6ec"])]),
-			("glow", 1.45, False, [("1e74e8", ["175eb8", "207def"]), ("84dfff", ["55adeb", "79dbf9", "a8eeff"])]),
-			("visor", 1.45, True, [("f29a36", ["c87e2e", "d88c38", "f09c3a"])]),
-			("ghost", 1.0, False, [("e47a74", ["bc5c58", "d8847a"])]),
+			("hair", 0.95, False, [
+				("151322", ["080508", "14121d", "1c1a28"]),
+				("23253b", ["242638", "2a2d40"]),
+				("383d5e", ["34364a", "40445e"]),
+			]),
+			("wood", 1.15, False, [
+				("4d2518", ["3c2016", "562c1e"]),
+				("7d4429", ["6a3622", "7c442a"]),
+				("b87144", ["925436", "b06c42"]),
+			]),
+			("red", 1.0, False, [
+				("4d2518", ["4b0a0c", "600e14", "6e1218"]),
+				("7d4429", ["8a0c12", "9c3638", "b81c22", "c82428"]),
+			]),
+			("kimono", 1.05, False, [
+				("182e52", ["1a3052", "203658"]),
+				("274c80", ["243c60", "2e527e"]),
+				("3b6fb0", ["355b84", "44709e"]),
+				("6299d6", ["5684b4", "6c9cd0"]),
+			]),
+			("skin", 1.5, False, [
+				("9c5a44", ["9c5d4a", "b26e58"]),
+				("cf8b66", ["ce8e6a", "d89872"]),
+				("f0bb91", ["e1a87f", "ecc09c"]),
+			]),
+			("cloth", 1.25, False, [
+				("99a9ba", ["9ca8b4", "aeb8c2"]),
+				("d2dfe8", ["c8d4dc", "dce6ec"]),
+				("f2f7fa", ["eef4f8"]),
+			]),
+			("glow", 1.45, False, [
+				("186ce0", ["175eb8", "207def"]),
+				("45beff", ["55adeb", "79dbf9"]),
+				("c4f7ff", ["a8eeff", "d4f8ff"]),
+			]),
+			("visor", 1.45, True, [
+				("b85c14", ["b86820", "c87e2e"]),
+				("f29a2e", ["d88c38", "f09c3a"]),
+				("ffe07a", ["ffd870"]),
+			]),
+			("ghost", 1.0, False, [
+				("9c5a44", ["bc5c58", "d8847a"]),
+			]),
 		],
 	},
 	"storm": {
@@ -175,11 +214,70 @@ def grow4(mask: np.ndarray) -> np.ndarray:
 
 
 def convert(weight: np.ndarray, index: np.ndarray, frame: list, sx: float, sy: float,
-		pal: Palette, ink: np.ndarray) -> tuple:
-	"""Return (rgba, rim, anchor) of one pose drawn at 1 texel per arena pixel."""
+		pal: Palette, ink: np.ndarray, strip_materials: tuple[str, ...] = ()) -> tuple:
+	"""Return (rgba, rim, anchor) of one pose drawn at 1 texel per HD arena pixel."""
 	x, y, w, h, ax, ay = frame
 	alpha = weight[y:y + h, x:x + w]
 	idx = index[y:y + h, x:x + w]
+	if strip_materials:
+		# Strip legacy baked red/ghost smears and translucent afterimages (Mizu ult, #17).
+		drop = {pal.names.index(m) for m in strip_materials if m in pal.names}
+		if drop:
+			alpha = alpha.copy()
+			idx = idx.copy()
+			valid = idx >= 0
+			bad = np.zeros_like(valid)
+			bad[valid] = np.isin(pal.material[idx[valid]], list(drop))
+			# Also strip translucent ghost afterimages behind Mizu (alpha < 0.92).
+			translucent = (alpha > 0.0) & (alpha < 0.92) & (~((alpha > 0) & (~valid)))
+			bad |= translucent
+			# In ult frame 0 (narrow windup, w < 120), the baked pink afterimage sits behind Mizu's back.
+			if w < 120:
+				xs_grid = np.arange(w)[None, :]
+				ys_grid = np.arange(h)[:, None]
+				if ax >= w // 2:
+					bad |= (xs_grid < ax - 21) & (ys_grid < ay - 16)
+				else:
+					bad |= (xs_grid > ax + 21) & (ys_grid < ay - 16)
+			# Strip dark outline pixels bordering stripped red/ghost blobs.
+			bad_near = grow4(grow4(bad))
+			non_bad = valid & (~bad)
+			dark_edge = (alpha > 0) & (~valid)
+			remove = bad | (dark_edge & bad_near & (~grow4(non_bad)))
+			alpha[remove] = 0.0
+			idx[remove] = -1
+			# Keep ONLY the single main character body connected component (no detached blobs).
+			pos = alpha > 0.25
+			if pos.any():
+				ys_b, xs_b = np.nonzero(pos)
+				from collections import deque
+				seen_cc = np.zeros_like(pos)
+				comps = []
+				ch, cw = pos.shape
+				for py, px in zip(ys_b, xs_b):
+					if seen_cc[py, px]:
+						continue
+					q = deque([(int(py), int(px))])
+					seen_cc[py, px] = True
+					pts = []
+					while q:
+						cy, cx = q.popleft()
+						pts.append((cy, cx))
+						for dy in (-1, 0, 1):
+							for dx in (-1, 0, 1):
+								ny, nx = cy + dy, cx + dx
+								if 0 <= ny < ch and 0 <= nx < cw and pos[ny, nx] and not seen_cc[ny, nx]:
+									seen_cc[ny, nx] = True
+									q.append((ny, nx))
+					comps.append(pts)
+				if comps:
+					# Pick the component closest to anchor x with substantial body area.
+					comps.sort(key=len, reverse=True)
+					keep_mask = np.zeros_like(pos)
+					for cy, cx in comps[0]:
+						keep_mask[cy, cx] = True
+					alpha[~grow4(keep_mask)] = 0.0
+					idx[~grow4(keep_mask)] = -1
 	# The 1-2 px below the authored soles are only the old outline. The soles end at the anchor.
 	grounded = h - ay <= 3
 	if grounded:
@@ -214,6 +312,11 @@ def convert(weight: np.ndarray, index: np.ndarray, frame: list, sx: float, sy: f
 	mats = np.zeros((count, th, tw))
 	for k in range(len(pal.colors)):
 		mats[pal.material[k]] += votes[k]
+	# Keep only the main non-stripped materials when stripping legacy smears.
+	if strip_materials:
+		for m_name in strip_materials:
+			if m_name in pal.names:
+				mats[pal.names.index(m_name)] = 0.0
 	known = solid & (mats.sum(0) > 0.04)
 	mats *= pal.boost[:, None, None]
 	material = np.argmax(mats, axis=0)
@@ -361,16 +464,23 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 	index = np.full(src.shape[:2], -1)
 	index[seen & ~line] = pal.index(src[seen & ~line][:, :3])
 	scale = UNIT * SPRITE_HEIGHT / HEIGHTS[hero]
+	procedural = mizu_hd.generate_mizu_clips() if hero == "mizu" else {}
 	sprites, keys, cache = [], [], {}
 	for name, seq in clips.items():
+		if name in procedural:
+			for rgba, rim, anchor in procedural[name]:
+				keys.append((name, len(sprites)))
+				sprites.append((rgba, rim, anchor))
+			continue
+		strip = ("red", "ghost") if hero == "mizu" and name.startswith("ult") else ()
 		for frame in seq:
 			sy = scale
 			if name.startswith("crouch") and hero in SQUASHED_CROUCH:
 				sy = UNIT * LOW_HALF * 2.36 / (frame[3] - 4.0)
-			key = (tuple(frame), round(sy, 6))
+			key = (tuple(frame), round(sy, 6), strip)
 			if key not in cache:
 				cache[key] = len(sprites)
-				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink)))
+				sprites.append(trim(*convert(weight, index, frame, scale, sy, pal, ink, strip)))
 			keys.append((name, cache[key]))
 	spots, half = pack(sprites)
 	atlas = np.zeros((half * 2, SHEET_WIDTH, 4), np.uint8)
@@ -423,14 +533,15 @@ def contact(hero: str, table: dict, atlas: np.ndarray, half: int, colors: np.nda
 		sheet[y:y + r.shape[0], :r.shape[1]] = r
 		y += r.shape[0]
 	img = Image.fromarray(sheet)
-	img.resize((img.width * 6, img.height * 6), Image.NEAREST).save(folder / f"{hero}-6x.png")
+	zoom = 3 if DENSITY >= 2 else 6
+	img.resize((img.width * zoom, img.height * zoom), Image.NEAREST).save(folder / f"{hero}-{zoom}x.png")
 
 
 def write_table(tables: dict) -> None:
-	lines = ["# Generated by tools/cast_px.py from game/render/cast_atlas.gd.",
-		"# One entry per frame in arena pixels: x, y, w, h, anchor x, anchor y.",
+	lines = ["# Generated by tools/cast_px.py from game/render/cast_atlas.gd and tools/mizu_hd.py.",
+		f"# One entry per frame in HD {DENSITY}x arena pixels: x, y, w, h, anchor x, anchor y.",
 		"# The anchor is the point under the soles. The rim mask fills the lower half of each sheet.",
-		"extends RefCounted", "", "const CLIPS := {"]
+		"extends RefCounted", "", f"const DENSITY := {DENSITY}", "", "const CLIPS := {"]
 	for hero, clips in tables.items():
 		lines.append(f'\t"{hero}": {{')
 		for name, seq in clips.items():
