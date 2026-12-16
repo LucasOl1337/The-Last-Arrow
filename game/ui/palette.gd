@@ -41,6 +41,8 @@ const MAPS := {
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas", "ice": "Fortaleza de Gelo",
 	"rift1": "Ponte da Fenda",
 }
+## Arenas actively selectable in Versus and LAN menus.
+const ACTIVE_MAPS := ["ice"]
 ## Layouts of an arena with several, named in the scoreboard caption.
 const LEVEL_NAMES := {
 	"ice_hall": "Salão congelado", "ice_cave": "Caverna de geleira", "ice_chapel": "Capela sem telhado",
@@ -72,9 +74,16 @@ const FACES := {
 	"mizu": [preload("res://art/ui/px/mizu_card.png"), preload("res://art/ui/px/mizu_row.png")],
 	"storm": [preload("res://art/ui/px/storm_card.png"), preload("res://art/ui/px/storm_row.png")],
 }
+const SPLASH := {
+	"mizu": preload("res://art/ui/px/splash_mizu.png"),
+	"storm": preload("res://art/ui/px/splash_storm.png"),
+}
+const WORLD_MAP := preload("res://art/ui/px/world_map.png")
 const LOGO := preload("res://art/ui/px/logo.png")
 const LOGO_SMALL := preload("res://art/ui/px/logo_small.png")
 const KEY_ART := preload("res://art/ui/px/title.png")
+const TV_FONT := preload("res://art/fonts/LiberationSans-Bold.ttf")
+const TV_DENSITY := 4
 ## Ark Pixel 10 px: one design pixel per interface pixel at size 10.
 const FONT := preload("res://art/fonts/ArkPixel-10px.ttf")
 const SIZE := 10
@@ -326,34 +335,82 @@ static func glyph_width(key: String) -> int:
 
 
 ## A controller button centred on `c`, 13 px round or 17×11 for shoulders.
+## Rendered natively on the 1920×1080 UI grid (4× logical density) so arcs,
+## diagonals and letters stay as crisp as menu labels.
 func pad_glyph(key: String, c: Vector2, family: String, alpha := 1.0) -> void:
 	var ps := family == "ps"
 	var bg := Color(GLYPH_BG, alpha)
 	var fg := Color(TEXT, alpha)
 	var edge := Color(GLYPH_EDGE, alpha)
-	c = c.round()
+	var rim_ink := Color(INK, alpha * .65)
+	var s := float(TV_DENSITY)
+	var p := c.round() * s
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (PX / s))
 	if key in SHOULDERS:
-		box(Rect2(c - Vector2(8, 5), Vector2(17, 11)), bg, edge)
+		var r := Rect2(p - Vector2(33.0, 21.0), Vector2(66.0, 42.0))
+		draw_rect(r.grow(2.0), rim_ink, true)
+		draw_rect(r, bg, true)
+		draw_rect(r, edge, false, 3.0, true)
 		if key in ["lt", "rt"]:
-			fill(c.x - 5, c.y - 3, 11, 1, Color(edge, alpha * .7))
-		write(PadStyle.label(key, family), c.x + 1, c.y + 4, fg, 1, CENTER)
+			draw_rect(Rect2(r.position.x + 8.0, r.position.y + 5.0, r.size.x - 16.0, 3.5), Color(edge, alpha * .75), true)
+		_glyph_text(PadStyle.label(key, family), p + Vector2(0.0, 1.0 if key in ["lt", "rt"] else 0.0), 27, fg)
+		px_space()
 		return
-	disc(c, 6, bg)
-	ring(c, 6, edge)
+	draw_circle(p, 25.5, rim_ink, true)
+	draw_circle(p, 24.0, bg, true)
+	draw_arc(p, 23.0, 0.0, TAU, 48, edge, 3.0, true)
 	if key in PS_COLORS:
 		var tint := Color(PS_COLORS[key] if ps else XB_COLORS[key], alpha)
 		if ps:
-			bitmap(PS_SHAPES[key], c - Vector2(4, 4), tint)
+			var w := 4.4
+			match key:
+				"a":
+					var d := 10.5
+					for end: Vector2 in [Vector2(-d, -d), Vector2(d, d), Vector2(d, -d), Vector2(-d, d)]:
+						draw_circle(p + end, w * 0.48, tint, true)
+					draw_line(p + Vector2(-d, -d), p + Vector2(d, d), tint, w, true)
+					draw_line(p + Vector2(d, -d), p + Vector2(-d, d), tint, w, true)
+				"b":
+					draw_arc(p, 11.2, 0.0, TAU, 48, tint, w, true)
+				"x":
+					var half := 10.0
+					var sq := Rect2(p - Vector2(half, half), Vector2(half * 2.0, half * 2.0))
+					draw_rect(sq, tint, false, w, true)
+				"y":
+					var top := p + Vector2(0.0, -12.0)
+					var br := p + Vector2(11.8, 9.0)
+					var bl := p + Vector2(-11.8, 9.0)
+					for pt: Vector2 in [top, br, bl]:
+						draw_circle(pt, w * 0.46, tint, true)
+					draw_polyline(PackedVector2Array([top, br, bl, top]), tint, w, true)
 		else:
-			write(key.to_upper(), c.x + 1, c.y + 4, tint, 1, CENTER)
+			_glyph_text(key.to_upper(), p, 31, tint)
 	elif key == "dpad":
-		bitmap(DPAD, c - Vector2(4, 4), fg)
+		draw_rect(Rect2(p + Vector2(-13.5, -4.5), Vector2(27.0, 9.0)), fg, true)
+		draw_rect(Rect2(p + Vector2(-4.5, -13.5), Vector2(9.0, 27.0)), fg, true)
+		draw_circle(p, 2.2, bg, true)
 	elif key == "menu":
-		bitmap(MENU, c - Vector2(2, 2), fg)
+		for dy: float in [-8.0, 0.0, 8.0]:
+			draw_rect(Rect2(p + Vector2(-11.0, dy - 2.0), Vector2(22.0, 4.0)), fg, true)
 	elif key == "select":
-		bitmap(SHARE if ps else VIEW_ICON, c - Vector2(2, 2), fg)
+		if ps:
+			draw_line(p + Vector2(0.0, 6.0), p + Vector2(0.0, -9.0), fg, 3.2, true)
+			draw_line(p + Vector2(-5.5, 7.0), p + Vector2(-10.5, -6.5), fg, 3.2, true)
+			draw_line(p + Vector2(5.5, 7.0), p + Vector2(10.5, -6.5), fg, 3.2, true)
+		else:
+			draw_rect(Rect2(p + Vector2(-10.5, -9.5), Vector2(13.0, 11.0)), fg, false, 3.0, true)
+			draw_rect(Rect2(p + Vector2(-2.5, -1.5), Vector2(13.0, 11.0)), fg, false, 3.0, true)
 	else:
-		write(PadStyle.label(key, family), c.x + 1, c.y + 4, fg, 1, CENTER)
+		_glyph_text(PadStyle.label(key, family), p, 26, fg)
+	px_space()
+
+
+func _glyph_text(text: String, center: Vector2, font_size: int, color: Color) -> void:
+	var dim := TV_FONT.get_string_size(text, LEFT, -1, font_size)
+	var ascent := TV_FONT.get_ascent(font_size)
+	var descent := TV_FONT.get_descent(font_size)
+	var baseline := center.y + (ascent - descent) * 0.5 - 1.0
+	draw_string(TV_FONT, Vector2(roundf(center.x - dim.x * 0.5), roundf(baseline)), text, LEFT, -1, font_size, color)
 
 
 static func hints_width(pairs: Array) -> int:
