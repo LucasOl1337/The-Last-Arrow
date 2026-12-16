@@ -260,6 +260,8 @@ func _draw() -> void:
 				_mizu_lunge(f)
 			else:
 				_telegraph(f)
+		if f.hero == "knight" and f.action == "melee":
+			_warden_sweep(f)
 		if f.get("shield", false):
 			_ward(f.pos)
 		if f.get("charging", false) or f.action == "aim":
@@ -1130,6 +1132,25 @@ func _echo_trail(e: Dictionary) -> void:
 		_ring(p + dir * 8.0, 34.0, 1, Paint.PALE, angle, 0.48)
 
 
+## The warden's reach is active from tick zero until the action expires.
+## Anchor the edge to the fighter, not the old event position. A small glint
+## follows the whole active sector without masking the painted contact pose.
+func _warden_sweep(f: Dictionary) -> void:
+	var reach: float = Rules.HEROES.knight.reach
+	var phase := clampf(f.anim * Rules.HZ / Rules.HEROES.knight.melee, 0.0, 1.0)
+	var angle: float = f.aim.angle()
+	var span := acos(.35)
+	var heat := Color("ff7945") if f.get("berserk", 0.0) > 0.0 else Color("ffd27a")
+	var bright := 1.0 - smoothstep(.1, 1.0, phase)
+	for shift in _wrap(f.pos, reach + 6.0):
+		var p: Vector2 = f.pos + shift
+		draw_arc(p, reach, angle - span, angle + span, 40, Color(heat, .16 + bright * .27), 1.5, true)
+		var a: float = angle + (phase * 1.48 - .32) * f.facing
+		var half_width := minf(.07 + .33 * bright, span - absf(angle - a))
+		draw_arc(p, reach, a - half_width, a + half_width, 18, Color(heat, .75), 3.5, true)
+		draw_arc(p, reach - 1.0, a - half_width, a + half_width, 18, Color(1, .99, .88, .5 + .5 * bright), 1.6, true)
+
+
 func _telegraph(f: Dictionary) -> void:
 	var stats: Dictionary = Rules.HEROES[f.hero]
 	var fraction: float = float(f.anim) * Rules.HZ / stats.impact
@@ -1272,9 +1293,11 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 						_px(cell, _tone(c_mid, fade))
 			return
 		"melee":
+			if e.get("kind") == "knight":
+				return # _warden_sweep follows the live attack, even in hitstop.
 			var a: float = e.dir.angle()
 			var sweep := float(e.get("radius", 78.0))
-			var mc := Color("ff4458") if e.get("kind") == "knight" else c
+			var mc := c
 			var r := sweep * (.73 + k * .27)
 			for shift in _wrap(p, sweep):
 				_ring(p + shift, r, 2 + roundi(4.0 * fade), _tone(mc, fade), a + t * .5, .96 - t * .5)

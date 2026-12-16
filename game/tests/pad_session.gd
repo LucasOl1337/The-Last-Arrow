@@ -218,7 +218,15 @@ func _menus() -> void:
 	await _taps([DOWN, LEFT, YES])
 	_check(menu.page == "guide" and menu.pad_family == "ps", "ajuda do PlayStation")
 	await _frame("guide-ps")
-	await _taps([BACK, RIGHT, DOWN, YES])
+	_press(BACK)
+	menu.pad_check._physics_process(Rules.DT)
+	_check(menu.page == "guide" and menu.pad_check._anim == "melee", "Círculo demonstra o golpe na ajuda")
+	_axis(JOY_AXIS_LEFT_Y, 1.0)
+	for i in 28:
+		menu.pad_check._physics_process(Rules.DT)
+	_check(menu.pad_check._anim == "crouch", "O analógico para baixo demonstra agachar")
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	await _taps([START, RIGHT, DOWN, YES])
 	_check(menu.page == "settings" and menu.focus == "pad_layout", "opções focam o controle")
 	_check(menu.items.all(func(i): return i.id not in ["layout", "fullscreen"]), "opções da TV")
 	_axis(JOY_AXIS_LEFT_Y, .91)
@@ -244,7 +252,13 @@ func _menus() -> void:
 	_check(menu.page == "guide" and menu.pad_family == "xbox" and menu.prefs.pad_layout == "triggers",
 			"ajuda Xbox com gatilhos")
 	await _frame("guide-xbox")
-	await _taps([BACK], XBOX)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, .85, XBOX)
+	menu.pad_check._physics_process(Rules.DT)
+	_check(menu.pad_check._anim == "aim", "RT prepara o disparo no esquema de gatilhos")
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0, XBOX)
+	menu.pad_check._physics_process(Rules.DT)
+	_check(menu.pad_check._anim == "shoot", "Soltar RT demonstra o disparo")
+	await _taps([START], XBOX)
 
 
 func _diagnostic() -> void:
@@ -321,7 +335,11 @@ func _campaign_pads() -> void:
 	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0])
 			and menu.config.characters[1] == _other(before[1]),
 			"P1 e P2 alternam de forma independente no co-op")
-	await _taps([BACK], PS)
+	await _taps([YES, JOY_BUTTON_Y], PS)
+	_check(menu.page == "guide" and menu.pad_check.hero == menu.config.characters[0], "Triângulo demonstra o arqueiro confirmado")
+	await _taps([START], PS)
+	_check(menu.page == "archers" and menu.confirmed[0] and menu.config.bots == 0, "A ajuda preserva a vaga pronta")
+	await _taps([BACK, BACK], PS)
 	_check(menu.page == "title" and menu.config == original, "voltar do co-op preserva os personagens do versus")
 
 
@@ -477,7 +495,8 @@ func _play() -> void:
 	_step(75)
 	await _taps([START, DOWN, YES], XBOX)
 	_check(app.menu.page == "guide" and app.menu.pad_family == "xbox", "abrir ajuda durante pausa pelo P2")
-	await _taps([BACK, BACK], XBOX)
+	_check(app.menu.pad_check.hero == g.hero, "P2 demonstra o personagem da própria vaga")
+	await _taps([START, BACK], XBOX)
 	_check(not app.menu.visible, "retomar pelo controle")
 
 

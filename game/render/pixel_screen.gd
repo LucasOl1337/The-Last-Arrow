@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## WORLD: 0.6 of the arena. A 50-unit tile is 30 logical pixels (60 in HD 2x) and an archer ~55 (110 HD).
 ## OUTPUT (1920x1080) fits 1080p (1x) and 4K (2x) with integer nearest-neighbor scaling.
-## Change it only together with the baked sprites in art/cast_px, art/bg_px, art/tex and art/ice.
+## Keep the official art on that grid. The painted laboratory can use its 4x sources.
 const VIEW := Vector2i(1600, 900)
 const WORLD := Vector2i(960, 540)
 const DENSITY := 2
@@ -15,6 +15,11 @@ const OUTPUT := WORLD * DENSITY
 const UI := Vector2i(1920, 1080)
 ## Arena units per logical screen pixel. Snap drawn shapes to multiples of this.
 const UNIT := float(VIEW.x) / WORLD.x
+
+
+static func world_resolution(output: Vector2i, dev: bool) -> Vector2i:
+	var uhd := WORLD * 4
+	return uhd if dev and output.x >= uhd.x and output.y >= uhd.y else OUTPUT
 
 
 ## Adds a canvas of `resolution` pixels under `parent` and the rectangle that shows it.

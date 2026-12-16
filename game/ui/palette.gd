@@ -30,7 +30,7 @@ const DevMode := preload("res://dev/dev_mode.gd")
 const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
-	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Elmo lupino 3 s (absorve 1 flecha, sem besta) + 1 s só melee.", Color("ff5566")],
+	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Absorve um acerto. Fúria por 3 s e mais 1 s sem disparos.", Color("ff5566")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
@@ -314,7 +314,8 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> voi
 		art(FACES[hero][1 if small else 0], at, tint)
 	elif hero == "knight":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
-		draw_texture_rect(DevMode.KNIGHT_SPLASH["25d"], Rect2(at.round(), sz), false, tint)
+		# Face icons are only 16/26 units wide. Crop to the helm, not the entire torso.
+		draw_texture_rect_region(DevMode.KNIGHT_SPLASH, Rect2(at.round(), sz), Rect2(159, 0, 286, 286), tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

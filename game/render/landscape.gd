@@ -72,7 +72,8 @@ var _cracks: Texture2D
 var _broken := 0
 ## Isolated Modo Dev visual override: [bg_texture, blocks_texture] + smooth flag.
 var _dev_layers: Array = []
-var _dev_smooth := false
+const CitySky := preload("res://dev/maps/eclipse/sky.gd")
+var _sky: CitySky
 
 
 func _init() -> void:
@@ -93,10 +94,7 @@ func _fit_backdrop() -> void:
 
 func set_dev_override(layers: Array, smooth := false) -> void:
 	_dev_layers = layers
-	_dev_smooth = smooth
-	var filt := CanvasItem.TEXTURE_FILTER_LINEAR if smooth and not layers.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
-	texture_filter = filt
-	_bg.texture_filter = filt
+	_filter(_sky != null or (smooth and not layers.is_empty()))
 	if ICE.has(arena_id):
 		if not _dev_layers.is_empty() and arena_id == "ice_hall":
 			_bg.texture = _dev_layers[0]
@@ -106,6 +104,11 @@ func set_dev_override(layers: Array, smooth := false) -> void:
 			_painted = ICE[arena_id][1]
 		_fit_backdrop()
 		queue_redraw()
+
+
+func _filter(smooth: bool) -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR if smooth else TEXTURE_FILTER_NEAREST
+	_bg.texture_filter = texture_filter
 
 
 ## Show a layout, given by its own id or by its arena. `broken` hides the
@@ -124,6 +127,23 @@ func arrange(id: String, broken := 0) -> void:
 	blocks = GRID.platforms(id, broken) if broken else _grid.blocks
 	_broken = broken
 	_lamps.clear()
+	if _sky != null:
+		_sky.free()
+		_sky = null
+	_filter(id in GRID.ECLIPSE or (id == "ice_hall" and not _dev_layers.is_empty()))
+	if id in GRID.ECLIPSE:
+		var base := "res://dev/maps/eclipse/" + id
+		_bg.texture = load(base + "_bg.webp")
+		_fit_backdrop()
+		_sky = CitySky.new()
+		_sky.show_behind_parent = true
+		add_child(_sky)
+		_bg.material = _sky.prepare(GRID.ECLIPSE.find(id) + 1)
+		_painted = load(base + "_blocks.png")
+		_cracks = null if _grid.fragile.is_empty() else load(base + "_break.png")
+		_layer = null
+		queue_redraw()
+		return
 	if ICE.has(id):
 		if not _dev_layers.is_empty() and id == "ice_hall":
 			_bg.texture = _dev_layers[0]
@@ -158,6 +178,8 @@ func arrange(id: String, broken := 0) -> void:
 ## Lamp flames step at a few frames per second. A clock held at zero freezes
 ## them and the falls, as when motion effects are off.
 func set_flow_time(clock: float) -> void:
+	if _sky != null:
+		_sky.advance(clock)
 	if _theme == "falls":
 		_water.set_shader_parameter("flow_time", clock)
 	var frame := int(clock * FLAME_RATE)
@@ -193,6 +215,15 @@ func _draw_painted(unit: float) -> void:
 		for dx in [-world.x, 0.0, world.x]:
 			draw_texture_rect(_painted, Rect2(Vector2(dx, dy) * unit, world * unit), false)
 	if _cracks == null:
+		return
+	if _sky != null:
+		# The atlas is packed in the same reading order as the bit mask. Never
+		# sample adjacent rows: a portcullis can break one brick at a time.
+		for i in _grid.fragile.size():
+			if not (_broken & (1 << i)):
+				var origin := Vector2(_grid.fragile[i]) * GRID.TILE
+				var cell := Vector2(i % 8, floori(i / 8.0)) * 120
+				draw_texture_rect_region(_cracks, Rect2(origin, Vector2.ONE * GRID.TILE), Rect2(cell, Vector2.ONE * 120))
 		return
 	var ratio := Vector2(_cracks.get_size()) / world
 	for i in _grid.fragile.size():

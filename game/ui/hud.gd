@@ -126,7 +126,7 @@ func _draw() -> void:
 	var zoom := view.x.x
 	for f: Dictionary in state.fighters:
 		if f.alive:
-			var h := (15.0 if f.action == "crouch" else 23.0) * zoom
+			var h := _silhouette(f) * zoom
 			var feet := _screen(f.pos + Vector2.DOWN * f.half.y)
 			_taken.append(Rect2(feet - Vector2(8 * zoom, h), Vector2(16 * zoom, h)))
 			if f.get("charging", false) or f.action == "aim":
@@ -147,23 +147,35 @@ func _draw() -> void:
 			_tag(f)
 	if replay >= 0:
 		return
+	var eclipse: bool = state.get("level", "") in DevMode.Maps.ECLIPSE
 	if state.mode == "campaign":
 		_campaign()
 	elif state.phase == "countdown":
 		var value := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
-		var chapter := "MODO DEV · TREINO" if (not dev_banner.is_empty() and state.get("training", false)) else ("MODO DEV" if not dev_banner.is_empty() else ("TREINO LIVRE" if state.get("training", false) else ("CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round)))
+		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
+		if state.get("training", false):
+			chapter = "TREINO LIVRE"
+		if eclipse:
+			chapter += " · " + DevMode.MAP_LABELS[state.level].to_upper()
+		elif not dev_banner.is_empty():
+			chapter = "MODO DEV · " + chapter
 		write(chapter, 240, 104, GOLD, 2, CENTER, INK)
 		_big(str(value), 240, 146, PALE, 4)
 		if state.round == 1 and pad_family and not families.is_empty():
 			_countdown_controls()
 	elif state.phase == "roundover":
 		_round()
+		if eclipse:
+			var next := DevMode.Maps.next_eclipse(state.level)
+			write("Próxima: " + DevMode.MAP_LABELS[next], 240, 201, GOLD, 1, CENTER, INK)
 	elif state.phase == "playing":
 		if not dev_banner.is_empty():
 			_dev_strip()
 		else:
 			var caption: String = MAPS.get(state.map, MAPS["ice"])
-			if LEVEL_NAMES.has(state.get("level", "")):
+			if eclipse:
+				caption = DevMode.arena_name(state.level) + "   ·   " + DevMode.MAP_LABELS[state.level]
+			elif LEVEL_NAMES.has(state.get("level", "")):
 				caption += "   ·   " + LEVEL_NAMES[state.level]
 			if state.get("training", false):
 				caption = "Treino livre   ·   " + caption
@@ -513,6 +525,16 @@ func _dev_strip() -> void:
 	tiny(dev_hints, 240, 265, Color(HINT, alpha), CENTER)
 
 
+## Heights in UI units, including the halo and the raised bow. Do not move
+## the name tag up and down with the individual frames of a stride.
+static func _silhouette(f: Dictionary) -> float:
+	if f.hero == "knight":
+		if f.get("berserk", 0.0) > 0.0 or f.action in ["jump", "fall", "aim", "shoot", "melee"]:
+			return 36.0
+		return 22.0 if f.action == "crouch" else 31.0
+	return 15.0 if f.action == "crouch" else 23.0
+
+
 ## Small tag over an archer: "B1" or "P1" with a pointer, 8 px tall.
 func _tag(f: Dictionary) -> void:
 	var pos := _screen(f.pos)
@@ -531,7 +553,7 @@ func _tag(f: Dictionary) -> void:
 		var arm := " · ARM" if f.get("berserk_armor", 0) > 0 else ""
 		text = "FÚRIA %.1f%s" % [f.berserk, arm]
 	elif not event and berserk_lock:
-		text = "SEM BESTA %.1f" % f.berserk_lock
+		text = "SEM TIRO %.1f" % f.berserk_lock
 	elif not event and empty:
 		text = (text + " · 0") if text else "0"
 	var c: Color = GOLD if event else (Color("ff5566") if berserk_on else (GOLD if berserk_lock else (RED if empty and not names else SLOT[f.id])))
@@ -539,7 +561,8 @@ func _tag(f: Dictionary) -> void:
 	var x := clampf(roundf(pos.x - w * .5), 2, 478 - w)
 	var zoom := view.x.x
 	var feet := roundf(pos.y + f.half.y * zoom / PX)
-	var head := feet - roundf((19.0 if f.action == "crouch" else 28.0) * zoom)
+	var gap := 5.0 if f.hero == "knight" or f.action != "crouch" else 4.0
+	var head := feet - roundf((_silhouette(f) + gap) * zoom)
 	var rect := Rect2(x - 1, head - 9, w + 2, 8)
 	var found := false
 	for y in [head - 9, head - 18, head - 25, feet + 2]:

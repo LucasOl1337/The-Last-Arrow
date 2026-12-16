@@ -4,6 +4,10 @@ const Players := preload("res://controls/players.gd")
 const PadCheck := preload("res://ui/pad_check.gd")
 const Cast := preload("res://render/cast.gd")
 const Preferences := preload("res://ui/preferences.gd")
+const Rules := preload("res://sim/rules.gd")
+const TITLE_LETTERS := preload("res://art/ui/px/lettering.png")
+const TITLE_SHADE := preload("res://art/ui/px/dusk.png")
+const ATTRIBUTE_LABELS := ["Corrida", "Esquiva", "Alcance", "Cadência"]
 const Campaign := preload("res://sim/campaign.gd")
 const Protocol := preload("res://net/protocol.gd")
 const PROGRESS := "user://fendas.cfg"
@@ -14,7 +18,7 @@ const DEFAULT_MATCH := {
 	"map": "ice", "mode": "versus", "difficulty": "normal", "target": 5,
 }
 const PAGE_FOCUS := {
-	"title": "versus", "archers": "p0", "rules": "go", "world": "go",
+	"title": "versus", "archers": "p0", "rules": "go", "world": "go", "compare": "clip",
 	"settings": "layout", "guide": "back", "pause": "continue", "result": "again",
 	"lan": "host", "waiting": "back", "confirm": "back", "credits": "back", "test_pad": "back",
 }
@@ -62,24 +66,37 @@ var _before_campaign := {}
 var _campaign_config := {}
 var _map_before_net := ""
 var _total_before_net := Vector2i(1, 0)
-var _preview: Cast
-var _preview_time := -1.0
-var _pose_start := 0.0
 var pad_check: PadCheck
 var seats := []
 var _settings_focus := ""
+var _guide_table := false
 var _archers_snapshot: Dictionary = {}
 var dev_mode := false
-var dev_opts := DevMode.default_options()
+var dev_opts := DevMode.default_options():
+	set(value):
+		dev_opts = value
+		if dev_mode:
+			config.map = DevMode.level_id(value.map_mode)
+var _compare_return := "rules"
+var _clip := 0
+var _speed := 0
+var _phase := 0.0
+const REVIEW_SPEED := [1.0, .5, .25, 0.0]
+const REVIEW_LABELS := ["Normal", "Metade", "Um quarto", "Quadro a quadro"]
+const REVIEW_CLIPS := [
+	["walk", "Corrida"], ["jump", "Salto"], ["fall", "Queda"],
+	["land", "Pouso"], ["crouch", "Agachar"], ["wall", "Parede"],
+	["dash", "Esquiva"], ["aim_high", "Mira"], ["shoot", "Disparo"],
+	["melee", "Varredura"], ["ult_idle", "Fúria"], ["ult_walk", "Fúria · Corrida"],
+	["ult_jump", "Fúria · Salto"], ["ult_fall", "Fúria · Queda"],
+	["ult_melee", "Fúria · Varredura"], ["idle", "Repouso"],
+]
 var _before_dev: Dictionary = {}
 
 
 func _ready() -> void:
 	size = VIEW.size
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_preview = Cast.new()
-	add_child(_preview)
-	_preview.hide()
 	pad_check = PadCheck.new()
 	add_child(pad_check)
 	Input.joy_connection_changed.connect(_pad_changed)
@@ -165,11 +182,23 @@ func _refresh_pads() -> void:
 	_distribution["devices"] = names
 	if _distribution.get("missing", 0) == 0 and ("controle" in status.to_lower() or "jogador" in status.to_lower()):
 		status = ""
-	if page == "test_pad":
-		var families := {}
-		for id: int in ids:
-			families[id] = family(id)
-		pad_check.sync(families, last_pad, seats if previous == "pause" else [], prefs)
+	if page == "guide" and using_pad:
+		_guide_table = false
+	if page == "test_pad" or (page == "guide" and not _guide_table):
+		var slots: Array = seats if previous == "pause" else config.get("pads", _distribution.pads)
+		if page == "guide":
+			var slot := maxi(0, slots.find(last_pad)) if using_pad else 0
+			var hero: String = "mizu" if previous == "title" else config.characters[slot]
+			pad_check.lesson(hero, dev_opts)
+		if page == "guide" and not using_pad:
+			pad_check.keyboard_lesson(prefs)
+		else:
+			var families := {}
+			for id: int in ids:
+				families[id] = family(id)
+			pad_check.sync(families, last_pad, slots if page == "guide" or previous == "pause" else [], prefs)
+	elif pad_check.visible:
+		pad_check.close()
 	queue_redraw()
 
 
@@ -299,15 +328,10 @@ func _dev_setup() -> void:
 	dev_mode = true
 	host_setup = false
 	config = DEFAULT_MATCH.duplicate(true)
-	config.map = "ice_hall"
+	dev_opts = DevMode.default_options()
 	config.mode = "versus"
-	var ids := devices()
-	if not ids.is_empty():
-		config.humans = clampi(ids.size(), 1, 4)
-		config.bots = 1 if config.humans == 1 else 0
-	else:
-		config.humans = 1
-		config.bots = 1
+	config.humans = clampi(devices().size(), 1, 4)
+	config.bots = 0
 	config.characters = ["knight", "mizu", "storm", "knight"]
 	confirmed.fill(false)
 	_archers_snapshot = {}
@@ -371,15 +395,18 @@ func open(next: String, hint := "") -> void:
 		next = "archers"
 	_stop_repeat()
 	var leaving_test := page == "test_pad"
-	if leaving_test:
+	if leaving_test or page == "guide":
 		pad_check.close()
 	if next == "test_pad":
 		_settings_focus = focus
+	if next == "guide":
+		_guide_table = false
 	_keypad = false
 	if next in ["guide", "settings", "credits"]:
 		if page in ["pause", "title", "archers", "rules", "world"]:
 			previous = page
 	if next == "title" and not _before_dev.is_empty():
+		DevMode.unload()
 		config = _before_dev
 		_before_dev = {}
 		dev_mode = false
@@ -404,11 +431,9 @@ func open(next: String, hint := "") -> void:
 		config.bots = 0
 		host_setup = true
 		confirmed.fill(false)
-	if next in ["archers", "rules", "world"] and config.mode != "campaign":
-		config.map = "ice_hall" if dev_mode else ACTIVE_MAPS[0]
+	if next in ["archers", "rules", "world"] and config.mode != "campaign" and not dev_mode:
+		config.map = ACTIVE_MAPS[0]
 	page = next
-	_preview.visible = page == "archers"
-	_pose_start = _clock
 	focus = PAGE_FOCUS[next]
 	if next == "settings" and (using_pad or combo):
 		focus = "pad_layout"
@@ -440,11 +465,13 @@ func _process(dt: float) -> void:
 		if _repeat_action and _clock >= _repeat_after:
 			_repeat_after = _clock + .12
 			_key(_repeat_action)
+		if page == "compare" and REVIEW_SPEED[_speed] > 0.0:
+			var seconds := Cast.knight_duration(REVIEW_CLIPS[_clip][0])
+			_phase = fposmod(_phase + dt * REVIEW_SPEED[_speed] / seconds, 1.0)
+			queue_redraw()
 		# A modest animation rate keeps the static interfaces economical.
 		if page in ["title", "world"] or _clock - _entry_time < .4:
 			queue_redraw()
-		if page == "archers" and prefs.motion and _clock - _preview_time >= 1.0 / 24.0:
-			_present_archers()
 
 
 func _draw() -> void:
@@ -458,6 +485,8 @@ func _draw() -> void:
 		return
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
+		if dev_mode:
+			fill(0, 249, GRID.x, 21, Color("061418"))
 	else:
 		var theme: String = Campaign.THEMES.get(config.map, config.map)
 		if not BACKDROPS.has(theme):
@@ -478,6 +507,7 @@ func _draw() -> void:
 				_button("back", "Voltar  ·  Esc", Rect2(357, 233, 100, 19))
 		"guide": _guide()
 		"pause": _pause()
+		"compare": _compare_knights()
 		"result": _result()
 		"lan", "waiting": _network()
 		"confirm": _confirm()
@@ -501,80 +531,49 @@ func _title() -> void:
 	var mark := Vector2(147, 8 + lift)
 	art(LOGO, mark + Vector2(0, 3), Color(0, .014, .014, .5))
 	art(LOGO, mark)
-	# Two prominent TowerFall-inspired hero mode banners: Versus and Co-op.
-	_mode_banner("versus", "VERSUS", "1–4 · Duelo ou Treino", Rect2(68, 114, 164, 82), true)
-	_mode_banner("coop", "CO-OP", "1–4 · As Cinco Fendas", Rect2(248, 114, 164, 82), false)
-	# Secondary actions separated cleanly along a horizontal lower strip.
-	var strip := Rect2(44, 207, 392, 30)
-	box(strip.grow(1), Color("041216c4"), Color("dac58466"), 2)
-	box(strip, Color("071b1ce8"), Color("52837988"), 1)
-	var secondary := [
-		["lan", "Duelo em rede"], ["guide", "Como jogar"],
-		["settings", "Opções"], ["quit", "Sair"],
-	]
+	art(TITLE_SHADE, Vector2.ZERO)
+	_mode_banner("versus", "Duelo ou treino", 0)
+	_mode_banner("coop", "As Cinco Fendas", 1)
+	# The four inscriptions share the same centres and targets as the text links.
+	var secondary := ["lan", "guide", "settings", "quit"]
 	for i in secondary.size():
-		_button(secondary[i][0], secondary[i][1], Rect2(51 + i * 96, 212, 90, 20), false, false)
-	# Discreet isolated Modo Dev pill in top-right corner (never shifts official strip navigation).
-	_button("dev", "Modo Dev", Rect2(388, 10, 78, 18), false, false)
-	write("THE LAST ARROW    /    " + ProjectSettings.get_setting("application/config/version", ""), 12, 262,
-			Color("c0d4c9"), 1, LEFT, INK)
+		if i > 0 and focus not in [secondary[i - 1], secondary[i]]:
+			_title_ink(Vector2(56 + i * 92, 227), Rect2(306, 49, 8, 12))
+		_title_link(secondary[i], Rect2(58 + i * 92, 215, 88, 24), i)
+	_title_link("dev", Rect2(396, 10, 70, 18))
+	tiny("v" + ProjectSettings.get_setting("application/config/version", ""), 14, 262, MUTED)
 	_bottom_hint(false)
 
 
-func _mode_banner(id: String, title: String, subtitle: String, r: Rect2, versus: bool) -> void:
-	items.append({"id": id, "rect": to_units(r), "cycle": false})
+func _mode_banner(id: String, subtitle: String, column: int) -> void:
 	var hot := focus == id
-	var accent := GOLD if versus else HINT
-	var inside := Color("1a332ff5") if hot else Color("071b1fe6")
-	var edge := Color("ffe7ab") if hot else Color(accent, .72)
-	box(r.grow(2), Color("041216b8"), Color(accent, .85 if hot else .35), 2)
-	box(r, inside, edge, 2, Color(1, 1, 1, .35) if hot else Color(accent, .18))
-	var cx := r.get_center().x
-	_draw_mode_crest(Vector2(cx, r.position.y + 26), versus, hot)
-	write(title, cx, r.position.y + 62, GOLD if hot else PALE, 2, CENTER, CLEAR, INK)
-	write(subtitle, cx, r.position.y + 75, PALE if hot else MUTED, 1, CENTER)
+	var cx := 152 + column * 176
+	var r := Rect2(cx - 72, 149, 144, 44)
+	items.append({"id": id, "rect": to_units(r.grow_individual(4, 0, 4, 17)), "cycle": false})
+	var cell := r.size * TV_DENSITY
 	if hot:
-		for side: float in [r.position.x + 12, r.end.x - 12]:
-			gem(Vector2(side, r.position.y + 56), 3, GOLD)
+		r.position.y -= 2
+	draw_texture_rect_region(TITLE_LETTERS, r, Rect2(Vector2(column, int(hot)) * cell, cell))
+	if hot:
+		var drift := roundf(2.0 * sin(_clock * 3.2)) if prefs.motion else 0.0
+		_title_ink(Vector2(cx + drift, 188), Rect2(0, 48, 144, 18))
+	write(subtitle, cx, 204, PALE if hot else Color("ccddd4"), 1, CENTER, INK)
 
 
-## Crisp 1080p emblems for the title screen mode banners (crossed arrows vs rift portal).
-func _draw_mode_crest(center: Vector2, versus: bool, hot: bool) -> void:
-	var s := float(TV_DENSITY)
-	var p := center.round() * s
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (PX / s))
-	if versus:
-		var shaft := Color("ffd783") if hot else Color("d8b976")
-		var tip := Color("fff5d6") if hot else Color("e0ece6")
-		var fletch := Color("ff8169") if hot else Color("c96b59")
-		draw_circle(p, 58.0, Color("ffd7831c" if hot else "ffd7830d"), true)
-		for dir: float in [-1.0, 1.0]:
-			var a := p + Vector2(-42.0 * dir, 36.0)
-			var b := p + Vector2(40.0 * dir, -36.0)
-			draw_line(a, b, Color("030b0d"), 12.0, true)
-			draw_line(a, b, shaft, 6.0, true)
-			# Arrowhead
-			var fwd := (b - a).normalized()
-			var side := fwd.orthogonal()
-			var head := PackedVector2Array([b + fwd * 12.0, b - fwd * 10.0 + side * 11.0, b - fwd * 5.0, b - fwd * 10.0 - side * 11.0])
-			draw_colored_polygon(head, tip)
-			# Fletching
-			var tail := PackedVector2Array([a - fwd * 8.0, a + fwd * 12.0 + side * 9.0, a + fwd * 5.0, a + fwd * 12.0 - side * 9.0])
-			draw_colored_polygon(tail, fletch)
+func _title_ink(center: Vector2, cell: Rect2) -> void:
+	# Only the painted cells use TV density; their positions stay on the UI grid.
+	const SHEET := preload("res://art/ui/px/title_ink.png")
+	var source := Rect2(cell.position * TV_DENSITY, cell.size * TV_DENSITY)
+	draw_texture_rect_region(SHEET, Rect2(center - cell.size * .5, cell.size), source)
+
+
+func _title_link(id: String, rect: Rect2, column := 0) -> void:
+	items.append({"id": id, "rect": to_units(rect), "cycle": false})
+	var hot := focus == id
+	if id == "dev":
+		_title_ink(rect.get_center(), Rect2(144 + 80 * int(hot), 48, 80, 32))
 	else:
-		var glow := Color("8bdec3") if hot else Color("5ba898")
-		var core := Color("d6fff3") if hot else Color("8bdec3")
-		draw_circle(p, 58.0, Color("8bdec324" if hot else "8bdec310"), true)
-		draw_arc(p, 46.0, 0.0, TAU, 48, Color("030b0d"), 10.0, true)
-		draw_arc(p, 46.0, 0.0, TAU, 48, glow, 5.0, true)
-		draw_arc(p, 32.0, 0.0, TAU, 40, Color("ffd783" if hot else "7fb5aa"), 4.0, true)
-		draw_circle(p, 20.0, Color("0a2226"), true)
-		draw_arc(p, 18.0, 0.0, TAU, 32, core, 4.0, true)
-		# Four cardinal rift sparks
-		for angle: float in [0.0, PI * .5, PI, PI * 1.5]:
-			var v := Vector2.from_angle(angle)
-			draw_circle(p + v * 46.0, 5.5, GOLD if hot else glow, true)
-	px_space()
+		_title_ink(rect.get_center(), Rect2(92 * column, 24 * int(hot), 92, 24))
 
 
 func _bottom_hint(back := true) -> void:
@@ -700,9 +699,11 @@ func _archers() -> void:
 	var coop: bool = config.mode == "campaign"
 	var count: int = config.humans + config.bots
 	var ready_count := _confirmed_count()
+	var active_slot := _pad_slot(last_pad) if using_pad else -1
+	var can_preview: bool = active_slot >= 0 and confirmed[active_slot]
 	var sub := "Cada controle escolhe sua coluna. Controles extras são opcionais."
 	if dev_mode:
-		sub = "Modo Dev (isolado) · " + DevMode.summary(dev_opts)
+		sub = "Treino e comparações · A mira é igual para todos."
 	elif coop:
 		sub = "As Cinco Fendas · De 1 a 4 arqueiros locais, sem fogo amigo."
 	elif host_setup:
@@ -742,7 +743,8 @@ func _archers() -> void:
 			write("Vaga livre", cx, r.position.y + 84, MUTED, 1, CENTER)
 			if not coop and not host_setup:
 				if using_pad:
-					hints([["y", "+ Bot"]], cx, r.position.y + 105, pad_family, CENTER, TEXT if hot else MUTED)
+					if not can_preview:
+						hints([["y", "+ Bot"]], cx, r.position.y + 105, pad_family, CENTER, TEXT if hot else MUTED)
 				else:
 					write("Clique · + Bot", cx, r.position.y + 102, TEXT if hot else MUTED, 1, CENTER)
 			elif not host_setup:
@@ -753,8 +755,8 @@ func _archers() -> void:
 		# High-res 1080p splash portrait cropped cleanly to 92×54 inside the column.
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.knight_splash(dev_opts) if hero == "knight" else SPLASH[hero]
-		var src := Rect2(0, 12, 384, 225)
+		var tex: Texture2D = DevMode.KNIGHT_SPLASH if hero == "knight" else SPLASH[hero]
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else Rect2(0, 12, 384, 225)
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -765,8 +767,7 @@ func _archers() -> void:
 			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
 		write(HERO[hero][0], cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
 		write(HERO[hero][1], cx, r.position.y + 93, Color(HERO[hero][3], .72) if optional_seat and not hot else HERO[hero][3], 1, CENTER)
-		# Hero attribute bars (Velocidade, Dash, Melee, Estabilidade de mira).
-		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 98, r.size.x - 12, 40), optional_seat and not hot)
+		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 96, r.size.x - 12, 44), optional_seat and not hot)
 		# Status badge at the bottom of the column.
 		var badge := Rect2(r.position.x + 6, r.end.y - 20, r.size.x - 12, 15)
 		var state_label := "BOT"
@@ -806,7 +807,6 @@ func _archers() -> void:
 			_write_fit(opt_text, start_x + iw + gap, mid + 4, badge.size.x - iw - gap - 8.0, badge_fg)
 		else:
 			write(state_label, cx, badge.position.y + 11, badge_fg, 1, CENTER)
-	_present_archers()
 	# Exclusive status / guidance strip above footer (never overlaps buttons).
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
 	var strip_text := status
@@ -820,7 +820,8 @@ func _archers() -> void:
 				var who := _confirmed_slots()[0] + 1
 				strip_text = "Treino livre · P%d pronto · Outros controles são opcionais — avance já" % who
 			else:
-				strip_text = "Treino livre · 1 jogador sem bots · Avance para treinar na Fortaleza de Gelo"
+				var arena := DevMode.arena_name(dev_opts.map_mode) if dev_mode else "Fortaleza de Gelo"
+				strip_text = "Treino livre · 1 jogador sem bots · Avance para treinar na " + arena
 			strip_color = HINT
 		elif _can_advance_archers() and not _all_confirmed():
 			if coop and ready_count == 1:
@@ -847,10 +848,12 @@ func _archers() -> void:
 	_button("back", "Voltar", Rect2(23, 239, 58, 19))
 	if using_pad:
 		var tip_pairs: Array = []
-		if not coop and not host_setup:
+		if can_preview:
+			tip_pairs.append(["y", "Como jogar"])
+		elif not coop and not host_setup:
 			tip_pairs.append(["y", "+ Bot"])
-			if config.bots > 0:
-				tip_pairs.append(["x", "- Bot"])
+		if not coop and not host_setup and config.bots > 0:
+			tip_pairs.append(["x", "- Bot"])
 		tip_pairs.append(["a", "Avançar" if _can_advance_archers() else "Pronto"])
 		hints(tip_pairs, 90, 252, pad_family, LEFT)
 	elif not host_setup:
@@ -867,62 +870,45 @@ func _archers() -> void:
 	_button("go", go_text, Rect2(315, 238, 142, 21), true, false, "menu")
 
 
+## Base movement, dodge speed, close-range reach, normal shots per second.
+## One reference per attribute, independent of which players are on screen.
+static func _hero_attributes(hero: String) -> Vector4:
+	var s: Dictionary = Rules.HEROES[hero]
+	return Vector4(s.run, s.dash, s.reach, float(Rules.HZ) / s.shot)
+
+
+static func _hero_bars(hero: String, roster: Array) -> Vector4:
+	var best := Vector4.ZERO
+	for id: String in roster:
+		best = best.max(_hero_attributes(id))
+	return _hero_attributes(hero) / best
+
+
 func _draw_hero_stats(hero: String, area: Rect2, dimmed: bool) -> void:
-	var st: Dictionary = DevMode.HERO_STATS.get(hero, DevMode.HERO_STATS["mizu"])
-	var accent: Color = HERO[hero][3]
-	var rows := [
-		["VEL", int(st.vel)],
-		["DSH", int(st.dash)],
-		["MEL", int(st.melee)],
-		["MIR", int(st.est)],
-	]
-	box(area, Color("041115cc"), Color(EDGE, .35))
-	var label_col := Color(MUTED, .65) if dimmed else MUTED
-	var pip_on := Color(accent, .65) if dimmed else accent
-	var pip_off := Color("162b30")
-	for idx in rows.size():
-		var ry := area.position.y + 3 + idx * 9
-		tiny(rows[idx][0], area.position.x + 4, ry + 6, label_col)
-		var val: int = rows[idx][1]
-		for p in 5:
-			var px := area.position.x + 26 + p * 12
-			fill(px, ry + 2, 10, 4, pip_on if p < val else pip_off)
-
-
-func _present_archers() -> void:
-	_preview.dev_opts = dev_opts if dev_mode else {}
-	_preview.hide()
-	return
-	_preview_time = _clock
-	var actors := []
-	var count: int = config.humans + config.bots
-	for i in count:
-		var hero: String = config.characters[i]
-		var action := "idle"
-		var t := _clock if prefs.motion else 0.0
-		if prefs.motion and (focus == "p" + str(i) or (i < config.humans and confirmed[i])):
-			t = fposmod(_clock - _pose_start + i * 0.45, 3.8)
-			if t < .86:
-				action = "run"
-			elif t < 1.85:
-				action = "aim"
-				t -= .86
-			elif t < 2.06:
-				action = "shoot"
-				t -= 1.85
-		var r := _column(i)
-		var feet := Vector2(r.get_center().x, r.end.y - 25) * PX
-		actors.append({"id": i, "hero": hero, "action": action, "anim": t, "pos": feet - Vector2(0, Cast.R.HALF.y),
-				"half": Cast.R.HALF, "alive": true, "grounded": true, "facing": 1, "invuln": 0.0,
-				"aim": Vector2.RIGHT, "vel": Vector2(410, 0)})
-	_preview.present({"phase": "preview", "fighters": actors, "echoes": []}, _clock if prefs.motion else 0.0)
+	var bars := _hero_bars(hero, _active_roster())
+	var ink := MUTED if dimmed else TEXT
+	var jade := Color("23af90")
+	box(area, Color("041115"), Color(EDGE, .35))
+	# Full words at TV resolution; continuous lengths retain small differences.
+	var scale_px := PX / float(TV_DENSITY)
+	draw_set_transform(area.position * PX, 0, Vector2.ONE * scale_px)
+	var start := 184.0
+	var width := area.size.x * TV_DENSITY - start - 14.0
+	for i in ATTRIBUTE_LABELS.size():
+		var y := 27.0 + i * 40.0
+		draw_string(TV_FONT, Vector2(13, y + 11), ATTRIBUTE_LABELS[i], LEFT, -1, 34, ink)
+		draw_rect(Rect2(start, y - 7, width, 14), Color("233b3b"))
+		var extent := roundf(width * bars[i])
+		draw_rect(Rect2(start, y - 7, extent, 14), Color(jade, .76) if dimmed else jade)
+		draw_rect(Rect2(start, y - 7, extent, 3), Color(HINT, .6) if dimmed else HINT)
+	px_space()
 
 
 func _rules() -> void:
 	var coop: bool = config.mode == "campaign"
 	var solo := _is_solo_training()
-	var title := "Modo Dev · Duelo Visual" if dev_mode else ("Regras do Co-op" if coop else ("Regras do duelo em rede" if host_setup else ("Regras · Treino livre" if solo else "Regras da partida")))
-	var sub: String = "Escolha mapa, estilo e pipeline — também alternáveis em tempo real na arena." if dev_mode else ("Escolha a dificuldade da expedição." if coop else ("Treine movimentação, arco e poderes sem oponentes ou cortina." if solo else str(MODE_INFO[config.mode])))
+	var title := "Modo Dev · " + DevMode.arena_name(dev_opts.map_mode) if dev_mode else ("Regras do Co-op" if coop else ("Regras do duelo em rede" if host_setup else ("Regras · Treino livre" if solo else "Regras da partida")))
+	var sub: String = DevMode.progression(dev_opts.map_mode, solo) if dev_mode else ("Escolha a dificuldade da expedição." if coop else ("Treine movimentação, arco e poderes sem oponentes ou cortina." if solo else str(MODE_INFO[config.mode])))
 	_heading(title, sub)
 	# Compact confirmed roster strip at top
 	var roster_box := Rect2(44, 58, 392, 24)
@@ -942,11 +928,11 @@ func _rules() -> void:
 	var rx := 64.0
 	var rw := 352.0
 	if dev_mode:
-		_row("dev_map", "Técnica do mapa", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 98, rw, 21), 168)
-		_row("dev_style", "Estilo visual (A / B)", DevMode.STYLE_LABELS[dev_opts.style], Rect2(rx, 124, rw, 21), 168)
-		_row("dev_knight", "Pipeline Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(rx, 150, rw, 21), 168)
-		_row("bots", "Bots (0 = treino livre)", str(config.bots), Rect2(rx, 176, rw, 21), 168)
-		write("Na arena: [1-4] Mapa · [5/L3] Estilo · [6/R3] Pipeline · [Start] Menu Dev", rx + rw * .5, 211, HINT, 1, CENTER)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(rx, 98, rw, 21), 202)
+		_row("dev_map", "Mapa inicial", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 124, rw, 21), 202)
+		_row("bots", "Bots", "Treino livre" if solo else str(config.bots), Rect2(rx, 150, rw, 21), 202)
+		_button("compare", "Comparar animações", Rect2(rx, 176, rw, 20))
+		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 211, HINT, CENTER)
 	elif coop:
 		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(rx, 104, rw, 21), 156)
 		var lives := "Sem vidas extras. Uma queda encerra a onda se todo o grupo cair." if config.hardcore else "%d vidas extras por fase. Aliados caídos retornam na próxima onda." % (2 + config.humans)
@@ -1160,8 +1146,13 @@ func _settings() -> void:
 
 
 func _guide() -> void:
-	if using_pad:
-		_controller_guide()
+	if not _guide_table:
+		_heading("Como jogar", "Experimente os comandos sem sair do lugar.")
+		if using_pad:
+			hints([["menu", PadStyle.label("menu", pad_family) + "  ·  Voltar"]], 457, 253, pad_family, RIGHT)
+		else:
+			_button("back", "Esc · Voltar", Rect2(23, 240, 90, 18), true)
+			_button("guide_table", "Tab · Tabela de comandos", Rect2(285, 240, 172, 18))
 		return
 	_heading("Como jogar", "Um acerto elimina. Atravesse qualquer borda para voltar pelo lado oposto.")
 	box(Rect2(23, 57, 434, 110), Color("071c20f2"), EDGE)
@@ -1169,7 +1160,7 @@ func _guide() -> void:
 	var classic: bool = prefs.layout == "classic"
 	var columns := [
 		["AÇÃO", "Andar e mirar", "Pular", "Atirar", "Esquivar", "Corpo a corpo", "Poder", "Pausar"],
-		["P1   /   " + str(LAYOUT_LABEL[prefs.layout]).to_upper(), "WASD" if classic else ("A, D e mouse" if platform else "WASD e mouse"), "W" if platform else "Espaço", "Q" if classic else "Clique esquerdo", "Espaço" if platform else "Shift esquerdo", "E" if classic else "E ou clique direito", "R", "Esc"],
+		["P1 · " + ("MOUSE" if prefs.layout == "mouse" else str(LAYOUT_LABEL[prefs.layout]).to_upper()), "WASD" if classic else ("A, D e mouse" if platform else "WASD e mouse"), "W" if platform else "Espaço", "Q" if classic else "Clique esquerdo", "Espaço" if platform else "Shift esquerdo", "E" if classic else "E ou clique direito", "R", "Esc"],
 		["P2   /   TECLADO", "IJKL", "Enter", "Ctrl direito", "Shift direito ou M", "Alt direito", "P", "Esc"],
 		["CONTROLE", "Mira em 8 direções", "a", "x", "lb", "b", "y", "menu"],
 	]
@@ -1193,8 +1184,8 @@ func _guide() -> void:
 		gem(Vector2(x + 2, 177), 2, GOLD)
 		write(tips[i][0], x + 8, 181, GOLD)
 		paragraph(tips[i][1], x, 193, 140, TEXT, 10)
-	_button("back", "Voltar", Rect2(23, 240, 70, 18), true)
-	_bottom_hint()
+	_button("back", "Esc · Voltar", Rect2(23, 240, 90, 18), true)
+	_button("guide_table", "Tab · Testar comandos", Rect2(285, 240, 172, 18))
 
 
 func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) -> float:
@@ -1209,12 +1200,68 @@ func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) 
 	return y
 
 
+func _review_count() -> int:
+	return DevMode.ATLAS[REVIEW_CLIPS[_clip][0]].size()
+
+
+## Mizu is a motion reference only. Never replace the selected fighter.
+static func _reference_clip(key: String) -> String:
+	if key == "ult_melee":
+		return "ult"
+	var action := key.trim_prefix("ult_")
+	return "crouch" if action == "land" else action
+
+
+## Fixed anchors across the whole cycle, including the widest overhead swing.
+static func _review_rect(clip: String, f: Array, opts: Dictionary, cx: int) -> Rect2:
+	var sweep := clip in ["melee", "ult_melee"]
+	var k := (1.03 if sweep else 1.10) / DevMode.knight_density(opts)
+	var base := cx - 9 if sweep else cx
+	# Leave room below the feet for the wall-cling cape, across the whole cycle.
+	var ground := 141 if clip.ends_with("wall") else 145
+	return Rect2(base - f[4] * k, ground - f[5] * k, f[2] * k, f[3] * k)
+
+
+## Sample one shared phase across the lineup. The match remains paused.
+func _compare_knights() -> void:
+	_heading("Cavaleiro Negro", "Mizu é a referência. A moldura dourada indica a versão em uso.")
+	var clip: Array = REVIEW_CLIPS[_clip]
+	var n := _review_count()
+	var lineup := ["mizu"] + DevMode.KNIGHT_PIPELINES
+	for i in lineup.size():
+		var key: String = lineup[i]
+		var opts := {"knight_pipeline": key}
+		var ref := key == "mizu"
+		var frames: Array = Cast.Art.CLIPS.mizu[_reference_clip(clip[0])] if ref else DevMode.ATLAS[clip[0]]
+		var f: Array = frames[mini(frames.size() - 1, floori(_phase * frames.size()))]
+		var hot: bool = key == dev_opts.knight_pipeline
+		var x := 20 + i * 148
+		var cx := x + 72
+		var outline := GOLD if hot else EDGE
+		box(Rect2(x, 59, 144, 111), Color("15323c"), outline, 2)
+		fill(x + 4, 145, 136, 1, Color(outline, .7))
+		var rect := _review_rect(clip[0], f, opts, cx)
+		if ref and clip[0] == "dash":
+			rect.position.x += 18 # Mizu's painted trail extends 143 source pixels behind her.
+		var tex: Texture2D = Cast.TEXTURES.mizu if ref else DevMode.knight_texture(opts)
+		draw_texture_rect_region(tex, rect, Rect2(f[0], f[1], f[2], f[3]))
+		write("Mizu · Referência" if ref else DevMode.KNIGHT_LABELS[key], cx, 161, GOLD if hot else PALE, 1, CENTER)
+	_row("clip", "Ação", clip[1], Rect2(20, 177, 218, 20), 150)
+	_row("speed", "Ritmo", REVIEW_LABELS[_speed], Rect2(242, 177, 218, 20), 150)
+	_row("pick", "Usar", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(20, 201, 218, 20), 170)
+	_row("step", "Quadro", "%02d / %02d" % [floori(_phase * n) + 1, n], Rect2(242, 201, 218, 20), 130)
+	_button("back", "Voltar", Rect2(20, 233, 87, 20))
+	write("Em Quadro, use esquerda ou direita para pausar e avançar.", 460, 247, HINT, 1, RIGHT)
+
+
 func _pause() -> void:
 	if dev_mode:
-		_dialog("Modo Dev · Pausa", "Troque o visual ao vivo e continue jogando na arena.", 34, 202, 296)
-		_row("dev_map", "Mapa", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(106, 86, 268, 18), 136)
-		_row("dev_style", "Estilo", DevMode.STYLE_LABELS[dev_opts.style], Rect2(106, 108, 268, 18), 136)
-		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(106, 130, 268, 18), 136)
+		var progress := DevMode.progression(dev_opts.map_mode, _is_solo_training())
+		_dialog("Pausa · " + DevMode.arena_name(dev_opts.map_mode), status if status else progress, 34, 192, 320)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(94, 86, 292, 18), 189)
+		_row("dev_map", "Mapa atual", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(94, 108, 292, 18), 189)
+		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 240, HINT, CENTER)
+		_button("compare", "Comparar animações", Rect2(94, 130, 292, 18))
 		_button("continue", "Continuar", Rect2(130, 158, 220, 19), true)
 		_button("settings", "Opções", Rect2(130, 181, 106, 18))
 		_button("home", "Sair do Dev", Rect2(244, 181, 106, 18))
@@ -1235,6 +1282,8 @@ func _result() -> void:
 	if coop:
 		title = "Fendas seladas!" if match_state.cleared else "Fim da expedição"
 		caption = "%s  /  %s  /  Onda %d" % [match_state.stage_name, "Hardcore" if match_state.hardcore else "Normal", match_state.wave]
+	elif dev_mode:
+		caption = DevMode.arena_name(dev_opts.map_mode) + "    /    " + DevMode.MAP_LABELS[dev_opts.map_mode]
 	else:
 		caption = MAPS.get(match_state.map, MAPS["ice"]) + "    /    " + MODES[match_state.mode]
 	var count: int = match_state.fighters.size()
@@ -1392,7 +1441,6 @@ func _navigate(dir: String) -> void:
 func _set_focus(id: String) -> void:
 	if focus != id:
 		focus = id
-		_pose_start = _clock
 		command.emit("navigate")
 		queue_redraw()
 
@@ -1464,8 +1512,21 @@ func _adjust(id: String, direction: int) -> void:
 		if config.mode == "campaign":
 			config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
 			config.map = "rift%d" % config.stage
-	elif page in ["rules", "pause"] and id in ["dev_map", "dev_style", "dev_knight"]:
-		var field := "map_mode" if id == "dev_map" else ("style" if id == "dev_style" else "knight_pipeline")
+	elif page == "compare":
+		match id:
+			"clip":
+				_clip = posmod(_clip + direction, REVIEW_CLIPS.size())
+				_phase = 0.0
+			"speed": _speed = posmod(_speed + direction, REVIEW_SPEED.size())
+			"step":
+				_speed = REVIEW_SPEED.size() - 1
+				var n := _review_count()
+				_phase = float(posmod(floori(_phase * n) + direction, n)) / n
+			"pick":
+				dev_opts = DevMode.cycle(dev_opts, "knight_pipeline", direction)
+				command.emit("dev_visuals")
+	elif dev_mode and page in ["rules", "pause"] and id in ["dev_map", "dev_knight"]:
+		var field := "map_mode" if id == "dev_map" else "knight_pipeline"
 		dev_opts = DevMode.cycle(dev_opts, field, direction)
 		command.emit("dev_visuals")
 	elif page == "rules":
@@ -1498,7 +1559,6 @@ func _adjust(id: String, direction: int) -> void:
 			if not host_setup and slot < config.humans and confirmed[slot]:
 				return
 			config.characters[slot] = _cycle(_active_roster(), config.characters[slot], direction)
-			_pose_start = _clock
 			status = ""
 	queue_redraw()
 
@@ -1520,7 +1580,6 @@ func _confirm_archer(slot: int) -> void:
 			_activate("go")
 	else:
 		config.characters[slot] = _cycle(_active_roster(), config.characters[slot], 1)
-		_pose_start = _clock
 		command.emit("navigate")
 		queue_redraw()
 
@@ -1529,6 +1588,9 @@ func _back() -> void:
 	match page:
 		"title": open("confirm")
 		"pause": command.emit("continue")
+		"compare":
+			open(_compare_return)
+			focus = "compare"
 		"guide", "settings": open(previous)
 		"credits", "test_pad": open("settings")
 		"waiting": command.emit("cancel_network")
@@ -1548,7 +1610,15 @@ func _activate(id: String) -> void:
 		"versus", "play": _versus_setup()
 		"coop", "campaign": _campaign_setup()
 		"dev": _dev_setup()
+		"compare":
+			_compare_return = page
+			_phase = 0.0
+			open("compare")
 		"guide", "settings", "credits", "lan", "test_pad": open(id)
+		"guide_table":
+			_guide_table = not _guide_table
+			items.clear()
+			_refresh_pads()
 		"host": open("archers")
 		"add_bot": _add_bot()
 		"rem_bot": _remove_bot()
@@ -1623,6 +1693,10 @@ func _key(action: String) -> void:
 	if action == "quick" and page in ["archers", "rules", "world"]:
 		_activate("go")
 		return
+	if page == "compare" and action in ["up", "down"]:
+		var order := ["clip", "speed", "step", "pick", "back"]
+		_set_focus(_cycle(order, focus, 1 if action == "down" else -1))
+		return
 	if page == "world" and config.mode == "campaign" and action in ["left", "right"]:
 		_adjust("stage", -1 if action == "left" else 1)
 		return
@@ -1676,7 +1750,12 @@ func _ip_key(e: InputEventKey) -> bool:
 func handle_event(e: InputEvent) -> void:
 	if not visible:
 		return
-	if page == "test_pad" and (e is InputEventJoypadMotion or e is InputEventJoypadButton):
+	if page in ["test_pad", "guide"] and (e is InputEventJoypadMotion or e is InputEventJoypadButton):
+		if page == "guide" and not using_pad:
+			if e.device not in devices():
+				return
+			if (e is InputEventJoypadButton and e.pressed) or (e is InputEventJoypadMotion and absf(e.axis_value) >= .65):
+				use_pad(e.device)
 		if not pad_check.probes.has(e.device):
 			return
 		if e is InputEventJoypadButton and e.pressed:
@@ -1684,11 +1763,15 @@ func handle_event(e: InputEvent) -> void:
 			if e.button_index == JOY_BUTTON_START:
 				_key("back")
 				return
-			if e.button_index == JOY_BUTTON_BACK:
+			if e.button_index == JOY_BUTTON_BACK and page == "test_pad":
 				pad_check.pulse()
 		elif e is InputEventJoypadMotion and absf(e.axis_value) >= .65:
 			use_pad(e.device)
 		pad_check.feed(e)
+		return
+	if page == "guide" and (e is InputEventKey or e is InputEventMouse):
+		if not combo:
+			_guide_event(e)
 		return
 	if e is InputEventMouseMotion or e is InputEventMouseButton:
 		if combo or _keypad:
@@ -1763,6 +1846,32 @@ func handle_event(e: InputEvent) -> void:
 		_pad_motion(e)
 
 
+func _guide_event(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode in [KEY_ESCAPE, KEY_BACKSPACE]:
+			_key("back")
+			return
+	if using_pad:
+		if (e is InputEventMouseMotion and e.relative.length_squared() < 16) or (not e is InputEventMouseMotion and not e.is_pressed()):
+			return
+		using_pad = false
+		_stop_repeat()
+		items.clear()
+		_refresh_pads()
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB:
+		_activate("guide_table")
+		return
+	if e is InputEventMouse:
+		for item in items:
+			if item.rect.has_point(e.position):
+				_set_focus(item.id)
+				if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and e.pressed:
+					_activate(item.id)
+					return
+	if not _guide_table:
+		pad_check.feed_keyboard(e)
+
+
 func _guide_icons(row: int, p: Vector2) -> void:
 	var keys: Array = [[], [], ["a"], ["x"], ["lb", "rb", "lt", "rt"], ["b"], ["y"], ["menu"]][row]
 	if prefs.pad_layout == "triggers":
@@ -1773,49 +1882,6 @@ func _guide_icons(row: int, p: Vector2) -> void:
 		if key == "menu":
 			write(PadStyle.label(key, pad_family), p.x + w + 4, p.y + 4, MUTED)
 		p.x += w + 3
-
-
-func _controller_guide() -> void:
-	var scheme: String = PadStyle.SCHEMES[prefs.pad_layout]
-	_heading("Como jogar", PadStyle.NAMES[pad_family] + "    /    " + scheme + "    ·    Um acerto elimina. Atravesse uma borda para voltar pela outra.")
-	box(Rect2(23, 57, 274, 176), Color("071c20f2"), EDGE)
-	box(Rect2(302, 57, 155, 176), Color("071c20f2"), EDGE)
-	write("COMANDOS", 33, 70, GOLD)
-	write("MIRA DIRECIONAL", 312, 70, GOLD)
-	var actions := ["Andar e mirar", "Mirar sem mudar a corrida", "Pular", "Segurar para mirar e soltar para atirar",
-			"Esquivar e capturar flechas", "Golpe corpo a corpo", "Poder especial", "Pausar"]
-	for i in actions.size():
-		var y := 84 + i * 18
-		if i % 2 == 0:
-			fill(26, y - 8, 268, 17, Color("87cac70e"))
-		if i == 0:
-			pad_glyph("dpad", Vector2(36, y), pad_family)
-			pad_glyph("left", Vector2(52, y), pad_family)
-		elif i == 1:
-			pad_glyph("right", Vector2(36, y), pad_family)
-		else:
-			_guide_icons(i, Vector2(30, y))
-		write(actions[i], 112, y + 4, PALE)
-	var origin := Vector2(379, 108)
-	for i in 8:
-		var d := Vector2.from_angle(i * PI / 4)
-		var c := GOLD if i == 7 else FINE
-		for step in range(11, 26):
-			fill(roundf(origin.x + d.x * step), roundf(origin.y + d.y * step), 1, 1, c)
-		gem((origin + d * 28).round(), 2, c)
-	pad_glyph("left", origin, pad_family)
-	write("8 direções", 379, 149, PALE, 1, CENTER)
-	fill(312, 155, 135, 1, Color(GOLD, .35))
-	var tips := ["Segure o tiro, escolha a direção e solte.",
-			"Pule após a esquiva para ganhar impulso.",
-			"Joia dourada no placar: poder pronto."]
-	var y := 167.0
-	for tip: String in tips:
-		gem(Vector2(313, y - 4), 1, GOLD)
-		y = paragraph(tip, 318, y, 134, TEXT, 10) + 2
-	_button("back", "Voltar", Rect2(23, 240, 70, 18), true)
-	write("Altere os gatilhos e os ícones em Opções.", 102, 253, MUTED)
-	hints([["b", "Voltar"]], 457, 253, pad_family)
 
 
 const DIGITS := ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "OK"]
@@ -2014,7 +2080,11 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 				_archer_pad_action(e.device, "back")
 				return
 			JOY_BUTTON_Y:
-				_archer_pad_action(e.device, "add_bot")
+				var slot := _pad_slot(e.device)
+				if slot >= 0 and confirmed[slot]:
+					_activate("guide")
+				else:
+					_archer_pad_action(e.device, "add_bot")
 				return
 			JOY_BUTTON_X:
 				_archer_pad_action(e.device, "rem_bot")

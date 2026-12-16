@@ -1,138 +1,105 @@
 extends RefCounted
 
-## Isolated Modo Dev registry: holds visual shootout maps, Cavaleiro Negro
-## animation pipelines, hero attribute bars and live-switch state.
-## Official Versus, Co-op and LAN never depend on these experimental assets.
-const KnightAtlas := preload("res://dev/cast/knight_atlas.gd")
-
+## Only the laboratory loads these texture sets. The two axes are independent:
+## comparing a map never swaps the player's artwork (and vice versa).
 const DEV_ROSTER := ["mizu", "storm", "knight"]
-
-const MAP_MODES := ["atual", "sunburst", "nanobanana", "threejs"]
+const Maps := preload("res://sim/maps.gd")
+const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"]
 const MAP_LABELS := {
-	"atual": "Atual (HD 2×)",
-	"sunburst": "Sunburst",
-	"nanobanana": "Nano Banana 3",
-	"threejs": "Three.js + IA",
+	"eclipse_1": "Fase 1/5 · Muralhas",
+	"eclipse_2": "Fase 2/5 · Incêndio",
+	"eclipse_3": "Fase 3/5 · Rosácea",
+	"eclipse_4": "Fase 4/5 · Abismo",
+	"eclipse_5": "Fase 5/5 · Eclipse",
+	"nanobanana": "Nano Banana 3 · Original",
+	"atual": "Mapa oficial",
 }
-
-const STYLES := ["pixel", "25d"]
-const STYLE_LABELS := {
-	"pixel": "Pixel HD 2× AAA",
-	"25d": "2.5D Pintado 4K",
-}
-
-const KNIGHT_PIPELINES := ["ai", "threejs"]
-const KNIGHT_LABELS := {
-	"ai": "Sunburst + NB3",
-	"threejs": "Three.js 3D-2D",
-}
-
-const DEV_HERO := {
-	"knight": [
-		"Cavaleiro Negro",
-		"Fúria do Berserker",
-		"Elmo lupino por 3 s (absorve 1 flecha, sem besta) + 1 s só melee.",
-		Color("ff5566"),
-	],
-}
-
-## Normalized 1..5 attribute bars displayed on the archer selection screen.
-## [Velocidade, Dash, Melee, Estabilidade]
-const HERO_STATS := {
-	"mizu": {"vel": 5, "dash": 5, "melee": 2, "est": 2, "tag": "Ágil · Curto alcance"},
-	"storm": {"vel": 2, "dash": 3, "melee": 4, "est": 5, "tag": "Pesado · Área"},
-	"knight": {"vel": 4, "dash": 4, "melee": 5, "est": 4, "tag": "Bruiser · Espadão"},
-}
-
-const MAP_TEXTURES := {
-	"sunburst_pixel": [
-		preload("res://dev/maps/ice_hall/sunburst_pixel_bg.png"),
-		preload("res://dev/maps/ice_hall/sunburst_pixel_blocks.png"),
-	],
-	"sunburst_25d": [
-		preload("res://dev/maps/ice_hall/sunburst_25d_bg.png"),
-		preload("res://dev/maps/ice_hall/sunburst_25d_blocks.png"),
-	],
-	"nanobanana_pixel": [
-		preload("res://dev/maps/ice_hall/nanobanana_pixel_bg.png"),
-		preload("res://dev/maps/ice_hall/nanobanana_pixel_blocks.png"),
-	],
-	"nanobanana_25d": [
-		preload("res://dev/maps/ice_hall/nanobanana_25d_bg.png"),
-		preload("res://dev/maps/ice_hall/nanobanana_25d_blocks.png"),
-	],
-	"threejs_pixel": [
-		preload("res://dev/maps/ice_hall/threejs_pixel_bg.png"),
-		preload("res://dev/maps/ice_hall/threejs_pixel_blocks.png"),
-	],
-	"threejs_25d": [
-		preload("res://dev/maps/ice_hall/threejs_25d_bg.png"),
-		preload("res://dev/maps/ice_hall/threejs_25d_blocks.png"),
-	],
-}
-
-const KNIGHT_TEXTURES := {
-	"ai_pixel": preload("res://dev/cast/knight_ai_pixel.png"),
-	"ai_25d": preload("res://dev/cast/knight_ai_25d.png"),
-	"threejs_pixel": preload("res://dev/cast/knight_threejs_pixel.png"),
-	"threejs_25d": preload("res://dev/cast/knight_threejs_25d.png"),
-}
-
-const KNIGHT_SPLASH := {
-	"pixel": preload("res://dev/ui/splash_knight_pixel.png"),
-	"25d": preload("res://dev/ui/splash_knight_25d.png"),
-}
+const KNIGHT_PIPELINES := ["ferro", "cinza"]
+const KNIGHT_LABELS := {"ferro": "Ferro Negro", "cinza": "Cinza Lunar"}
+# Two finishes of the same drawings share anchors, timing and layout.
+const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
+const KNIGHT_SPLASH := preload("res://dev/ui/eclipse.png")
+const HINT_PAD := "[R3] Próximo mapa  ·  [L3] A/B  ·  [Share/View] Cavaleiro  ·  [Start] Pausa"
+const HINT_KEYS := "[1–5] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [7] Faixa  ·  [Esc] Pausa"
+static var _images := {}
 
 
 static func default_options() -> Dictionary:
-	return {
-		"map_mode": "sunburst",
-		"style": "25d",
-		"knight_pipeline": "ai",
-		"show_banner": true,
-	}
+	return {"map_mode": MAP_MODES[0], "knight_pipeline": KNIGHT_PIPELINES[0],
+		"previous_field": "knight_pipeline", "previous_choice": KNIGHT_PIPELINES[1], "show_banner": true}
+
+
+static func _image(path: String) -> Texture2D:
+	if not _images.has(path):
+		_images[path] = load(path)
+	return _images[path]
+
+
+static func unload() -> void:
+	_images.clear()
+
+
+## Only the two ice hall finishes share collision geometry. Landscape draws
+## every Eclipse stage directly from its layout ID and broken-cell mask.
+static func level_id(mode: String) -> String:
+	return mode if mode in Maps.ECLIPSE else "ice_hall"
+
+
+static func arena_name(mode: String) -> String:
+	return "Cidade do Eclipse" if mode in Maps.ECLIPSE else "Fortaleza de Gelo"
+
+
+static func progression(mode: String, training: bool) -> String:
+	if mode not in Maps.ECLIPSE:
+		return "Treino livre · Salão congelado" if training else "Duelo · Salão congelado fixo"
+	if training:
+		return "Treino livre · Escolha qualquer fase"
+	return "Duelo · Próxima rodada: " + MAP_LABELS[Maps.next_eclipse(mode)]
 
 
 static func map_layers(opts: Dictionary) -> Array:
-	var mode: String = opts.get("map_mode", "atual")
-	if mode == "atual":
+	if opts.get("map_mode") != "nanobanana":
 		return []
-	var style: String = opts.get("style", "pixel")
-	var key := "%s_%s" % [mode, style]
-	return MAP_TEXTURES.get(key, [])
+	var base := "res://dev/maps/ice_hall/nanobanana_25d_"
+	return [_image(base + "bg.png"), _image(base + "blocks.png")]
 
 
 static func knight_key(opts: Dictionary) -> String:
-	var pipe: String = opts.get("knight_pipeline", "ai")
-	var style: String = opts.get("style", "25d")
-	var key := "%s_%s" % [pipe, style]
-	return key if KNIGHT_TEXTURES.has(key) else "ai_25d"
+	var choice: String = opts.get("knight_pipeline", KNIGHT_PIPELINES[0])
+	return choice if choice in KNIGHT_PIPELINES else KNIGHT_PIPELINES[0]
 
 
 static func knight_texture(opts: Dictionary) -> Texture2D:
-	return KNIGHT_TEXTURES[knight_key(opts)]
+	return _image("res://dev/cast/knight_%s.png" % knight_key(opts))
 
 
-static func knight_clips(opts: Dictionary) -> Dictionary:
-	return KnightAtlas.SHEETS[knight_key(opts)]
+static func knight_density(_opts: Dictionary) -> float:
+	return 2.0
 
 
-static func knight_splash(opts: Dictionary) -> Texture2D:
-	return KNIGHT_SPLASH.get(opts.get("style", "25d"), KNIGHT_SPLASH["25d"])
+static func knight_clips(_opts: Dictionary) -> Dictionary:
+	return ATLAS
 
 
-static func cycle(opts: Dictionary, field: String, step := 1) -> Dictionary:
+static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:
+	if opts[field] == choice:
+		return opts
 	var next := opts.duplicate()
-	var list: Array = MAP_MODES if field == "map_mode" else (STYLES if field == "style" else KNIGHT_PIPELINES)
-	var cur: String = next.get(field, list[0])
-	var idx := list.find(cur)
-	idx = posmod((0 if idx < 0 else idx) + step, list.size())
-	next[field] = list[idx]
+	next.previous_field = field
+	next.previous_choice = opts[field]
+	next[field] = choice
 	return next
 
 
+static func cycle(opts: Dictionary, field: String, step := 1) -> Dictionary:
+	var choices: Array = MAP_MODES if field == "map_mode" else KNIGHT_PIPELINES
+	var index := posmod(choices.find(opts[field]) + step, choices.size())
+	return select(opts, field, choices[index])
+
+
+static func swap(opts: Dictionary) -> Dictionary:
+	return select(opts, opts.previous_field, opts.previous_choice)
+
+
 static func summary(opts: Dictionary) -> String:
-	var m: String = MAP_LABELS.get(opts.get("map_mode", "atual"), "Atual")
-	var s: String = STYLE_LABELS.get(opts.get("style", "pixel"), "Pixel HD 2×")
-	var k: String = KNIGHT_LABELS.get(opts.get("knight_pipeline", "ai"), "Sunburst + NB3")
-	return "MAPA: %s  ·  ESTILO: %s  ·  CAVALEIRO: %s" % [m, s, k]
+	return "%s  ·  %s" % [KNIGHT_LABELS[opts.knight_pipeline], MAP_LABELS[opts.map_mode]]

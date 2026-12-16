@@ -1,0 +1,49 @@
+# Modo Dev — comparação de arte
+
+No título, entre em **Modo Dev**, confirme o Cavaleiro Negro e avance para **Opções Dev → Comparar animações**. Com um jogador e sem bots, a partida é um treino livre. Também é possível abrir o comparador na pausa. Ao voltar, a partida continua pausada.
+
+## Como jogar
+
+- No título, **Como jogar** abre uma demonstração com Mizu. Depois de confirmar um personagem na seleção local, **Triângulo/Y** demonstra o personagem daquele controle. Antes de confirmar, o botão continua adicionando um bot nos modos que permitem bots.
+- O personagem responde sem atravessar o cenário. Os controles destacados seguem o esquema escolhido em Opções, inclusive os gatilhos. Experimente os dois analógicos, agachar, pular, mirar, soltar o disparo, esquivar, golpear e usar o poder. **Círculo/B** demonstra o golpe. **Options/Menu (Start)** volta sem desfazer a confirmação.
+- No PC, o guia demonstra as teclas de P1 e a mira do mouse nos esquemas que a utilizam. **Tab** alterna entre demonstração e tabela de comandos de P1, P2 e controle. **Esc** volta. O diagnóstico de dispositivos e vibração continua em **Opções → Testar controles**.
+
+## Comparar animações
+
+Use **cima/baixo** para escolher Ação, Ritmo, Quadro, Usar ou Voltar. Ajuste com **esquerda/direita**. Ritmo alterna entre normal, metade, um quarto e quadro a quadro. Alterar Quadro pausa a reprodução; volte a Ritmo para retomá-la.
+
+As colunas mostram **Mizu**, **Ferro Negro** e **Cinza Lunar** na mesma fase do movimento. A moldura dourada indica o acabamento usado na arena. Os dois acabamentos do Cavaleiro compartilham poses, pivôs e regras. A corrida tem oito poses. Na Fúria o halo abre, e as placas atrás da capa se desdobram. O primeiro quadro da varredura já é de contato.
+
+Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo segue o tempo do Cavaleiro. Quando os clipes têm comprimentos diferentes, os quadros de Mizu são amostrados pela fase. Para o pouso, a referência é o agachamento de Mizu; para as ações da Fúria, os movimentos básicos correspondentes, exceto a varredura, que usa o especial de Mizu.
+
+| Na arena | Controle | Teclado |
+|---|---|---|
+| Alternar Ferro Negro e Cinza Lunar | Share/View | 6 |
+| Trocar mapa | R3, em ciclo | 1–5 (Cidade), N (Nano), O (oficial) |
+| A/B da última categoria alterada | L3 | Tab |
+| Pausar | Start | Esc |
+| Mostrar/ocultar a faixa | — | 7 |
+
+**Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quinta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Nano Banana 3 original** e **Mapa oficial** no Salão Congelado não altera a partida.
+
+1. **Muralhas** — atravesse a ponte alta ou abra os portões com explosões.
+2. **Incêndio** — telhados em degraus; pisar nas partes rachadas derruba o piso.
+3. **Rosácea** — suba pelas varandas finas, atravessáveis por baixo.
+4. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
+5. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
+
+A arena Dev renderiza em 3840×2160 quando a saída comporta essa resolução. As plataformas são compostas em 4K; as pinturas distantes têm resolução menor. A interface e o jogo oficial continuam em 1920×1080.
+
+Na seleção, corrida e esquiva comparam velocidades, alcance mede a distância do golpe e cadência compara `HZ / shot`. Cada barra cheia corresponde ao maior valor daquele elenco. A mira direcional tem as mesmas oito direções para todos. A velocidade herdada do movimento pode variar sem mudar a direção escolhida.
+
+## Manutenção
+
+A partida só carrega recursos locais. Os experimentos não mudam o elenco nem a simulação de Versus, LAN ou Co-op. Veja [ADR 0002](adr/0002-modo-dev-isolado.md).
+
+A partir da raiz do projeto, com Pillow e NumPy:
+
+- `python3 -I tools/eclipse_cast.py` lê as pinturas em `tools/eclipse_src/`, recompõe as poses, as duas folhas, o atlas comum e o retrato.
+- `python3 -I tools/eclipse_city.py` usa as grades de `game/sim/maps.gd` para gerar o plano sólido, as passarelas e as peças quebráveis na ordem da máscara de colisão. Aceita os números das fases como argumentos. `sky.gd` e `air.gdshader` usam o relógio da arena para o movimento dos fundos.
+- `python3 -I tools/tide_title.py` redesenha as pinceladas, os links, o selo Dev e a sombra inferior da ilustração.
+- Depois de importar no Godot, use `tools/test-session.sh` e `godot --headless --path game --script res://tests/modo_dev.gd` (com dados de usuário temporários). `tools/build-linux.sh` exporta, testa e instala na pasta usada por `jogar`. Teste também os recursos carregados dinamicamente com `godot --headless --main-pack "$PWD/build/linux/TheLastArrow.pck" --script "$PWD/game/tests/modo_dev.gd"`.
+- `tools/dev-shots.gd` captura o menu, 16 movimentos, cinco fases, as duas referências e uma amostra em 4K. Execute na fila de uma bancada, com `TLA_PROOFS` apontando para uma pasta nova e `XDG_DATA_HOME` temporário. `timing.json` relaciona nome, quantidade de amostras e duração de cada ação.

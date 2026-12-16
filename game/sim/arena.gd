@@ -12,6 +12,16 @@ const HEROES = R.HEROES
 const DT = R.DT
 const DEFAULT_ROSTER := ["mizu", "storm", "mizu", "storm"]
 
+## Bot's spacing table only knows the official roster. Borrow Storm's
+## close-range stance for planning, not for movement, attacks or rendering.
+class KnightBot extends Bot:
+	func _init(map_data: Maps, difficulty: String, seed_value: int) -> void:
+		super(map_data, difficulty, seed_value)
+
+	func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
+		super._choose(world, f.merged({"hero": "storm"}, true), input)
+
+
 var state: Dictionary = {}
 var events: Array = []
 
@@ -28,8 +38,6 @@ var _chest_ticks := 0
 var _chests_left := -1
 ## Ticks left before the last archer standing takes the round. -1 when idle.
 var _last_stand := -1
-## Layouts the chosen arena deals, one per round.
-var _levels: Array = []
 ## Cracked cells already stepped on, with the ticks left before they give way.
 var _fuses := {}
 
@@ -52,8 +60,7 @@ func setup(config: Dictionary) -> void:
 	_rng.seed = seed_value
 	if not Maps.ARENAS.has(map_id) and not Maps.LAYOUTS.has(map_id):
 		map_id = "moss"
-	_levels = Maps.levels(map_id)
-	_map = Maps.new(_levels[0])
+	_map = Maps.new(map_id)
 	events.clear()
 	_brains.clear()
 	_runtime.clear()
@@ -72,7 +79,8 @@ func setup(config: Dictionary) -> void:
 		state.fighters.append({"id": id, "hero": hero, "human": id < humans, "kills": 0,
 				"score": 0, "catches": 0, "stomps": 0})
 		_runtime.append({})
-		_brains.append(null if id < humans else Bot.new(_map, difficulty, seed_value + 1459 * (id + 1)))
+		var brain: GDScript = KnightBot if hero == "knight" else Bot
+		_brains.append(null if id < humans else brain.new(_map, difficulty, seed_value + 1459 * (id + 1)))
 	_round()
 
 
@@ -86,7 +94,36 @@ func _round() -> void:
 	state.round += 1
 	if _campaign:
 		_campaign.stage()
-		_levels = [state.map]
+	elif state.round > 1 and not state.training and state.map in Maps.ECLIPSE:
+		state.map = Maps.next_eclipse(state.map)
+	_reset_field()
+	if _campaign:
+		_wave()
+	else:
+		_phase("countdown", R.COUNTDOWN)
+
+
+## Manual navigation redeals the current round, not the match. Reset the
+## clock too: the new starts must not be inside a closing curtain.
+func switch_dev_level(id: String) -> bool:
+	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.level:
+		return false
+	if (id != "ice_hall" and id not in Maps.ECLIPSE) or (state.map != "ice_hall" and state.map not in Maps.ECLIPSE):
+		return false
+	state.map = id
+	events.clear()
+	# The result has already been credited. Use the chosen stage for the
+	# next round rather than advancing it again at the end of the interlude.
+	if state.phase == "roundover":
+		state.round += 1
+		_phase("countdown", R.COUNTDOWN)
+	elif state.phase == "playing":
+		_phase("playing", R.ROUND_DURATION)
+	_reset_field()
+	return true
+
+
+func _reset_field() -> void:
 	_deal()
 	state.winner = -1
 	state.chests.clear()
@@ -98,10 +135,6 @@ func _round() -> void:
 	for f: Dictionary in state.fighters:
 		var slot: int = (f.id + state.round - 1) % _map.starts.size()
 		_spawn(f, _map.starts[slot] * Maps.TILE)
-	if _campaign:
-		_wave()
-	else:
-		_phase("countdown", R.COUNTDOWN)
 
 
 func _wave() -> void:
@@ -133,9 +166,10 @@ func _wave() -> void:
 ## Like a tower in the classic arena archers, an arena with several layouts
 ## opens on a random one and never repeats the layout of the round before.
 func _deal() -> void:
-	var next: String = _levels[0]
-	if _levels.size() > 1:
-		var choices := _levels.filter(func(id: String) -> bool: return id != state.level or state.round == 1)
+	var levels := Maps.levels(state.map)
+	var next: String = levels[0]
+	if levels.size() > 1:
+		var choices := levels.filter(func(id: String) -> bool: return id != state.level or state.round == 1)
 		next = choices[_rng.randi_range(0, choices.size() - 1)]
 	_map.load_level(next)
 	_fuses.clear()

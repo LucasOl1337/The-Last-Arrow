@@ -59,12 +59,22 @@ var _applied_layout := ""
 var _applied_pad := ""
 var _known_pads: Array = []
 var dev_active := false
+var _world: SubViewport
+
+
+func _fit_world() -> void:
+	# Keep the same 1600×900 coordinate space, including when switching monitors.
+	var output: Vector2i = get_viewport().size
+	var target := PixelScreen.world_resolution(output, dev_active)
+	if _world.size != target:
+		_world.size = target
 
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
-	var world := PixelScreen.make(self, PixelScreen.OUTPUT, false)
-	world.add_child(field)
+	_world = PixelScreen.make(self, PixelScreen.OUTPUT, false)
+	get_viewport().size_changed.connect(_fit_world)
+	_world.add_child(field)
 	# The curtain covers the whole arena, under the HUD's own canvas.
 	for layer in [level, swarm_art, cast, effects, curtain]:
 		field.add_child(layer)
@@ -108,11 +118,9 @@ func _ready() -> void:
 		menu._dev_setup()
 		for arg in args:
 			if arg.begins_with("--dev-map=") and arg.substr(10) in DevMode.MAP_MODES:
-				menu.dev_opts.map_mode = arg.substr(10)
-			elif arg.begins_with("--dev-style=") and arg.substr(12) in DevMode.STYLES:
-				menu.dev_opts.style = arg.substr(12)
+				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", arg.substr(10))
 			elif arg.begins_with("--dev-pipe=") and arg.substr(11) in DevMode.KNIGHT_PIPELINES:
-				menu.dev_opts.knight_pipeline = arg.substr(11)
+				menu.dev_opts = DevMode.select(menu.dev_opts, "knight_pipeline", arg.substr(11))
 		if "--dev-play" in args:
 			var options := menu.config.duplicate(true)
 			options.seed = 42
@@ -141,13 +149,14 @@ func _notification(what: int) -> void:
 		_focused = false
 		if is_node_ready() and menu.visible:
 			menu._stop_repeat()
-			if menu.page == "test_pad":
+			if menu.pad_check.visible:
 				menu.pad_check.blur()
 		if is_node_ready() and mode == "playing" and not menu.visible and not _demo:
 			_pause()
 
 
 func _exit_tree() -> void:
+	DevMode.unload()
 	duel.close()
 
 
@@ -235,7 +244,7 @@ func _show_bindings() -> void:
 	for id: int in seats:
 		hud.families.append(menu.family(id) if id >= 0 else "")
 	menu.seats = [-1] + seats if role == GUEST else seats
-	if menu.page == "test_pad":
+	if menu.page in ["test_pad", "guide"]:
 		menu._refresh_pads()
 	hud.triggers = menu.prefs.pad_layout == "triggers"
 	hud.pad_family = menu.pad_family if menu.using_pad else ""
@@ -267,7 +276,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if menu.visible:
 		var was_pad := menu.using_pad
-		menu.handle_event(event)
+		var dev_setup := menu.dev_mode and menu.page in ["rules", "pause"]
+		if not dev_setup or not _handle_dev_shortcut(event, key, pad):
+			menu.handle_event(event)
 		if was_pad != menu.using_pad:
 			_update_mouse()
 		return
@@ -360,7 +371,10 @@ func _home() -> void:
 	players.reset()
 	role = LOCAL
 	mode = "home"
+	if dev_active:
+		DevMode.unload()
 	dev_active = false
+	_fit_world()
 	_demo = false
 	level.set_dev_override([], false)
 	cast.dev_opts = {}
@@ -384,7 +398,10 @@ func _home() -> void:
 func _start(options: Dictionary) -> void:
 	active_config = options.duplicate(true)
 	dev_active = menu.dev_mode and role == LOCAL
-	arena.setup(options)
+	if dev_active:
+		active_config.map = DevMode.level_id(menu.dev_opts.map_mode)
+	_fit_world()
+	arena.setup(active_config)
 	state = arena.state
 	_remote_origin = {}
 	_remote_elapsed = 0.0
@@ -520,6 +537,11 @@ func _physics_process(_dt: float) -> void:
 
 
 func _consume(events: Array) -> void:
+	# Arena advances the cycle at the round boundary. Reflect that deal in
+	# the selector before applying visuals; it must not restart the round.
+	if dev_active and state.level != active_config.map:
+		menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", state.level)
+		_apply_dev_visuals()
 	replay.record(state, events)
 	if state.mode == "campaign" and state.phase == "roundover" and not events.is_empty():
 		menu.unlock(state.round + 1, state.hardcore)
@@ -589,14 +611,34 @@ func _apply_dev_visuals() -> void:
 		hud.dev_hints = ""
 		return
 	var opts: Dictionary = menu.dev_opts
-	level.set_dev_override(DevMode.map_layers(opts), opts.get("style", "pixel") == "25d")
+	var id := DevMode.level_id(opts.map_mode)
+	var changed: bool = active_config.map != id
+	if changed:
+		if arena.switch_dev_level(id):
+			# Manual jumps have no round boundary to separate replay frames.
+			replay.reset()
+			players.reset()
+		active_config.map = state.map
+		_hitstop = 0
+		framing.reset()
+		cast.reset()
+		curtain.reset()
+		effects.reset(state.level)
+		hud.reset()
+	if opts.map_mode == "nanobanana":
+		level.set_dev_override(DevMode.map_layers(opts), true)
+	else:
+		level.set_dev_override([], false)
 	cast.dev_opts = opts.duplicate()
-	if opts.get("show_banner", true):
-		hud.dev_banner = "MODO DEV  ·  " + DevMode.summary(opts)
-		hud.dev_hints = "[L3] Estilo  ·  [R3] Mapa  ·  [Share] Cavaleiro  ·  [Start] Menu Dev" if menu.using_pad else "[1-4] Mapa  ·  [5/Tab] Estilo  ·  [6] Pipeline Cavaleiro  ·  [7] Ocultar faixa  ·  [Esc] Menu Dev"
+	if opts.show_banner:
+		hud.dev_banner = "MODO DEV  ·  " + DevMode.arena_name(opts.map_mode) + "  ·  " + DevMode.summary(opts)
+		hud.dev_hints = DevMode.HINT_PAD if menu.using_pad else DevMode.HINT_KEYS
 	else:
 		hud.dev_banner = ""
 		hud.dev_hints = ""
+	if changed:
+		# While paused there is no process tick to refresh the field behind the menu.
+		_draw_world(state, 0.0)
 	cast.queue_redraw()
 	hud.queue_redraw()
 
@@ -605,20 +647,16 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 	var changed := false
 	if key:
 		match event.keycode:
-			KEY_1:
-				menu.dev_opts.map_mode = "atual"
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+				var index: int = event.keycode - KEY_1
+				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", DevMode.MAP_MODES[index])
 				changed = true
-			KEY_2:
-				menu.dev_opts.map_mode = "sunburst"
+			KEY_N, KEY_O:
+				var choice := "nanobanana" if event.keycode == KEY_N else "atual"
+				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", choice)
 				changed = true
-			KEY_3:
-				menu.dev_opts.map_mode = "nanobanana"
-				changed = true
-			KEY_4:
-				menu.dev_opts.map_mode = "threejs"
-				changed = true
-			KEY_5, KEY_TAB:
-				menu.dev_opts = DevMode.cycle(menu.dev_opts, "style", 1)
+			KEY_TAB:
+				menu.dev_opts = DevMode.swap(menu.dev_opts)
 				changed = true
 			KEY_6:
 				menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
@@ -628,7 +666,7 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 				changed = true
 	elif pad:
 		if event.button_index == JOY_BUTTON_LEFT_STICK:
-			menu.dev_opts = DevMode.cycle(menu.dev_opts, "style", 1)
+			menu.dev_opts = DevMode.swap(menu.dev_opts)
 			changed = true
 		elif event.button_index == JOY_BUTTON_RIGHT_STICK:
 			menu.dev_opts = DevMode.cycle(menu.dev_opts, "map_mode", 1)
@@ -637,10 +675,17 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
 			changed = true
 	if changed:
+		if menu.visible:
+			if pad:
+				menu.use_pad(event.device)
+			else:
+				menu.using_pad = false
+			menu.queue_redraw()
 		audio.play("navigate")
-		_apply_dev_visuals()
-		if not menu.dev_opts.get("show_banner", true):
-			hud.notify_player(DevMode.summary(menu.dev_opts))
+		if dev_active:
+			_apply_dev_visuals()
+			if not menu.dev_opts.get("show_banner", true):
+				hud.notify_player(DevMode.summary(menu.dev_opts))
 	return changed
 
 
