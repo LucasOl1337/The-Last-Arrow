@@ -133,7 +133,8 @@ func _powers() -> void:
 		a.state.fighters[1].pos = point
 		var mob := _mob(a, point, 5)
 		for i in 90:
-			a._movement.advance(f, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
+			var recast := hero == "mizu" and i == 40
+			a._movement.advance(f, a._runtime[0], {"ult": i == 0 or recast, "aim": Vector2.RIGHT})
 			a._combat.step()
 		_check(mob.hp == (3 if hero == "mizu" else 4), hero + ": one hit per power or echo")
 		_check(a.state.fighters[1].alive, hero + ": no friendly damage")
@@ -144,39 +145,75 @@ func _powers() -> void:
 
 
 func _mizu_echo_advantage() -> void:
-	# 1) Mizu engages an armed rival firing head-on: Corte do Eco severs the
-	#    incoming arrow during the lunge, keeps Mizu alive and eliminates the rival.
+	# 1) Mizu engages an armed rival firing head-on: Corte do Eco (+20% range = 288 u)
+	#    severs the incoming arrow during the lunge, keeps Mizu alive and eliminates the rival.
 	var a := _arena("mizu")
 	a.state.mode = "versus"
 	var mizu: Dictionary = a.state.fighters[0]
 	var rival: Dictionary = a.state.fighters[1]
 	mizu.pos = Vector2(120, 768)
-	rival.pos = Vector2(340, 768)
-	a._combat._arrow(1, "normal", Vector2(260, 768), Vector2.LEFT * R.SPEED)
+	rival.pos = Vector2(390, 768)
+	a._combat._arrow(1, "normal", Vector2(280, 768), Vector2.LEFT * R.SPEED)
 	for i in 24:
 		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
 		a._movement.advance(rival, a._runtime[1], {})
 		a._combat.step()
 	_check(mizu.alive and not rival.alive and _count(a, "clash") >= 1,
-			"mizu ult severs incoming arrow safely and kills armed rival")
-	# 2) Mizu's delayed shadow travels ~360 u, severs an enemy arrow along the lane
-	#    and eliminates a distant rival who stays on the line.
+			"mizu ult (+20% range) severs incoming arrow safely and kills armed rival")
+	# 2) Zed-W shadow stays parked with ult_cd == 0 until reactivated on 2nd press,
+	#    redirects along current aim, severs an enemy arrow and kills rival at ~360 u.
+	a = _arena("mizu")
+	a.state.mode = "versus"
+	mizu = a.state.fighters[0]
+	rival = a.state.fighters[1]
+	mizu.pos = Vector2(500, 768)
+	rival.pos = Vector2(160, 768)
+	# 1st press lunges RIGHT (away from rival); shadow stays parked at x=500.
+	for i in 120:
+		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
+		a._movement.advance(rival, a._runtime[1], {})
+		a._combat.step()
+	_check(a.state.echoes.size() == 1 and a.state.echoes[0].delay > 3.5 and mizu.ult_cd == 0.0 and rival.alive,
+			"parked shadow waits without auto-firing and holds cooldown until recast")
+	# 2nd press aims LEFT: shadow redirects LEFT toward rival, cuts incoming arrow and kills rival.
+	a._combat._arrow(1, "normal", Vector2(360, 768), Vector2.RIGHT * R.SPEED)
+	for i in R.ECHO_TRAVEL + 2:
+		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.LEFT})
+		a._movement.advance(rival, a._runtime[1], {})
+		a._combat.step()
+	_check(mizu.alive and not rival.alive and mizu.ult_cd > 9.0 and _count(a, "clash") >= 1,
+			"2nd press redirects shadow, severs enemy arrow, kills rival and starts cooldown")
+	# 3) Waiting 5.0 s without reactivating dissipates the shadow and starts cooldown only then.
 	a = _arena("mizu")
 	a.state.mode = "versus"
 	mizu = a.state.fighters[0]
 	rival = a.state.fighters[1]
 	mizu.pos = Vector2(100, 768)
-	rival.pos = Vector2(460, 768)
-	var arrow_spawned := false
-	for i in R.ECHO_DELAY + R.ECHO_TRAVEL + 4:
+	rival.pos = Vector2(1200, 768)
+	for i in R.ECHO_DELAY - 1:
 		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
 		a._movement.advance(rival, a._runtime[1], {})
-		if i == R.ECHO_DELAY + 6 and not arrow_spawned:
-			arrow_spawned = true
-			a._combat._arrow(1, "normal", Vector2(235, 768), Vector2.LEFT * R.SPEED)
 		a._combat.step()
-	_check(mizu.alive and not rival.alive and _count(a, "clash") >= 1,
-			"mizu echo severs enemy arrow in flight and kills rival at ~360u")
+	_check(a.state.echoes.size() == 1 and mizu.ult_cd == 0.0, "shadow still armed just before 5.0 s")
+	a._movement.advance(mizu, a._runtime[0], {})
+	a._movement.advance(rival, a._runtime[1], {})
+	a._combat.step()
+	_check(a.state.echoes.is_empty() and is_equal_approx(mizu.ult_cd, R.ULT_CD),
+			"shadow expires at 5.0 s and starts cooldown only then")
+	# 4) If Mizu dies while her shadow is still parked/armed, the shadow dissipates immediately.
+	a = _arena("mizu")
+	a.state.mode = "versus"
+	mizu = a.state.fighters[0]
+	rival = a.state.fighters[1]
+	mizu.pos = Vector2(100, 768)
+	rival.pos = Vector2(1200, 768)
+	for i in 35:
+		a._movement.advance(mizu, a._runtime[0], {"ult": i == 0, "aim": Vector2.RIGHT})
+		a._movement.advance(rival, a._runtime[1], {})
+		a._combat.step()
+	_check(a.state.echoes.size() == 1 and a.state.echoes[0].delay > 0.0, "shadow armed before Mizu dies")
+	a._combat._kill(mizu, 1, "arrow")
+	_check(a.state.echoes.is_empty(), "parked shadow dissipates immediately when Mizu dies")
 
 
 func _treasure() -> void:

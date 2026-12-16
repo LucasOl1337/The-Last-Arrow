@@ -110,9 +110,18 @@ func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}
 func _kill(f: Dictionary, actor: int, cause: String) -> void:
 	f.alive = false
 	f.charging = false
+	f.wall = 0
 	f.action = "death"
 	f.anim = 0.0
 	f.vel = Vector2.ZERO
+	# Parked armed shadow dissipates immediately when Mizu falls (never holds round).
+	var om: Dictionary = motion[f.id]
+	om.echo_armed = 0
+	om.echo_recast = false
+	for ei in range(state.echoes.size() - 1, -1, -1):
+		var e: Dictionary = state.echoes[ei]
+		if e.owner == f.id and e.delay > 0.0:
+			state.echoes.remove_at(ei)
 	if state.mode == "headhunter":
 		f.respawn = R.RESPAWN * R.DT
 		motion[f.id].respawn = R.RESPAWN
@@ -239,14 +248,38 @@ func _break_tiles(center: Vector2, radius: float, actor: int) -> void:
 func _echoes() -> void:
 	for i in range(state.echoes.size() - 1, -1, -1):
 		var e: Dictionary = state.echoes[i]
-		var age := roundi(e.age * R.HZ)
-		e.age = (age + 1) * R.DT
-		e.delay = maxi(R.ECHO_DELAY - age, 0) * R.DT
-		if age < R.ECHO_DELAY:
-			continue
-		if age == R.ECHO_DELAY:
-			events.append({"type": "echo", "pos": e.pos, "actor": e.owner,
-					"kind": "mizu", "dir": e.aim})
+		if e.delay > 0.0:
+			var owner: Dictionary = state.fighters[e.owner]
+			var om: Dictionary = motion[e.owner]
+			if not owner.alive:
+				om.echo_armed = 0
+				om.echo_recast = false
+				state.echoes.remove_at(i)
+				continue
+			if om.get("echo_recast", false):
+				om.echo_recast = false
+				om.echo_armed = 0
+				var dir: Vector2 = om.get("echo_dir", Vector2.ZERO)
+				if not dir.is_zero_approx():
+					e.aim = dir
+				e.delay = 0.0
+				e.age = R.ECHO_DELAY * R.DT
+				events.append({"type": "echo", "pos": e.pos, "actor": e.owner,
+						"kind": "mizu", "dir": e.aim})
+			else:
+				var wait_ticks := roundi(e.age * R.HZ) + 1
+				e.age = wait_ticks * R.DT
+				var left := R.ECHO_DELAY - wait_ticks
+				if left <= 0:
+					om.echo_armed = 0
+					owner.ult_cd = R.ULT_CD
+					state.echoes.remove_at(i)
+					continue
+				e.delay = left * R.DT
+				om.echo_armed = left
+				continue
+		var travel := roundi((e.age - R.ECHO_DELAY * R.DT) * R.HZ)
+		e.age = (R.ECHO_DELAY + travel + 1) * R.DT
 		var next_pos := Maps.wrap_pos(e.pos + e.aim * (R.ECHO_RANGE / R.ECHO_TRAVEL))
 		if not grid.clear_line(e.pos, next_pos):
 			state.echoes.remove_at(i)
@@ -261,7 +294,7 @@ func _echoes() -> void:
 		for target: Dictionary in _targets():
 			if _targetable(target, e.owner) and _in_arc(e, target.pos, R.ECHO_RADIUS, 0.15):
 				_hit(target, e.owner, "echo", e)
-		if age + 1 >= R.ECHO_DELAY + R.ECHO_TRAVEL:
+		if travel + 1 >= R.ECHO_TRAVEL:
 			state.echoes.remove_at(i)
 
 

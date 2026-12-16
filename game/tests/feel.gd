@@ -243,40 +243,53 @@ func _arrow_flight() -> void:
 		if travelled >= 10.0 * Maps.TILE:
 			drop = arrow.pos.y - start.y
 			break
-	_expect(drop >= 0.0 and drop < 0.15 * Maps.TILE, "a level shot flies straight over ten tiles (%.1f)" % drop)
+	_expect(drop > 0.2 * Maps.TILE and drop < 0.85 * Maps.TILE, "a level shot arcs gently over ten tiles (%.1f)" % drop)
 	_long_shot()
 	# Running and jumping add to a shot, within limits.
 	var runner := {"hero": "mizu", "vel": Vector2(465, -1330), "aim": Vector2.RIGHT, "directional": false}
 	_expect(R.arrow_velocity(runner).length() <= R.SPEED + R.INHERIT_CAP + 0.01, "movement adds at most INHERIT_CAP")
 
 
-## A normal arrow does not fly forever: a level shot flies straight for about
-## ten tiles, then drops in a short, steep curve (TowerFall's shape, measured
-## frame by frame) and comes down well before one screen width, instead of
-## circling the arena through the side passages. Same steps as the arena.
+## A normal arrow arcs smoothly from the bow under continuous smoothstep
+## gravity (zero sudden knee): crisp over short range, naturally parabolic at
+## long range, preserving dash-shot reach and still settling before looping.
 func _long_shot() -> void:
 	var vel := Vector2(R.SPEED, 0)
 	var pos := Vector2.ZERO
 	var age := 0.0
 	var at := {}
 	var turn := []
+	var jerk := []
+	var prev_turn := 0.0
 	while age < 3.0 and pos.y < 12.0 * Maps.TILE:
 		age += R.DT
 		var before := vel.angle()
 		vel.y = minf(vel.y + R.arrow_gravity("normal", age) * R.DT, maxf(vel.y, R.ARROW_MAX_FALL))
 		pos += vel * R.DT
-		turn.append(vel.angle() - before)
+		var dt_ang := vel.angle() - before
+		turn.append(dt_ang)
+		jerk.append(absf(dt_ang - prev_turn))
+		prev_turn = dt_ang
 		for tiles: int in [8, 16, 20]:
 			if not at.has(tiles) and pos.x >= tiles * Maps.TILE:
 				at[tiles] = pos.y / Maps.TILE
-	_expect(at[8] == 0.0, "the first eight tiles are dead straight (%.2f)" % at[8])
-	_expect(at[16] > 2.0 and at[16] < 4.0, "sixteen tiles: about three tiles of drop (%.1f)" % at[16])
-	_expect(at[20] > 6.0 and at[20] < 10.0, "twenty tiles: about eight tiles of drop (%.1f)" % at[20])
-	_expect(pos.x < 0.8 * Maps.WIDTH, "down twelve tiles before most of a screen width (%.1f tiles)" % (pos.x / Maps.TILE))
-	_expect(absf(vel.angle() - atan2(R.ARROW_MAX_FALL, R.SPEED)) < 0.02, "the fall tops out at ARROW_MAX_FALL")
-	_expect(turn.max() < deg_to_rad(4.0), "the curve turns smoothly, under four degrees a tick (%.1f)" % rad_to_deg(turn.max()))
-	_expect(R.arrow_drop("normal", R.STRAIGHT - 0.01) == 0.0, "bots expect the straight part")
-	_expect(absf(R.arrow_drop("normal", R.STRAIGHT + 0.2) - 0.5 * R.GRAVITY * 0.04) < 8.0, "bots expect the drop after it")
+	_expect(at[8] > 0.05 and at[8] < 0.5, "eight tiles stays crisp with gentle drop (%.2f)" % at[8])
+	_expect(at[16] > 2.0 and at[16] < 4.0, "sixteen tiles: smooth parabolic drop (%.1f)" % at[16])
+	_expect(at[20] > 5.0 and at[20] < 8.0, "twenty tiles: natural arc drop (%.1f)" % at[20])
+	_expect(pos.x < 0.85 * Maps.WIDTH, "down twelve tiles before crossing the whole arena (%.1f tiles)" % (pos.x / Maps.TILE))
+	_expect(turn.max() < deg_to_rad(1.2), "the curve turns smoothly, under 1.2 deg/tick (%.2f)" % rad_to_deg(turn.max()))
+	_expect(jerk.max() < deg_to_rad(0.15), "no sudden gravity knee: max angular jerk < 0.15 deg/tick (%.3f)" % rad_to_deg(jerk.max()))
+	# Dash shot preserves significantly flatter arc at 16 tiles.
+	var dvel := Vector2(R.SPEED + R.INHERIT_CAP, 0)
+	var dpos := Vector2.ZERO
+	var dage := 0.0
+	while dpos.x < 16.0 * Maps.TILE and dage < 2.0:
+		dage += R.DT
+		dvel.y = minf(dvel.y + R.arrow_gravity("normal", dage) * R.DT, maxf(dvel.y, R.ARROW_MAX_FALL))
+		dpos += dvel * R.DT
+	_expect(dpos.y / Maps.TILE < at[16] * 0.65, "dash shot keeps extended flat range (%.2f vs %.2f)" % [dpos.y / Maps.TILE, at[16]])
+	_expect(R.arrow_drop("normal", 0.34) > 5.0 and R.arrow_drop("normal", 0.34) < 35.0, "bots expect gentle early drop")
+	_expect(R.arrow_drop("normal", 0.70) > 100.0 and R.arrow_drop("normal", 0.70) < 220.0, "bots expect smooth long drop")
 	_expect(R.arrow_gravity("bolt", 0.0) == R.BOLT_GRAVITY and R.arrow_gravity("bolt", 2.0) == R.BOLT_GRAVITY, "bolts keep their light gravity")
 
 

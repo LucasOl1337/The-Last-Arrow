@@ -64,13 +64,16 @@ const FAST_GRAVITY := 1.6
 const WALL_SLIDE := 155.0
 const WALL_BRAKE := 12000.0
 const WALL_KICK := 510.0
-## Ticks a jump is still accepted after leaving a ledge, and kept before landing.
+## Ticks a jump is still accepted after leaving a ledge or wall, and kept before landing.
 const COYOTE := 8
+const WALL_COYOTE := 6
 const BUFFER := 8
 ## Time from the start of one dodge to the next: the dodge, then DASH_REST.
 const DASH_CD := DASH * DT + DASH_REST
 const ULT_CD := 10.0
-const ECHO_DELAY := 42
+## Mizu's shadow stays parked for up to ECHO_DELAY ticks (5.0 s) awaiting
+## reactivation before expiring and starting the cooldown.
+const ECHO_DELAY := 600
 const ECHO_TRAVEL := 30
 const ECHO_RANGE := 360.0
 const ECHO_RADIUS := 68.0
@@ -82,15 +85,15 @@ const LUNGE := 14
 ## fast while running or jumping.
 const SPEED := 1180.0
 const INHERIT_CAP := 250.0
-## A normal arrow flies dead straight for STRAIGHT seconds (about ten tiles),
-## then gravity takes it all at once and it drops in a short, steep curve to
-## stick in whatever is below, about 8 tiles under its line by 20 tiles out,
-## instead of circling the arena through the side passages. Its fall is capped
-## at ARROW_MAX_FALL. Measured from TowerFall footage frame by frame: 23.6
-## tiles/s, ~0.4 s straight, ~80 tiles/s² after (own numbers, no code taken).
-## Bolts keep their own light gravity from the first tick.
+## A normal arrow leaves fast under light initial gravity and ramps smoothly
+## via smoothstep to GRAVITY across flight, forming a continuous parabolic arc
+## without a sudden knee while still landing before circling the arena.
+## STRAIGHT remains the aim-assist window. Bolts keep light constant gravity.
 const STRAIGHT := 0.42
-const GRAVITY := 3800.0
+const ARROW_GRAVITY_MIN := 120.0
+const GRAVITY := 2200.0
+const ARROW_RAMP_START := 0.06
+const ARROW_RAMP_END := 0.70
 const ARROW_MAX_FALL := 1650.0
 ## A stuck arrow keeps the exact point where its tip met the surface. The
 ## whole arrow stays drawn, head included: its tip only reaches this far past
@@ -141,7 +144,7 @@ const HEROES := {
 	"mizu": {
 		"run": 465.0, "jump": 1150.0, "gravity": 3800.0, "dash": 1090.0, "inherit": 1.0,
 		"shot": 18, "melee": 19, "melee_cd": 0.30, "reach": 74.0,
-		"ult": 30, "impact": 6, "radius": 72.0, "range": 240.0,
+		"ult": 30, "impact": 6, "radius": 72.0, "range": 288.0,
 	},
 	"storm": {
 		"run": 342.0, "jump": 1190.0, "gravity": 4300.0, "dash": 865.0, "inherit": 0.45,
@@ -205,7 +208,7 @@ static func bow_point(f: Dictionary) -> Vector2:
 static func arrow_gravity(kind: String, age: float) -> float:
 	if kind == "bolt":
 		return BOLT_GRAVITY
-	return 0.0 if age < STRAIGHT else GRAVITY
+	return lerpf(ARROW_GRAVITY_MIN, GRAVITY, smoothstep(ARROW_RAMP_START, ARROW_RAMP_END, age))
 
 
 ## How far an arrow has dropped `t` seconds after leaving the bow, by its

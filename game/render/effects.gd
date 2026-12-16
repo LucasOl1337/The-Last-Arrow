@@ -267,7 +267,7 @@ func _draw() -> void:
 		if motion and _state.phase == "playing":
 			if f.grounded and _grid != null and _grid.on_ice(f.pos, f.half) and absf(f.vel.x) > 85.0:
 				_ice_skid(f)
-			elif not f.grounded and f.action == "fall" and f.vel.y > 1.0 and f.vel.y <= 156.0:
+			elif f.get("wall", 0) != 0 or (not f.has("wall") and not f.grounded and f.action == "fall" and f.vel.y > 1.0 and f.vel.y <= 156.0):
 				_wall_scuff(f)
 		if f.invuln > 0.0 and f.action != "dash" and _state.phase == "playing":
 			# Spawn shield: rotating dashes that blink out in the last quarter second.
@@ -547,11 +547,13 @@ func _ice_skid(f: Dictionary) -> void:
 
 ## Subtle grit rising along the wall face during a controlled wall slide.
 func _wall_scuff(f: Dictionary) -> void:
-	if _grid == null:
-		return
-	var side: int = 1 if f.facing >= 0 else -1
-	if not _grid.blocked(f.pos + Vector2(side * 2.0, 0.0), f.half):
-		return
+	var side: int = f.get("wall", 0)
+	if side == 0:
+		if _grid == null:
+			return
+		side = 1 if f.facing >= 0 else -1
+		if not _grid.blocked(f.pos + Vector2(side * 2.0, 0.0), f.half):
+			return
 	var tone := SHARD if _state.get("map", "") == "ice" or str(_state.get("level", "")).begins_with("ice") else Color("d9c5a0")
 	var edge: Vector2 = f.pos + Vector2(side * f.half.x, 0.0)
 	for shift in _wrap(edge, 32.0):
@@ -1064,7 +1066,8 @@ func _mizu_lunge(f: Dictionary) -> void:
 			_ring(arc_center, 38.0 + progress * 10.0, 1, Paint.PALE, angle, 0.52)
 
 
-## Shadow telegraph and spectral wake for Mizu's delayed echo slash.
+## Armed parked shadow indicator (5 s breathing aura + discrete countdown ring/bar)
+## and spectral wake once Mizu reactivates Corte do Eco.
 func _echo_trail(e: Dictionary) -> void:
 	var dir: Vector2 = e.get("aim", Vector2.RIGHT)
 	if dir.length_squared() < 0.01:
@@ -1073,17 +1076,38 @@ func _echo_trail(e: Dictionary) -> void:
 	var side := dir.orthogonal()
 	var c_echo := Color("75f5ff")
 	var c_deep := Color("2b8ec4")
-	if e.delay > 0.0:
-		var wait := clampf(1.0 - e.delay / (Rules.ECHO_DELAY * Rules.DT), 0.0, 1.0)
-		var lead := 20.0 + wait * 56.0
-		for shift in _wrap(e.pos, lead + 40.0):
+	if float(e.delay) > 0.0:
+		var total: float = Rules.ECHO_DELAY * Rules.DT
+		var rem := clampf(float(e.delay) / total, 0.0, 1.0)
+		var urgent: bool = float(e.delay) <= 1.25
+		var blink: bool = urgent and motion and floori(_clock * 12.0) % 2 == 0
+		var pulse := 0.5 + 0.5 * sin(_clock * (11.0 if urgent else 5.2)) if motion else 0.5
+		var ring_r := 32.0 + pulse * 4.5
+		var arc_span := PI * rem
+		var accent := Paint.PALE if blink else c_echo
+		for shift in _wrap(e.pos, 64.0):
 			var p: Vector2 = e.pos + shift
-			_line(p + dir * 16.0, p + dir * (16.0 + lead), Paint.PALE if wait > 0.78 else c_echo, 2)
-			var pull := 28.0 * (1.0 - wait) + 6.0
-			for i in 4:
-				var a := float(i) * PI * 0.5 + wait * 2.2
-				var q := _cell(p + Vector2.from_angle(a) * pull)
-				_px(q, Paint.PALE if wait > 0.75 else c_echo, 2 if wait > 0.6 else 1, 2 if wait > 0.6 else 1)
+			# Grounded spectral anchor ring + depleting countdown arc centered on the shadow.
+			_ring(p, ring_r, 1, c_deep, 0.0, PI, 10, _clock * 1.1 if motion else 0.0)
+			if rem > 0.02:
+				_ring(p, ring_r + 3.0, 2, accent, -PI * 0.5, arc_span)
+			# Crisp pixel countdown bar just under the shadow's feet (18 px wide + 1 px outline).
+			var bar_w := 18
+			var fill_w := maxi(1, roundi(float(bar_w) * rem))
+			var foot := _cell(p + Vector2(0, Rules.HALF.y + 7.0)) - Vector2i(bar_w / 2, 0)
+			_px(foot - Vector2i(1, 1), OUTLINE, bar_w + 2, 4)
+			_px(foot, c_deep.lerp(OUTLINE, 0.55), bar_w, 2)
+			_px(foot, accent, fill_w, 2)
+			# Subtle rising spectral motes around the parked shadow silhouette.
+			var motes := 5 if motion else 2
+			for i in motes:
+				var phase := fposmod((_clock * 1.35 if motion else 0.35) + float(i) * 0.21 + float(e.owner) * 0.17, 1.0)
+				var mx := (_noise(i * 31 + int(e.owner) * 7) - 0.5) * 32.0
+				var my := Rules.HALF.y - 6.0 - phase * 48.0
+				var q := _cell(p + Vector2(mx, my))
+				_px(q, Paint.PALE if phase < 0.28 else c_echo, 2 if phase < 0.35 else 1, 2 if phase < 0.35 else 1)
+			# Small directional chevron showing saved orientation.
+			_spark(p + dir * 24.0, accent, 2 if pulse > 0.5 else 1, Paint.PALE)
 		return
 	var travel_t := clampf((e.age - Rules.ECHO_DELAY * Rules.DT) / (Rules.ECHO_TRAVEL * Rules.DT), 0.0, 1.0)
 	var tail := minf(32.0 + travel_t * Rules.ECHO_RANGE, 185.0)

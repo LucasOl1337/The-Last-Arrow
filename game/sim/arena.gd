@@ -175,7 +175,7 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var center := feet - Vector2(0, R.HALF.y)
 	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
 	f.merge({"pos": center, "vel": Vector2.ZERO, "facing": facing, "aim": Vector2(facing, 0),
-			"alive": true, "shield": false, "half": R.HALF, "grounded": true, "action": "idle", "anim": 0.0,
+			"alive": true, "shield": false, "half": R.HALF, "grounded": true, "wall": 0, "action": "idle", "anim": 0.0,
 			"invuln": R.PROTECTION, "dash_cd": 0.0, "melee_cd": 0.0, "ult_cd": 0.0,
 			"respawn": 0.0, "charging": false, "directional": false, "ult_point": center,
 			"ammo": ["normal"] if state.mode == "last" else ["normal", "normal", "normal"]}, true)
@@ -355,13 +355,14 @@ func _score() -> void:
 
 
 ## Whether something lethal from a fallen rival is still in play: a flying
-## arrow or a delayed echo. Only then the round holds for the last stand.
+## arrow or a shadow echo already travelling. Parked armed shadows vanish with
+## their owner and never stall the end of a round.
 func _threatened(survivor: int) -> bool:
 	for a: Dictionary in state.arrows:
 		if not a.stuck and a.owner != survivor:
 			return true
 	for e: Dictionary in state.echoes:
-		if e.owner != survivor:
+		if e.owner != survivor and e.delay <= 0.0:
 			return true
 	return false
 

@@ -14,9 +14,10 @@ func _init(map_data: Maps, log: Array) -> void:
 
 static func fresh() -> Dictionary:
 	return {
-		"wall": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
+		"wall": 0, "wall_coyote": 0, "wall_last": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
 		"dash": 0, "dash_age": 0, "dash_long": 0, "dash_buttons": 1, "boost": false, "dash_x": 0, "air_dash": true, "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
+		"echo_armed": 0, "echo_recast": false, "echo_dir": Vector2.ZERO,
 	}
 
 
@@ -57,10 +58,21 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	if f.grounded:
 		m.air_dash = true
 	var launch := false
+	# Mizu's parked shadow can be reactivated on a 2nd ult press without locking
+	# her own movement, redirecting along her current aim (or keeping its saved
+	# direction when neutral) and starting the cooldown only then.
+	var recasting: bool = f.hero == "mizu" and m.get("echo_armed", 0) > 0 and m.ult < 0 and input.get("ult", false)
+	if recasting:
+		m.echo_recast = true
+		m.echo_dir = pointer.normalized() if not pointer.is_zero_approx() \
+				else (move.normalized() if not move.is_zero_approx() else Vector2.ZERO)
+		m.echo_armed = 0
+		f.ult_cd = R.ULT_CD
 	if not locked and m.dash == 0:
 		if dash and f.dash_cd <= 0.0 and m.air_dash:
 			_begin_dash(f, m, stats, move, input)
-		elif input.get("ult", false) and f.ult_cd <= 0.0 and f.half == R.HALF:
+		elif input.get("ult", false) and not recasting and m.get("echo_armed", 0) <= 0 \
+				and f.ult_cd <= 0.0 and f.half == R.HALF:
 			_begin_ult(f, m, stats)
 		elif input.get("melee", false) and f.melee_cd <= 0.0:
 			m.melee = stats.melee
@@ -94,6 +106,14 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 				and not f.ammo.is_empty() and f.grounded and not jump and not locked and not m.boost
 		_normal_motion(f, m, stats, Vector2.ZERO if plant else move, input.get("jump_held", false), launch)
 	_integrate(f, m)
+	# Public wall-cling state for renderer/effects: airborne, pressing into a real
+	# vertical wall face (not a corner graze), not dashing/locked/crouched/fast-falling.
+	var wall_cling := 0
+	if not f.grounded and m.wall != 0 and not locked and m.dash == 0 and f.half == R.HALF \
+			and move.y <= 0.42 and signf(move.x) == m.wall and f.vel.y >= -60.0 \
+			and grid.blocked(f.pos + Vector2(m.wall, 0), Vector2(f.half.x, maxf(4.0, f.half.y - 6.0))):
+		wall_cling = m.wall
+	f.wall = wall_cling
 	if m.ult >= 0 and f.hero == "storm":
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
@@ -112,6 +132,7 @@ func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 	f.melee_cd = _left(f.melee_cd)
 	f.ult_cd = _left(f.ult_cd)
 	m.steer_lock = maxi(0, m.steer_lock - 1)
+	m.wall_coyote = maxi(0, m.get("wall_coyote", 0) - 1)
 	m.melee = maxi(0, m.melee - 1)
 	m.shot = maxi(0, m.shot - 1)
 	m.dash = maxi(0, m.dash - 1)
@@ -206,7 +227,13 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 	m.buffer = 0
 	m.jump_cut = false
 	f.charging = false
-	f.ult_cd = R.ULT_CD
+	if f.hero == "mizu":
+		# Cooldown starts only when the parked shadow is reactivated or expires after 5 s.
+		m.echo_armed = R.ECHO_DELAY
+		m.echo_recast = false
+		m.echo_dir = Vector2.ZERO
+	else:
+		f.ult_cd = R.ULT_CD
 	f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	events.append({"type": "ult", "actor": f.id, "pos": f.pos, "dir": f.aim, "kind": f.hero,
 			"point": f.ult_point, "radius": stats.radius, "delay": stats.impact * R.DT})
@@ -240,11 +267,13 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 		else:
 			acceleration = R.AIR_DRAG if goal == 0.0 else R.AIR_ACCEL
 		f.vel.x = move_toward(f.vel.x, goal, acceleration * R.DT)
-	if m.buffer > 0 and (m.coyote > 0 or m.wall != 0) and m.ult < 0 and f.half == R.HALF:
-		if not f.grounded and m.wall != 0:
-			f.vel.x = -m.wall * R.WALL_KICK
+	var wall_dir: int = m.wall if m.wall != 0 else (m.get("wall_last", 0) if m.get("wall_coyote", 0) > 0 else 0)
+	if m.buffer > 0 and (m.coyote > 0 or wall_dir != 0) and m.ult < 0 and f.half == R.HALF:
+		if not f.grounded and (m.wall != 0 or (m.coyote == 0 and m.get("wall_coyote", 0) > 0)):
+			f.vel.x = -wall_dir * R.WALL_KICK
 			m.steer_lock = 16
 			m.air_dash = true
+			m.wall_coyote = 0
 		_jump(f, m, stats, false)
 	if m.jump_cut and not held and not launch:
 		f.vel.y = maxf(f.vel.y, -R.JUMP_CUT)
@@ -296,6 +325,12 @@ func _integrate(f: Dictionary, m: Dictionary) -> void:
 	elif grid.blocked(p - Vector2(1, 0), h):
 		m.wall = -1
 	f.grounded = v.y == 0.0 and grid.landing(p + Vector2(0, 0.1), h, p.y + h.y)
+	if f.grounded:
+		m.wall_coyote = 0
+		m.wall_last = 0
+	elif m.wall != 0:
+		m.wall_coyote = R.WALL_COYOTE
+		m.wall_last = m.wall
 	f.pos = Maps.wrap_pos(p)
 	f.vel = v
 

@@ -323,14 +323,16 @@ func _abilities() -> void:
 	_expect(_event(a, "ult").get("kind") == "mizu" and a.state.echoes.size() == 1, "Mizu telegraphs echo")
 	_expect(_wait_for(a, "kill", 30).get("cause") == "mizu", "Mizu lunge")
 	a = _arena()
-	a.state.fighters[1].pos.x = 450
+	a.state.fighters[1].pos.x = 500
 	a.step([ULT])
-	_run(a, R.ECHO_DELAY - 1)
-	_expect(is_equal_approx(a.state.fighters[0].pos.x, 340.0) and a.state.fighters[1].alive,
-			"lunge travels 240 px, no premature echo")
-	a.step([])
-	_expect(_event(a, "echo").get("actor") == 0, "echo departs at 0.35s")
-	_expect(_wait_for(a, "kill", R.ECHO_TRAVEL).get("cause") == "echo", "shadow follows original lane")
+	_run(a, 60)
+	_expect(is_equal_approx(a.state.fighters[0].pos.x, 388.0) and a.state.fighters[1].alive
+			and a.state.fighters[0].ult_cd == 0.0 and a.state.echoes.size() == 1,
+			"lunge travels 288 px (+20%), shadow waits without cooldown or premature launch")
+	a.step([{"ult": true}])
+	_expect(_event(a, "echo").get("actor") == 0 and a.state.fighters[0].ult_cd > 9.5,
+			"2nd press launches echo along saved lane when neutral and starts cooldown")
+	_expect(_wait_for(a, "kill", R.ECHO_TRAVEL).get("cause") == "echo", "shadow eliminates rival along lane")
 	a = _arena("storm")
 	a.state.fighters[1].pos.x = 240
 	a.step([ULT])
@@ -906,16 +908,20 @@ func _comparativo_checks() -> void:
 	wf.grounded = false
 	for _i in 10:
 		w.step([{"move": Vector2.RIGHT}])
-	_expect(wf.vel.y <= 155.1 and wf.vel.y > 0.0, "pressing into wall caps fall speed (got %.1f)" % wf.vel.y)
+	_expect(wf.vel.y <= 155.1 and wf.vel.y > 0.0 and wf.wall == 1,
+			"pressing into wall caps fall speed and exposes wall=1 (got vel=%.1f wall=%d)" % [wf.vel.y, wf.wall])
 	for _i in 12:
 		w.step([{}])
-	_expect(wf.vel.y > 200.0, "releasing wall resumes free fall (got %.1f)" % wf.vel.y)
+	_expect(wf.vel.y > 200.0 and wf.wall == 0, "releasing wall resumes free fall and clears wall (got %.1f)" % wf.vel.y)
 	wf.pos = Vector2(1500 - R.HALF.x, 450)
 	wf.vel = Vector2(0, 120)
 	wf.grounded = false
 	w.step([{"move": Vector2.RIGHT}])
-	w.step([{"jump": true, "jump_held": true, "move": Vector2.RIGHT}])
-	_expect(wf.vel.x < -300.0 and wf.vel.y < -500.0, "wall jump pushes away from wall")
+	# Wall-coyote: pressing away briefly before Jump still executes a clean wall kick.
+	for _i in 3:
+		w.step([{"move": Vector2.LEFT}])
+	w.step([{"jump": true, "jump_held": true, "move": Vector2.LEFT}])
+	_expect(wf.vel.x < -300.0 and wf.vel.y < -500.0, "wall jump pushes away from wall even with brief wall-coyote")
 
 	# #4: Feet stay fixed when crouching and shots leave at bow height.
 	var c := _arena()

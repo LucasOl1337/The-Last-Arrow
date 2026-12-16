@@ -442,8 +442,35 @@ func power_family(id: int) -> String:
 	return families[seat] if seat >= 0 and seat < families.size() else ""
 
 
-## Power gem: fills from the bottom while charging and glows when ready.
+func _armed_echo(id: int) -> Dictionary:
+	for e: Dictionary in state.get("echoes", []):
+		if e.get("owner", -1) == id and e.get("delay", 0.0) > 0.0:
+			return e
+	return {}
+
+
+## Power gem: cyan draining gem with remaining seconds while Mizu's shadow is
+## armed, glowing gold when ready, or filling from the bottom during cooldown.
 func _power(f: Dictionary, p: Vector2, alpha: float, room: bool) -> void:
+	var armed := _armed_echo(f.id)
+	if not armed.is_empty():
+		var echo_color := Color("75f5ff")
+		var rem := clampf(float(armed.delay) / (Rules.ECHO_DELAY * Rules.DT), 0.0, 1.0)
+		var pulse := floori(_time * 8.0) % 2 == 0
+		var family := power_family(f.id)
+		if family:
+			pad_glyph("rb" if triggers else "y", p - Vector2(24 if room else 18, 3), family, alpha)
+		gem(p, 3, Color(EDGE, alpha))
+		for dy in maxi(1, ceili(rem * 7.0)):
+			var row := 3 - dy
+			var half := 3 - absi(row)
+			fill(p.x - half, p.y + row, 2 * half + 1, 1, Color(echo_color, alpha))
+		gem(p, 3, Color(PALE if pulse else echo_color, alpha), true)
+		if pulse:
+			gem(p, 1, Color(PALE, alpha))
+		if room:
+			tiny(str(ceili(float(armed.delay))), p.x - 5, p.y + 3, Color(echo_color, alpha), RIGHT)
+		return
 	if f.ult_cd <= 0.0:
 		var family := power_family(f.id)
 		if family:
