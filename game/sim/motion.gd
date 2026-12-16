@@ -2,6 +2,7 @@ extends RefCounted
 
 const Maps = preload("res://sim/maps.gd")
 const R = preload("res://sim/rules.gd")
+const DROP_TAP_TICKS := 30  # 250 ms between presses at 120 Hz.
 
 var grid: Maps
 var events: Array
@@ -15,6 +16,7 @@ func _init(map_data: Maps, log: Array) -> void:
 static func fresh() -> Dictionary:
 	return {
 		"wall": 0, "wall_coyote": 0, "wall_last": 0, "steer_lock": 0, "buffer": 0, "coyote": 0, "jump_cut": false,
+		"down_held": false, "drop_tap": 0,
 		"dash": 0, "dash_age": 0, "dash_dir": Vector2.ZERO, "dash_x": 0, "dash_stall": false, "catch_lock": false,
 		"dash_long": 0, "dash_buttons": 1, "dash_kick": false, "twitch": 0, "twitch_hits": [], "previous": Vector2.ZERO,
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
@@ -57,9 +59,22 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var store: bool = m.dash > 0
 	m.coyote = (R.DASH_STORE if store else R.COYOTE) if f.grounded else maxi(0, m.coyote - 1)
 	m.buffer = (R.DASH_STORE if store else R.BUFFER) if jump and not locked else maxi(0, m.buffer - 1)
-	_set_height(f, input.get("crouch", false) and f.grounded and not jump and not dash
-			and not locked and m.dash == 0 and not input.get("ult", false))
+	var can_crouch: bool = f.grounded and not jump and not dash and not locked and m.dash == 0 and not input.get("ult", false)
+	var down: bool = input.get("crouch", false) or move.y > 0.42
+	# A map change or reconnect clears the old gesture. The first fresh
+	# press can coincide with the one-tick bow cancellation from Players.reset().
+	if input.get("cancel", false):
+		m.drop_tap = 0
+	var drop := _drop_pressed(f, m, down, can_crouch and not input.get("melee", false))
+	_set_height(f, can_crouch and input.get("crouch", false) and not drop)
 	m.previous = f.pos
+	if drop:
+		# Cross the top before steering, so an adjacent solid lip stops X, not Y.
+		# landing() then keeps these feet below this face even on immediate release.
+		f.pos.y += 1.0
+		f.grounded = false
+		m.coyote = 0
+		m.buffer = 0
 	var launch := false
 	# Mizu's parked shadow can be reactivated on a 2nd ult press without locking
 	# her own movement, redirecting along her current aim (or keeping its saved
@@ -172,6 +187,22 @@ func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 		f.berserk = m.get("berserk", 0) * R.DT
 		f.berserk_lock = m.get("berserk_lock", 0) * R.DT
 		f.berserk_armor = m.get("berserk_armor", 0)
+
+
+## Track the direction even in flight: holding down through a landing isn't a tap.
+func _drop_pressed(f: Dictionary, m: Dictionary, down: bool, allowed: bool) -> bool:
+	var pressed: bool = down and not m.down_held
+	m.down_held = down
+	if not allowed or ((pressed or m.drop_tap > 0) and not grid.only_on(f.pos, f.half, Maps.ONEWAY)):
+		m.drop_tap = 0
+	elif pressed:
+		if m.drop_tap > 0:
+			m.drop_tap = 0
+			return true
+		m.drop_tap = DROP_TAP_TICKS
+	elif m.drop_tap > 0:
+		m.drop_tap -= 1
+	return false
 
 
 func _set_height(f: Dictionary, crouch: bool) -> void:

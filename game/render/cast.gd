@@ -127,7 +127,7 @@ func present(state: Dictionary, clock: float) -> void:
 				_landed[f.id] = clock
 			elif not f.alive or not f.grounded or f.action != "idle":
 				_landed.erase(f.id)
-			_airborne[f.id] = f.alive and not f.grounded and f.action == "fall"
+			_airborne[f.id] = f.alive and not f.grounded and f.action in ["fall", "dash"]
 	_state = state
 	_clock = clock
 	if state.get("phase") != "matchover":
@@ -249,8 +249,8 @@ static func knight_duration(clip: String) -> float:
 		"idle", "wall": return 1.0 / .86
 		"ult_idle", "ult_wall": return 1.0 / 1.35
 		"jump", "fall", "ult_jump", "ult_fall": return .26
-		"dash", "ult_dash": return R.DASH * R.DT
-		"melee", "ult_melee": return stats.melee * R.DT
+		"dash", "ult_dash", "air_dash", "ult_air_dash": return R.DASH * R.DT
+		"melee", "ult_melee", "air_melee", "ult_air_melee": return stats.melee * R.DT
 		"shoot": return stats.shot * R.DT
 		_: return .12 # Landing, crouching and raising the bow.
 
@@ -265,6 +265,8 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 	var berserk: bool = id == "knight" and f.get("berserk", 0.0) > 0.0
 	if id == "knight":
 		key = {"run":"walk", "ult":"idle"}.get(action, action)
+		if not f.get("grounded", true) and clips.has("air_" + key):
+			key = "air_" + key
 		if berserk and clips.has("ult_" + key):
 			key = "ult_" + key
 		elif action in ["aim", "shoot"]:
@@ -367,6 +369,9 @@ func _look(f: Dictionary) -> Dictionary:
 		action = "idle"
 		t = age
 	var id: String = f.hero
+	if id == "knight" and not f.grounded and action in ["idle", "crouch"]:
+		action = "jump" if f.vel.y < 0 else "fall"
+		t = maxf(.07, age) # skip the launch anticipation after stepping off a ledge
 	var left: bool = f.facing < 0
 	var heading := _dash_heading(f, action)
 	if action == "dash" and absf(heading.x) > 0.01:
@@ -384,7 +389,15 @@ func _look(f: Dictionary) -> Dictionary:
 			action = "land"
 			t = age_landed
 	var clips := _clips_for(id)
+	var roof := 0.0
+	if id == "knight" and f.alive:
+		roof = _clearance(f, _state.get("platforms", []))
+		if roof > 0 and action == "crouch":
+			t = knight_duration("crouch") # never stand back up during the transition
 	var frame := _pose(f, action, t, left, clips, heading)
+	if roof > 0 and roof <= 51.0 and clips.has("slide") and action in ["crouch", "dash", "fall"]:
+		var low: Array = clips.ult_slide if f.get("berserk", 0.0) > 0 and clips.has("ult_slide") else clips.slide
+		frame = low[int(age * 17.0) % low.size()]
 	var flip: bool = left and not clips.has("idle_left")
 	# A dodge turns the whole frame toward where it goes, so the motion drawn
 	# behind the archer always trails along the path, up, down or diagonal.
@@ -392,7 +405,29 @@ func _look(f: Dictionary) -> Dictionary:
 	if action == "dash" and f.alive and f.vel.length() < 1.0:
 		# Pinned under a ceiling or against a wall, keep the last heading.
 		angle = _dodges.get(f.id, {}).get("angle", angle)
-	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha}
+	if roof > 0 and roof <= 51.0:
+		angle = 0.0
+	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha, "roof": roof}
+
+
+## Only the solid lintel directly over the body constrains the silhouette.
+## Measure from the soles, not the changing height of the collision box.
+static func _clearance(f: Dictionary, platforms: Array) -> float:
+	var feet: Vector2 = f.pos + Vector2.DOWN * f.half.y
+	var limit := 122.0
+	for r: Rect2 in platforms:
+		if r.size.y < 40.0:
+			continue
+		var d := Maps.delta(Vector2(r.get_center().x, r.end.y), feet)
+		if absf(d.x) < r.size.x * .5 + f.half.x - .5 and d.y >= f.half.y * 2 - 1 and d.y < limit:
+			limit = d.y
+	return limit if limit < 122.0 else 0.0
+
+
+func _roof_scale(id: String, clearance: float, frame: Array) -> float:
+	if id != "knight" or clearance <= 0.0:
+		return 1.0
+	return minf(1.0, (clearance - 1) * DevMode.knight_density(dev_opts) / (PixelScreen.UNIT * maxf(1, frame[5])))
 
 
 func _fighter(f: Dictionary, look: Dictionary) -> void:
@@ -402,8 +437,8 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var flip: bool = look.flip
 	var angle: float = look.angle
 	var id: String = f.hero
-	# Crouch poses are authored at low height with natural proportions — never squash vertically.
-	var squash := 1.0
+	# Only fit art under a physical lintel. Crouching in the open keeps its own proportions.
+	var squash := _roof_scale(id, look.roof, frame)
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = _texture_for(id)
@@ -538,7 +573,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	var steps := age * R.HZ + 0.001
 	while seen.ghosts < GHOST_STEPS.size() and steps >= GHOST_STEPS[seen.ghosts]:
 		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
-				"angle": look.angle, "lift": f.half.y, "hero": f.hero,
+				"angle": look.angle, "lift": f.half.y, "hero": f.hero, "roof": look.get("roof", 0.0),
 				"born": _clock - (age - GHOST_STEPS[seen.ghosts] * R.DT)})
 		seen.ghosts += 1
 	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
@@ -588,7 +623,8 @@ func _draw_ghosts() -> void:
 		var tone := Color(dash_tint(g.hero), _ghost_alpha(g))
 		var tex := _flat(_texture_for(g.hero))
 		for feet: Vector2 in _wraps(g.feet):
-			_sprite(tex, g.frame, _snap(feet), g.flip, 1.0, Color.TRANSPARENT, tone, g.angle, g.lift)
+			var fit := _roof_scale(g.hero, g.get("roof", 0.0), g.frame)
+			_sprite(tex, g.frame, _snap(feet), g.flip, fit, Color.TRANSPARENT, tone, g.angle, g.lift)
 	draw_set_transform(Vector2.ZERO)
 
 

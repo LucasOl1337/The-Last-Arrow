@@ -32,6 +32,8 @@ func step() -> void:
 	_close_combat()
 	_echoes()
 	_projectiles()
+	if grid.level in Maps.ECLIPSE:
+		_melee_boxes()
 	for id: int in hits:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
 
@@ -238,6 +240,25 @@ func _close_combat() -> void:
 					m.dash_kick = true
 					m.catch_lock = false
 					m.dash_stall = false
+
+
+## Check just outside the near face so the box doesn't block its own line of sight.
+## Collect all hits before opening holes; two simultaneous swings see the same cover.
+func _melee_boxes() -> void:
+	var struck := {}
+	var half := Vector2.ONE * (Maps.TILE * 0.5 + 0.01)
+	for f: Dictionary in state.fighters:
+		if not f.alive or motion[f.id].melee <= 0:
+			continue
+		for cell: Vector2i in grid.fragile:
+			var center := (Vector2(cell) + Vector2(0.5, 0.5)) * Maps.TILE
+			if grid.kind(center) != Maps.BREAKABLE:
+				continue
+			var face := center - Maps.delta(f.pos, center).clamp(-half, half)
+			if _in_arc(f, Maps.wrap_pos(face), R.HEROES[f.hero].reach, 0.35):
+				struck[center] = f.id
+	for center: Vector2 in struck:
+		_break_tiles(center, 1.0, struck[center])
 
 
 func _blade_reach(f: Dictionary, m: Dictionary, stats: Dictionary) -> float:

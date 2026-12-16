@@ -24,6 +24,8 @@ const FINISH := {
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
+const LIGHTNING := ["..##", ".##.", "###.", ".###", ".##.", ".#.."]
+var knight_name := "Cavaleiro Negro"
 const POINTER := ["###", ".#."]
 ## A lean top bar: four 17 px cards and the clock, clear of the upper platforms.
 const CARD := Vector2(98, 17)
@@ -425,7 +427,7 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	box(r, Color(DARK, .88 * alpha), Color(c, .45 * alpha))
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
-	tiny(HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
+	tiny(knight_name if f.hero == "knight" else HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
 	if state.mode != "campaign" and not state.get("training", false):
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
@@ -445,9 +447,11 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var own: Color = c.lerp(PALE, .24)
 	for kind: String in f.ammo:
 		var color := Color(own if kind == "normal" else Effects.ARROW.get(kind, own), alpha)
-		var icon := BOMB if kind == "bomb" else BROCA if kind == "drill" else ARROW
+		var icon := LIGHTNING if kind == "bolt" else BOMB if kind == "bomb" else BROCA if kind == "drill" else ARROW
 		inked(icon, Vector2(at, y + 14 - icon.size()), color, Color(INK, alpha))
-		at += 4
+		at += 6 if kind == "bolt" else 4
+	if not f.ammo.is_empty() and f.ammo[0] == "bolt":
+		tiny("RAIO", at + 1, y + 14, Color(Effects.ARROW.bolt, alpha))
 	# Dash recharge runs along the bottom edge.
 	var dash := clampf(1 - f.dash_cd / Rules.DASH_CD, 0, 1)
 	fill(x + 1, y + 16, roundf((CARD.x - 2) * dash), 1, Color(c, .95 * alpha))
