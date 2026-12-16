@@ -174,6 +174,13 @@ const HEROES := {
 		"shot": 21, "melee": 32, "melee_cd": 0.55, "reach": 115.0,
 		"ult": 18, "impact": 6, "radius": 96.0, "range": 0.0,
 	},
+	## Isolated Modo Dev prototype slot for Isa's 10 new pixel-art archers
+	## (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Ambar, Veneno, Rubi, Ferrugem).
+	"isa": {
+		"run": 455.0, "jump": 1155.0, "gravity": 3850.0, "dash": 1090.0, "inherit": 0.90,
+		"shot": 18, "melee": 22, "melee_cd": 0.34, "reach": 78.0,
+		"ult": 34, "impact": 14, "radius": 135.0, "range": 0.0,
+	},
 }
 
 

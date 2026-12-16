@@ -18,11 +18,16 @@ Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo
 
 | Na arena | Controle | Teclado |
 |---|---|---|
-| Ferro Negro → Breu → Ônix → Cinza Lunar | Share/View | 6 |
+| Ferro Negro → Breu → Ônix → Cinza Lunar | Share/View (com Cavaleiro) | 6 |
+| Arqueiros Isa (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi, Ferrugem) | Share/View (com Arqueiro Isa) ou Opções Dev | 8 |
 | Trocar mapa | R3, em ciclo | 1–5 (Cidade), N (Nano), O (oficial) |
 | A/B da última categoria alterada | L3 | Tab |
 | Pausar | Start | Esc |
 | Mostrar/ocultar a faixa | — | 7 |
+
+## Arqueiros protótipos da Isa
+
+Os 10 arqueiros originais criados pela Isa (**Brasa**, **Musgo**, **Sol**, **Ameixa**, **Coral**, **Cinza**, **Âmbar**, **Veneno**, **Rubi** e **Ferrugem**) ficam isolados em `game/dev/isa/` e aparecem como o 4º lutador na seleção do **Modo Dev**, com cor própria de rastro de dash e retrato. Troque entre os 10 em **Opções Dev → Arqueiro Isa**, na **Pausa**, com a tecla **8** ou com **Share/View** quando estiver jogando com o Arqueiro Isa. Para re-assar as folhas a partir de `tools/isa_src/`, rode `python3 -I tools/isa_cast.py`.
 
 **Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quinta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Nano Banana 3 original** e **Mapa oficial** no Salão Congelado não altera a partida.
 

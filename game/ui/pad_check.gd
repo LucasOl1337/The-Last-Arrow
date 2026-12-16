@@ -83,7 +83,7 @@ func lesson(id: String, visuals: Dictionary) -> void:
 		_reset_preview()
 	teaching = true
 	hero = id
-	_preview.dev_opts = visuals if id == "knight" else {}
+	_preview.dev_opts = visuals if id in ["knight", "isa"] else {}
 	_preview.position = Vector2(128, 169) * PX - Vector2(800, 450) * _preview.scale
 
 

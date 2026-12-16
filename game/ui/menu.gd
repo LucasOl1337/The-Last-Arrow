@@ -756,8 +756,8 @@ func _archers() -> void:
 		# High-res 1080p splash portrait cropped cleanly to 92×54 inside the column.
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.portrait(dev_opts) if hero == "knight" else SPLASH[hero]
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else Rect2(0, 12, 384, 225)
+		var tex: Texture2D = DevMode.portrait(dev_opts) if hero == "knight" else (DevMode.isa_portrait(dev_opts) if hero == "isa" else SPLASH[hero])
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "isa" else Rect2(0, 12, 384, 225))
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -766,8 +766,9 @@ func _archers() -> void:
 			box(Rect2(r.end.x - 16, cy - 6, 9, 13), Color("041216d8"), Color(GOLD, .45) if hot else CLEAR)
 			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else (MUTED if optional_seat else PALE))
 			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
+		var sub_color: Color = DevMode.isa_tint(dev_opts) if hero == "isa" else HERO[hero][3]
 		write(_hero_name(hero), cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
-		write(HERO[hero][1], cx, r.position.y + 93, Color(HERO[hero][3], .72) if optional_seat and not hot else HERO[hero][3], 1, CENTER)
+		write(HERO[hero][1], cx, r.position.y + 93, Color(sub_color, .72) if optional_seat and not hot else sub_color, 1, CENTER)
 		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 96, r.size.x - 12, 44), optional_seat and not hot)
 		# Status badge at the bottom of the column.
 		var badge := Rect2(r.position.x + 6, r.end.y - 20, r.size.x - 12, 15)
@@ -906,7 +907,11 @@ func _draw_hero_stats(hero: String, area: Rect2, dimmed: bool) -> void:
 
 
 func _hero_name(hero: String) -> String:
-	return DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline] if hero == "knight" else HERO[hero][0]
+	if hero == "knight":
+		return DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)]
+	if hero == "isa":
+		return DevMode.isa_label(dev_opts)
+	return HERO[hero][0]
 
 
 func _rules() -> void:
@@ -933,11 +938,12 @@ func _rules() -> void:
 	var rx := 64.0
 	var rw := 352.0
 	if dev_mode:
-		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(rx, 98, rw, 21), 202)
-		_row("dev_map", "Mapa inicial", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 124, rw, 21), 202)
-		_row("bots", "Bots", "Treino livre" if solo else str(config.bots), Rect2(rx, 150, rw, 21), 202)
-		_button("compare", "Comparar animações", Rect2(rx, 176, rw, 20))
-		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 211, HINT, CENTER)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)], Rect2(rx, 94, rw, 19), 202)
+		_row("dev_isa", "Arqueiro Isa", DevMode.isa_label(dev_opts), Rect2(rx, 116, rw, 19), 202)
+		_row("dev_map", "Mapa inicial", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 138, rw, 19), 202)
+		_row("bots", "Bots", "Treino livre" if solo else str(config.bots), Rect2(rx, 160, rw, 19), 202)
+		_button("compare", "Comparar animações", Rect2(rx, 182, rw, 18))
+		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 213, HINT, CENTER)
 	elif coop:
 		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(rx, 104, rw, 21), 156)
 		var lives := "Sem vidas extras. Uma queda encerra a onda se todo o grupo cair." if config.hardcore else "%d vidas extras por fase. Aliados caídos retornam na próxima onda." % (2 + config.humans)
@@ -1280,14 +1286,15 @@ func _compare_knights() -> void:
 func _pause() -> void:
 	if dev_mode:
 		var progress := DevMode.progression(dev_opts.map_mode, _is_solo_training())
-		_dialog("Pausa · " + DevMode.arena_name(dev_opts.map_mode), status if status else progress, 34, 192, 320)
-		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[dev_opts.knight_pipeline], Rect2(94, 86, 292, 18), 189)
-		_row("dev_map", "Mapa atual", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(94, 108, 292, 18), 189)
-		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 240, HINT, CENTER)
-		_button("compare", "Comparar animações", Rect2(94, 130, 292, 18))
-		_button("continue", "Continuar", Rect2(130, 158, 220, 19), true)
-		_button("settings", "Opções", Rect2(130, 181, 106, 18))
-		_button("home", "Sair do Dev", Rect2(244, 181, 106, 18))
+		_dialog("Pausa · " + DevMode.arena_name(dev_opts.map_mode), status if status else progress, 28, 204, 320)
+		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)], Rect2(94, 78, 292, 17), 189)
+		_row("dev_isa", "Arqueiro Isa", DevMode.isa_label(dev_opts), Rect2(94, 98, 292, 17), 189)
+		_row("dev_map", "Mapa atual", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(94, 118, 292, 17), 189)
+		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 244, HINT, CENTER)
+		_button("compare", "Comparar animações", Rect2(94, 138, 292, 17))
+		_button("continue", "Continuar", Rect2(130, 162, 220, 18), true)
+		_button("settings", "Opções", Rect2(130, 184, 106, 17))
+		_button("home", "Sair do Dev", Rect2(244, 184, 106, 17))
 		return
 	var sub := "O outro jogador continua na arena." if in_duel else "O combate espera por você."
 	_dialog("Duelo em rede" if in_duel else "Pausa", status if status else sub, 56, 158)
@@ -1299,7 +1306,7 @@ func _pause() -> void:
 func _result() -> void:
 	var winner: int = match_state.winner
 	var f: Dictionary = match_state.fighters[winner] if winner >= 0 else {}
-	var title: String = "Empate" if f.is_empty() else HERO[f.hero][0] + " venceu"
+	var title: String = "Empate" if f.is_empty() else _hero_name(f.hero) + " venceu"
 	var coop: bool = match_state.mode == "campaign"
 	var caption: String
 	if coop:
@@ -1548,8 +1555,8 @@ func _adjust(id: String, direction: int) -> void:
 			"pick":
 				dev_opts = DevMode.cycle(dev_opts, "knight_pipeline", direction)
 				command.emit("dev_visuals")
-	elif dev_mode and page in ["rules", "pause"] and id in ["dev_map", "dev_knight"]:
-		var field := "map_mode" if id == "dev_map" else "knight_pipeline"
+	elif dev_mode and page in ["rules", "pause"] and id in ["dev_map", "dev_knight", "dev_isa"]:
+		var field := "map_mode" if id == "dev_map" else ("isa_archer" if id == "dev_isa" else "knight_pipeline")
 		dev_opts = DevMode.cycle(dev_opts, field, direction)
 		command.emit("dev_visuals")
 	elif page == "rules":

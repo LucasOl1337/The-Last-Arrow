@@ -205,7 +205,7 @@ func _close_combat() -> void:
 		if m.ult == 0 and f.hero == "mizu":
 			state.echoes.append({"pos": f.pos, "owner": f.id, "aim": f.aim,
 					"delay": R.ECHO_DELAY * R.DT, "age": 0.0})
-		elif m.ult == stats.impact and f.hero == "storm":
+		elif m.ult == stats.impact and f.hero in ["storm", "isa"]:
 			_release(f, stats)
 
 		var blade := _blade_reach(f, m, stats)

@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "isa": 0}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,7 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "isa": Color("ff5a36"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -41,7 +41,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
-	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"),
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "isa": Color("ff5a36"),
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
@@ -88,11 +88,12 @@ var _headings := {}
 # Texture instance id -> white silhouette of the same atlas, built on first use.
 var _flats := {}
 var _rng := RandomNumberGenerator.new()
-## Isolated Modo Dev options (used only when rendering the Cavaleiro Negro prototype).
+## Isolated Modo Dev options (used when rendering Cavaleiro Negro or Isa's prototype archers).
 var dev_opts: Dictionary = {}:
 	set(value):
 		# Old dodge frames are rectangles in the previous atlas, not the new one.
-		if value.get("knight_pipeline") != dev_opts.get("knight_pipeline"):
+		if value.get("knight_pipeline") != dev_opts.get("knight_pipeline") \
+				or value.get("isa_archer") != dev_opts.get("isa_archer"):
 			_ghosts.clear()
 		dev_opts = value
 var _airborne := {}
@@ -231,12 +232,16 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 func _clips_for(id: String) -> Dictionary:
 	if id == "knight":
 		return DevMode.knight_clips(dev_opts)
+	if id == "isa":
+		return DevMode.isa_clips(dev_opts)
 	return Art.CLIPS[id]
 
 
 func _texture_for(id: String) -> Texture2D:
 	if id == "knight":
 		return DevMode.knight_texture(dev_opts)
+	if id == "isa":
+		return DevMode.isa_texture()
 	return TEXTURES[id]
 
 
@@ -279,6 +284,12 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			"run", "idle", "wall": phase = fposmod(t / knight_duration(key), 1.0)
 			"jump", "fall", "land", "crouch", "aim": phase = t / knight_duration(key)
 		return frames[clampi(int(phase * frames.size()), 0, frames.size() - 1)]
+	if id == "isa":
+		if action == "dash":
+			return clips.dash[0]
+		if action in ["aim", "shoot", "melee", "ult"]:
+			return clips.aim[0]
+		return clips.idle[0]
 	match action:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
@@ -530,6 +541,22 @@ static func dash_tint(hero: String) -> Color:
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 
+func _hero_dash_tint(hero: String) -> Color:
+	if hero == "isa":
+		return DevMode.isa_tint(dev_opts)
+	return dash_tint(hero)
+
+
+func _hero_dash_light(hero: String) -> Color:
+	var c := _hero_dash_tint(hero)
+	return Color8(mini(255, c.r8 / 2 + 128), mini(255, c.g8 / 2 + 128), mini(255, c.b8 / 2 + 128))
+
+
+func _hero_dash_edge(hero: String) -> Color:
+	var c := _hero_dash_tint(hero)
+	return Color8(c.r8 / 4, c.g8 / 4, c.b8 / 4)
+
+
 ## The lightened hero colour of most motes: each channel halfway to white.
 static func dash_light(hero: String) -> Color:
 	var c := dash_tint(hero)
@@ -554,7 +581,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 			_dodges.erase(f.id)
 			# Ended well before its time: a cancel or a dash jump cut it short.
 			if f.alive and _clock - seen.start < R.DASH * R.DT - 0.05 and _clock >= seen.start:
-				_pop(seen.centre, dash_light(f.hero))
+				_pop(seen.centre, _hero_dash_light(f.hero))
 		return
 	var age: float = f.anim
 	var start := _clock - age
@@ -601,8 +628,8 @@ func _emit(hero: String, centre: Vector2, v: Vector2, dir: Vector2, size: Vector
 	var away := dir / lead if lead > 0.0 else Vector2.ZERO
 	var origin := centre - Vector2(away.x * size.x, away.y * size.y) * MOTE_BACK
 	var side := dir.orthogonal()
-	var light := dash_light(hero)
-	var edge := dash_edge(hero)
+	var light := _hero_dash_light(hero)
+	var edge := _hero_dash_edge(hero)
 	for i in count:
 		var at := origin + dir * _rng.randf_range(-MOTE_ALONG, MOTE_ALONG) * TEXEL \
 				+ side * _rng.randf_range(-MOTE_SIDE, MOTE_SIDE) * size.y
@@ -620,7 +647,7 @@ func _draw_ghosts() -> void:
 	_ghosts = _ghosts.filter(func(g: Dictionary) -> bool:
 		return _clock >= g.born and _ghost_alpha(g) > GHOST_MIN)
 	for g: Dictionary in _ghosts:
-		var tone := Color(dash_tint(g.hero), _ghost_alpha(g))
+		var tone := Color(_hero_dash_tint(g.hero), _ghost_alpha(g))
 		var tex := _flat(_texture_for(g.hero))
 		for feet: Vector2 in _wraps(g.feet):
 			var fit := _roof_scale(g.hero, g.get("roof", 0.0), g.frame)

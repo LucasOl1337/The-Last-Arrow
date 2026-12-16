@@ -34,8 +34,8 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight")
-	_check("knight" in DevMode.DEV_ROSTER, "Cavaleiro Negro disponível no Modo Dev")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem isa")
+	_check("knight" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER, "Cavaleiro Negro e Arqueiros Isa disponíveis no Modo Dev")
 	var m: Dictionary = R.HEROES.mizu
 	var s: Dictionary = R.HEROES.storm
 	var k: Dictionary = R.HEROES.knight
@@ -97,6 +97,22 @@ func _test_dev_assets_present() -> void:
 				var scale: float = rect.size.x / frame[2]
 				anchors.append(rect.position + Vector2(frame[4], frame[5]) * scale)
 			_check(anchors[0].is_equal_approx(anchors[1]), pipe + ": mesma âncora no ar e no chão")
+	# Os 10 protótipos de arqueiros da Isa ficam isolados em game/dev/isa/.
+	var isa_tex := DevMode.isa_texture()
+	_check(isa_tex != null and isa_tex.get_width() >= 256 and DevMode.ISA_ARCHERS.size() == 10, "Atlas dos 10 arqueiros da Isa carregado")
+	for archer: String in DevMode.ISA_ARCHERS:
+		var iopts := DevMode.select(opts, "isa_archer", archer)
+		var iclips := DevMode.isa_clips(iopts)
+		var iport := DevMode.isa_portrait(iopts)
+		_check(iport != null and iport.get_size() == Vector2(384, 225), "Retrato Isa: " + archer)
+		for pose_key in ["idle", "aim", "dash"]:
+			_check(iclips.has(pose_key) and iclips[pose_key].size() >= 1, "Clipe Isa %s/%s" % [archer, pose_key])
+			var fr: Array = iclips[pose_key][0]
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= isa_tex.get_width() and fr[1] + fr[3] <= isa_tex.get_height() / 2, "Recorte Isa %s/%s" % [archer, pose_key])
+		var fi := {"hero": "isa", "aim": Vector2.RIGHT}
+		_check(Main.Cast._pose(fi, "idle", 0.0, false, iclips) == iclips.idle[0], "Pose idle Isa: " + archer)
+		_check(Main.Cast._pose(fi, "aim", 0.0, false, iclips) == iclips.aim[0], "Pose aim Isa: " + archer)
+		_check(Main.Cast._pose(fi, "dash", 0.0, false, iclips) == iclips.dash[0], "Pose dash Isa: " + archer)
 
 
 func _test_eclipse_rotation() -> void:
@@ -329,11 +345,11 @@ func _test_modo_dev_flow() -> void:
 	_check(app.state.level == "ice_hall" and app.menu.dev_opts.map_mode == "nanobanana", "N abre a referência")
 	app.state.fighters[0].vel = Vector2(35, -250)
 	before = app.state.duplicate(true)
-	for code in [KEY_O, KEY_TAB, KEY_6, KEY_7, KEY_7]:
+	for code in [KEY_O, KEY_TAB, KEY_6, KEY_8, KEY_7, KEY_7]:
 		key.keycode = code
 		app._input(key)
 		_check(app.state == before, "Troca puramente visual não toca na partida: %d" % code)
-	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "ferro", "Tab alterna o mapa e 6 muda só o acabamento")
+	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "ferro" and app.menu.dev_opts.isa_archer == "musgo", "Tab alterna o mapa, 6 o cavaleiro e 8 o arqueiro da Isa")
 	app._pause()
 	app.menu._adjust("dev_map", -1)
 	_check(app.state.level == "eclipse_5" and app.level.arena_id == "eclipse_5" and app.menu.visible, "Pausa atualiza a arena sem retomar o jogo")
@@ -355,7 +371,7 @@ func _test_modo_dev_flow() -> void:
 	app._home()
 	await process_frame
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
-	_check("knight" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check("knight" not in app.menu.config.characters and "isa" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()
