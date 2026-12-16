@@ -508,10 +508,13 @@ def bake(hero: str, clips: dict, sheet_dir: Path | None) -> dict:
 		if name in custom:
 			grounded_feet = not name.startswith("wall")
 			for entry in custom[name]:
-				rgba, rim, anchor = bake_custom_frame(
-					CUSTOM_SRC / hero / entry["file"], entry, pal, style, ink, grounded_feet)
-				keys.append((name, len(sprites)))
-				sprites.append((rgba, rim, anchor))
+				ckey = ("custom", entry["file"], entry["ax"], entry["ay"], round(float(entry["scale"]), 6), bool(entry.get("flip_x", False)), grounded_feet)
+				if ckey not in cache:
+					rgba, rim, anchor = bake_custom_frame(
+						CUSTOM_SRC / hero / entry["file"], entry, pal, style, ink, grounded_feet)
+					cache[ckey] = len(sprites)
+					sprites.append((rgba, rim, anchor))
+				keys.append((name, cache[ckey]))
 			continue
 		seq = clips[name]
 		strip = ("red", "ghost") if hero == "mizu" and name.startswith("ult") else ()

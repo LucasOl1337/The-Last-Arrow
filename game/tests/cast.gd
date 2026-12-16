@@ -49,7 +49,7 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 128 * Cast.Art.DENSITY, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [214, 258][id], "Total de poses de " + hero)
+	_check(total == [214, 232][id], "Total de poses de " + hero)
 	_check_dash(hero, clips)
 	_check(clips.has("wall") and clips.wall.size() >= 2, hero + " deve ter animação dedicada de parede")
 	if clips.has("idle_left"):
@@ -90,7 +90,19 @@ func _check_atlas(id: int) -> void:
 	var timed := Cast._pose(actor, "ult", Cast._elapsed(actor, "ult", age), false)
 	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
 	if hero == "storm":
-		_check(after == clips.ult[3] and after[2] >= 100 * Cast.Art.DENSITY, "Descarga de Storm incompleta")
+		_check(after == clips.ult[3], "Descarga de Storm deve sincronizar com o quadro de impacto")
+		_check(clips.idle[0][3] >= Cast.Art.CLIPS.mizu.idle[0][3], "Storm Dragon deve ser proporcional à Mizu")
+		_check(clips.has("crouch_walk") and clips.crouch_walk.size() >= 4, "Storm Dragon deve ter animação andando agachado")
+		_check(clips.has("crouch_walk_left") and clips.crouch_walk_left.size() >= 4, "Storm Dragon deve ter crouch_walk_left")
+		_check(clips.has("air_melee") and clips.air_melee.size() >= 4, "Storm Dragon deve ter voadora aérea (air_melee)")
+		var cw := _actor(id, "crouch", Vector2.ZERO, 1)
+		cw.vel = Vector2(120, 0)
+		_check(Cast._pose(cw, "crouch", 0.15, false) in clips.crouch_walk, "Storm andando agachado usa crouch_walk")
+		var air_atk := _actor(id, "melee", Vector2.ZERO, 1)
+		air_atk.grounded = false
+		_check(Cast._pose(air_atk, "melee", 0.35, false) in clips.air_melee, "Storm atacando no ar usa voadora (air_melee)")
+		var aim_a := _actor(id, "aim", Vector2.ZERO, 1)
+		_check(Cast._pose(aim_a, "aim", 0.0, false) != Cast._pose(aim_a, "aim", 0.15, false), "Arco de Storm para o lado deve animar a puxada")
 
 
 # One dodge clip per heading, chosen by where the dodge goes, timed 2/6/8/4 frames

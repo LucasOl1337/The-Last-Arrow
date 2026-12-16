@@ -6,11 +6,10 @@ const DEV_ROSTER := ["mizu", "storm", "knight"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"]
 const MAP_LABELS := {
-	"eclipse_1": "Fase 1/5 · Muralhas",
-	"eclipse_2": "Fase 2/5 · Incêndio",
-	"eclipse_3": "Fase 3/5 · Rosácea",
-	"eclipse_4": "Fase 4/5 · Abismo",
-	"eclipse_5": "Fase 5/5 · Eclipse",
+	"eclipse_1": "Fase 1/4 · Muralhas",
+	"eclipse_3": "Fase 2/4 · Rosácea",
+	"eclipse_4": "Fase 3/4 · Abismo",
+	"eclipse_5": "Fase 4/4 · Eclipse",
 	"nanobanana": "Nano Banana 3 · Original",
 	"atual": "Mapa oficial",
 }
@@ -20,7 +19,7 @@ const KNIGHT_LABELS := {"ferro": "Ferro Negro", "cinza": "Cinza Lunar"}
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const KNIGHT_SPLASH := preload("res://dev/ui/eclipse.png")
 const HINT_PAD := "[R3] Próximo mapa  ·  [L3] A/B  ·  [Share/View] Cavaleiro  ·  [Start] Pausa"
-const HINT_KEYS := "[1–5] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [7] Faixa  ·  [Esc] Pausa"
+const HINT_KEYS := "[1–4] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [7] Faixa  ·  [Esc] Pausa"
 static var _images := {}
 
 
@@ -62,6 +61,10 @@ static func map_layers(opts: Dictionary) -> Array:
 		return []
 	var base := "res://dev/maps/ice_hall/nanobanana_25d_"
 	return [_image(base + "bg.png"), _image(base + "blocks.png")]
+
+
+static func eclipse_asset(path: String) -> Texture2D:
+	return _image(path)
 
 
 static func knight_key(opts: Dictionary) -> String:

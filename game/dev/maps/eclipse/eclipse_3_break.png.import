@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbw425pqy7sae"
-path="res://.godot/imported/eclipse_2_bg.webp-637806ea7cf6316d01cb506ee1ebc6a7.ctex"
+uid="uid://ctptluxd5sqn8"
+path="res://.godot/imported/eclipse_3_break.png-07eefcfda854112bd4e019c44aed8637.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://dev/maps/eclipse/eclipse_2_bg.webp"
-dest_files=["res://.godot/imported/eclipse_2_bg.webp-637806ea7cf6316d01cb506ee1ebc6a7.ctex"]
+source_file="res://dev/maps/eclipse/eclipse_3_break.png"
+dest_files=["res://.godot/imported/eclipse_3_break.png-07eefcfda854112bd4e019c44aed8637.ctex"]
 
 [params]
 

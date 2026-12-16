@@ -133,48 +133,28 @@ const LAYOUTS := {
 		"...###########....###########...",
 		"......###..............###......",
 	],
-	# Incêndio: the eaves give way behind a runner; the lower street
-	# climbs east while the west roofs lead back to the ridge.
-	"eclipse_2": [
-		"................................",
-		"................................",
-		"..............####..............",
-		"................................",
-		".........##xxx......xxx##.......",
-		"................................",
-		"....###xx................##xx...",
-		"................................",
-		"###x.......---..............xx##",
-		"..............###xxx............",
-		".....---............xx##........",
-		"..###...........................",
-		".....xxx##...............###....",
-		"...............----.........xxx.",
-		"##........xx###.................",
-		"...----................---......",
-		".......###.........###.....#####",
-		"................................",
-	],
-	# Rosácea: ascend through the galleries on either side of the nave.
+	# Rosácea: flooded rose sanctuary. Cross the shatterable glass-stone nave
+	# bridge beneath the swallow, smash the crypt pillars for a ground lane, or
+	# plunge through the mirrored water seams to strike from above.
 	"eclipse_3": [
 		"................................",
 		"................................",
-		"......###----......----###......",
+		".....#####............#####.....",
 		"......##................##......",
-		"................................",
-		"--..###...---......---...###..--",
-		".....#....................#.....",
-		"................................",
-		"....-----..............-----....",
-		"##.........---....---.........##",
 		"##............................##",
-		".....###................###.....",
-		"......##.----......----.##......",
+		".........----......----.........",
+		"...####..................####...",
+		"....##....................##....",
+		"..........##........##..........",
+		"###.......bbxxxxxxxxbb.......###",
+		".....----..............----.....",
+		"..............####..............",
+		"..####....................####..",
+		"....##....---......---....##....",
+		"....bb....................bb....",
 		"................................",
-		"..----....................----..",
-		"............########............",
-		"........######....######........",
-		"..........###......###..........",
+		"#####...######....######...#####",
+		"..........##........##..........",
 	],
 	# Abismo: no floor in the shaft. Drop through the seam to change
 	# islands or work up the shorter jumps around the outside.
@@ -476,8 +456,7 @@ const STARTS := {
 	"falls": [Vector2(4, 15), Vector2(28, 15), Vector2(12, 9), Vector2(20, 9)],
 	"roots": [Vector2(4, 6), Vector2(28, 6), Vector2(11.5, 11), Vector2(20.5, 11)],
 	"eclipse_1": [Vector2(5.5, 13), Vector2(26.5, 13), Vector2(10.5, 6), Vector2(21.5, 6)],
-	"eclipse_2": [Vector2(5.5, 6), Vector2(26.5, 6), Vector2(8.5, 12), Vector2(26.5, 12)],
-	"eclipse_3": [Vector2(6.5, 11), Vector2(25.5, 11), Vector2(5.5, 5), Vector2(26.5, 5)],
+	"eclipse_3": [Vector2(3.5, 12), Vector2(28.5, 12), Vector2(4.5, 6), Vector2(27.5, 6)],
 	"eclipse_4": [Vector2(6.5, 5), Vector2(25.5, 5), Vector2(7.5, 12), Vector2(24.5, 12)],
 	"eclipse_5": [Vector2(5.5, 5), Vector2(26.5, 5), Vector2(6.5, 13), Vector2(25.5, 13)],
 	"ice_hall": [Vector2(2.5, 6), Vector2(29.5, 6), Vector2(14.5, 14), Vector2(17.5, 14)],
@@ -507,7 +486,7 @@ const ARENAS := {
 	"ice": ["ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm"],
 }
 ## Local Dev rotation only. These IDs never enter the network index below.
-const ECLIPSE := ["eclipse_1", "eclipse_2", "eclipse_3", "eclipse_4", "eclipse_5"]
+const ECLIPSE := ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5"]
 ## Every layout with a fixed index, so the network can name the current one.
 const LEVELS := ["moss", "totem", "canopy", "falls", "roots",
 		"ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm",

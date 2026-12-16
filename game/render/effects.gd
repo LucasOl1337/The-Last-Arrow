@@ -1159,26 +1159,49 @@ func _telegraph(f: Dictionary) -> void:
 		return
 	var center: Vector2 = f.pos
 	var c: Color = Paint.HERO[f.hero][3]
-	var light := c.lerp(Paint.PALE, .45)
-	var angle: float = f.aim.angle()
-	for offset in _wrap(center, stats.radius):
+	var light := c.lerp(Paint.PALE, .55)
+	var deep := Color("0b1936")
+	var tick_seed := floori(_clock * 18.0) if motion else 3
+	for offset in _wrap(center, stats.radius + 24.0):
 		var p: Vector2 = center + offset
-		_disc(p, stats.radius, c.lerp(OUTLINE, .45), SPARSE)
-		# The mark at the center grows and blinks faster toward the impact.
-		if fraction < .7 or floori(_clock * 15.0) % 2 == 0:
-			var size := 2 + floori(fraction * 8.0)
-			var o := _cell(p)
-			for s in size + 1:
-				for corner: Vector2i in [Vector2i(s, size - s), Vector2i(-s, s - size)]:
-					_px(o + corner, light)
-					_px(o + Vector2i(corner.x, -corner.y), light)
 		if f.hero == "storm":
-			for j in 5:
-				var seed := floori(_clock * 15.0) * 7 + j
-				var at: Vector2 = Vector2.from_angle(_noise(seed) * TAU) * stats.radius
-				_bolt(p + at * .80, p + at * 1.07, seed, light, 2.8)
-		_ring(p, stats.radius, 2, c, angle)
-		_ring(p, stats.radius * (1 - fraction), 2, light, angle)
+			# Gathering tempest: inward crackling storm tendrils & vertical thunder precursor (NO flat blue circle).
+			var arms := 8 if motion else 6
+			var pull := 1.0 - fraction * 0.62
+			for j in arms:
+				var base_a := j * TAU / float(arms) + fraction * 0.85
+				var seed := tick_seed * 17 + j * 11
+				var outer_r: float = stats.radius * (0.92 + 0.12 * _noise(seed)) * pull
+				var inner_r: float = maxf(16.0, outer_r * (0.48 - 0.18 * fraction))
+				var a0 := base_a + (_noise(seed + 3) - 0.5) * 0.25
+				var tip := p + Vector2.from_angle(a0) * outer_r
+				var mid := p + Vector2.from_angle(a0 + 0.14) * inner_r
+				_bolt(tip, mid, seed, c if fraction < 0.65 else light, 3.2)
+				if j % 2 == 0 or fraction > 0.55:
+					_spark(tip, light if fraction > 0.65 else c, 3 if fraction > 0.6 else 2, Paint.PALE)
+			# Sky-thunder precursor shafts flickering above Storm Dragon as impact nears.
+			if fraction > 0.30:
+				var climb := clampf((fraction - 0.30) / 0.70, 0.0, 1.0)
+				for s in [-1, 0, 1]:
+					if s != 0 and climb < 0.45:
+						continue
+					var sx := float(s) * (24.0 - 10.0 * climb)
+					var top := p + Vector2(sx, -110.0 - 150.0 * climb)
+					var bot := p + Vector2(sx * 0.4, -18.0)
+					_bolt(top, bot, tick_seed * 13 + s * 5, Paint.PALE if climb > 0.72 and s == 0 else light, 3.6)
+			# Tight electric charge star at Storm Dragon's fists/center (never a giant disc).
+			var core_arm := 3 + floori(fraction * 7.0)
+			_spark(p + Vector2(0, -8.0), light, core_arm, Color.WHITE)
+			for k in 6:
+				var ka := k * TAU / 6.0 - fraction * 3.2
+				var kr := (36.0 - 20.0 * fraction) + 4.0 * sin(float(tick_seed + k))
+				var q := _cell(p + Vector2.from_angle(ka) * kr)
+				_px(q - Vector2i(1, 0), deep, 3, 2)
+				_px(q, Paint.PALE if k % 2 == 0 else light, 2, 2)
+			continue
+		# Fallback crisp angular charge cross for any other future hero (no flat circle).
+		var size := 4 + floori(fraction * 10.0)
+		_spark(p, light, size, Paint.PALE)
 
 
 func _effect(e: Dictionary, t: float, age: float) -> void:
@@ -1236,40 +1259,111 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 		"shield_break":
 			c = WARD
 			size = 52.0
-			amount = 9
-			if fade > .3:
-				_ring(p, 31.0 + k * 18.0, 2, Paint.PALE if flash else WARD, 0, PI, 8, t * .5)
+			amount = 10
+			if fade > .25:
+				for i in 8:
+					var sa := i * TAU / 8.0 + t * 0.35
+					var shard_p := p + Vector2.from_angle(sa) * (18.0 + k * 34.0)
+					var o := _cell(shard_p)
+					_px(o - Vector2i(1, 1), OUTLINE, 4, 4)
+					_px(o, Paint.PALE if flash or i % 2 == 0 else WARD, 2, 2)
 		"explosion", "kill":
 			var kind: String = e.get("kind", "")
-			var angle: float = e.get("dir", Vector2.RIGHT).angle()
 			size = float(e.get("radius", 77.0))
-			amount = 22
-			for shift in _wrap(p, size):
+			amount = 26 if kind == "storm" else 20
+			var bolt_seed := floori(age * 22.0) if motion else 1
+			for shift in _wrap(p, size + 24.0):
 				var q := p + shift
-				if flash:
-					_disc(q, size * (.45 if e.type == "explosion" else .2), Paint.PALE)
-					_spark(q, Paint.PALE, 12 if e.type == "kill" else 6, Color.WHITE)
+				if kind == "storm":
+					# Thunder Tempest detonation: vertical sky bolts + branching radial lightning + storm chevrons (ZERO circles!).
+					var c_edge := Color("0a1530")
+					var c_mid := Color("3cd8ff")
+					var c_hi := Color("c6fbff")
+					if flash:
+						_spark(q, c_mid, 18, Color.WHITE)
+						for diag in [Vector2(1, 1), Vector2(1, -1)]:
+							_beam(q - diag * size * 0.55, q + diag * size * 0.55, 3, Color.WHITE)
+					# 3 dramatic jagged sky-to-ground thunderbolts slamming into the impact zone.
+					if fade > 0.18:
+						var cols := [-52.0, 0.0, 52.0] if motion else [0.0]
+						for ci in cols.size():
+							var ox: float = cols[ci] * (0.65 + 0.45 * k)
+							var top := q + Vector2(ox + (_noise(bolt_seed + ci * 11) - 0.5) * 34.0, -340.0)
+							var bot := q + Vector2(ox * 0.35, 22.0)
+							var main_col: bool = ci == 1 or cols.size() == 1
+							var segs := 10
+							var bn := (bot - top).normalized().orthogonal()
+							var pts := PackedVector2Array([top])
+							for s in range(1, segs):
+								var sf := float(s) / float(segs)
+								var jag := (_noise(bolt_seed * 23 + ci * 17 + s * 7) - 0.5) * (34.0 if main_col else 22.0)
+								pts.append(top.lerp(bot, sf) + bn * jag)
+							pts.append(bot)
+							var w_main := (7.0 if main_col else 4.5) if fade > 0.52 else (4.5 if main_col else 3.0)
+							draw_polyline(pts, c_edge, w_main + 4.0, false)
+							draw_polyline(pts, _tone(c_mid, fade), w_main, false)
+							if fade > 0.32:
+								draw_polyline(pts, Color.WHITE if main_col else c_hi, maxf(1.8, w_main * 0.45), false)
+					# 10 branching radial lightning forks illuminating the full blast reach organically.
+					var forks := 10 if motion else 6
+					for j in forks:
+						var seed := bolt_seed * 13 + j * 23
+						var a := j * TAU / float(forks) + (_noise(j * 31) - 0.5) * 0.34
+						var dir := Vector2.from_angle(a)
+						var reach := size * (0.45 + 0.58 * k) * (0.85 + 0.20 * _noise(seed + 5))
+						var start := q + dir * (12.0 + 18.0 * t)
+						var tip := q + dir * reach
+						_bolt(start, tip, seed, _tone(c_mid, fade), 5.5)
+						if fade > 0.38:
+							_bolt(start, tip, seed + 3, Color.WHITE if j % 2 == 0 else c_hi, 3.2)
+							# Secondary lightning fork branching off mid-bolt.
+							var branch_from := start.lerp(tip, 0.58)
+							var branch_dir := dir.rotated(0.42 if j % 2 == 0 else -0.42)
+							_bolt(branch_from, branch_from + branch_dir * (reach * 0.38), seed + 9, _tone(c_hi, fade), 3.6)
+						if fade > 0.28:
+							_spark(tip, c_hi if j % 2 == 0 else c_mid, 4 if fade > 0.6 else 2, Color.WHITE)
+					# Sharp gust wind chevrons bursting diagonally outward (zero circles).
+					if fade > 0.22:
+						for g in 6:
+							var ga := g * TAU / 6.0 + 0.3
+							var gd := Vector2.from_angle(ga)
+							var gn := gd.orthogonal()
+							var gp := q + gd * (size * (0.30 + 0.65 * k))
+							var span := (14.0 + 12.0 * fade) * U * 0.5
+							_line(gp + gd * 4.0, gp - gd * 8.0 + gn * span, _tone(c_hi, fade))
+							_line(gp + gd * 4.0, gp - gd * 8.0 - gn * span, _tone(c_hi, fade))
 					continue
-				_ring(q, maxf(U, size * (.27 + .73 * k)), 2 + roundi(4.0 * fade), _tone(c, fade), angle)
-				if fade > .35:
-					_ring(q, maxf(U, size * (.22 + .58 * k)), 2, c.lerp(Paint.PALE, .6), angle)
-				if kind == "storm" and fade > .3:
-					for j in 7:
-						var seed := floori(age * 15.0) * 7 + j
-						var ray := Vector2.from_angle(j * TAU / 7.0 + _noise(seed) * .8)
-						_bolt(q + ray * size * .14, q + ray * size * k, seed, c.lerp(Paint.PALE, .5), 3.6)
+				# Non-storm explosions & kills: sharp starburst + kinetic rays (NO flat rings!).
+				if flash:
+					_spark(q, Paint.PALE, 14 if e.type == "kill" else 10, Color.WHITE)
+					for d_ray in [Vector2(1, 1), Vector2(1, -1)]:
+						_line(q - d_ray * size * 0.42, q + d_ray * size * 0.42, Color.WHITE)
+					continue
+				var rays := 8 if e.type == "kill" else 10
+				for j in rays:
+					var ra := j * TAU / float(rays) + (0.28 if e.type == "kill" else 0.15)
+					var rd := Vector2.from_angle(ra)
+					var r0 := size * (0.18 + 0.42 * k)
+					var r1 := size * (0.36 + 0.64 * k) * (0.85 + 0.25 * _noise(j * 17))
+					_line(q + rd * r0, q + rd * r1, _tone(c, fade), 1 if fade > 0.45 else 2)
+					if fade > 0.48 and j % 2 == 0:
+						_spark(q + rd * r1, Paint.PALE, 2)
 			if flash:
 				return
 		"ult":
 			if e.get("kind") == "knight":
 				var c_red := Color("ff384c")
+				var c_gold := Color("ffcf78")
 				for shift in _wrap(p, 96.0):
 					var origin := p + shift
 					if flash:
-						_spark(origin, Color("ffd2c8"), 10, Color.WHITE)
-					_ring(origin, 22.0 + 74.0 * k, 2 + roundi(3.0 * fade), _tone(c_red, fade), 0.0)
-					if fade > 0.35:
-						_ring(origin, 14.0 + 48.0 * k, 2, Color("ff9aa4", fade), 0.0)
+						_spark(origin, Color("ffd2c8"), 12, Color.WHITE)
+					for j in 8:
+						var ja := j * TAU / 8.0 + 0.2
+						var jd := Vector2.from_angle(ja)
+						var r0 := 14.0 + 26.0 * k
+						var r1 := 32.0 + 64.0 * k
+						_beam(origin + jd * r0, origin + jd * r1, 2 if fade > 0.5 else 1, _tone(c_red if j % 2 == 0 else c_gold, fade))
 				return
 			if e.get("kind") != "mizu":
 				return
@@ -1296,8 +1390,43 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 		"melee":
 			if e.get("kind") == "knight":
 				return # _warden_sweep follows the live attack, even in hitstop.
-			var a: float = e.dir.angle()
 			var sweep := float(e.get("radius", 78.0))
+			if e.get("kind") == "storm":
+				# Martial-arts punch/kick/voadora storm impact: kinetic shock chevrons + electric bolts (NOT a blade arc!).
+				var sdir: Vector2 = e.dir.normalized() if not e.dir.is_zero_approx() else Vector2.RIGHT
+				var sside := sdir.orthogonal()
+				var c_bolt := Color("63efff")
+				var c_deep := Color("14366e")
+				var mseed := floori(age * 24.0) + int(p.x)
+				for shift in _wrap(p, sweep + 24.0):
+					var origin := p + shift
+					var thrust := origin + sdir * (sweep * (0.48 + 0.52 * k))
+					if flash:
+						_spark(thrust, c_bolt, 8, Color.WHITE)
+					# Layered forward shock-cone chevrons (reads fist/kick punch impact!).
+					for ci in 2:
+						var front := origin + sdir * (sweep * (0.58 + 0.42 * k) - float(ci) * 18.0)
+						var spread := (24.0 - float(ci) * 6.0) * (0.65 + 0.45 * fade)
+						var wing_l := front - sdir * 22.0 + sside * spread
+						var wing_r := front - sdir * 22.0 - sside * spread
+						var col := Color.WHITE if ci == 0 and fade > 0.55 else _tone(c_bolt, fade)
+						_beam(wing_l, front, 3 if ci == 0 and fade > 0.45 else 2, c_deep)
+						_beam(wing_r, front, 3 if ci == 0 and fade > 0.45 else 2, c_deep)
+						_line(wing_l, front, col)
+						_line(wing_r, front, col)
+					# 3 jagged lightning darts punching straight out from the strike!
+					for b in [-1, 0, 1]:
+						var b0 := origin + sdir * 16.0 + sside * (float(b) * 10.0)
+						var b1 := thrust + sside * (float(b) * 16.0 * (0.5 + 0.5 * k))
+						_bolt(b0, b1, mseed + b * 11, Color.WHITE if b == 0 and fade > 0.5 else _tone(c_bolt, fade), 4.0)
+					# Flying spark motes along the punch/kick wake.
+					for m in (8 if motion else 3):
+						var mf := _noise(m * 19 + mseed)
+						var ml := (_noise(m * 37 + int(p.y)) - 0.5) * 32.0
+						var mp := origin + sdir * (sweep * (0.25 + 0.80 * mf * k)) + sside * ml
+						_px(_cell(mp), Paint.PALE if m % 3 == 0 else _tone(c_bolt, fade), 2 if fade > 0.5 else 1, 2 if fade > 0.5 else 1)
+				return
+			var a: float = e.dir.angle()
 			var mc := c
 			var r := sweep * (.73 + k * .27)
 			for shift in _wrap(p, sweep):
@@ -1332,8 +1461,11 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 		"catch", "clash":
 			size = 42.0
 			if flash:
-				_spark(p, Paint.PALE, 6, Color.WHITE)
-			_ring(p, 3.0 + 31.0 * k, 2, _tone(c, fade))
+				_spark(p, Paint.PALE, 7, Color.WHITE)
+			for j in 6:
+				var ca := j * TAU / 6.0 + 0.4
+				var cd := Vector2.from_angle(ca)
+				_line(p + cd * (4.0 + 10.0 * k), p + cd * (14.0 + 24.0 * k), _tone(c, fade))
 			c = Paint.PALE
 		"chest_open", "chest_spawn":
 			amount = 5 if e.get("physical", false) else 20

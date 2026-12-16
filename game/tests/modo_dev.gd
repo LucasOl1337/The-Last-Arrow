@@ -51,7 +51,7 @@ func _test_dev_assets_present() -> void:
 	_check(Main.PixelScreen.world_resolution(Vector2i(3840, 1080), true) == Main.PixelScreen.OUTPUT, "Sem 4K forçado em janela baixa")
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
-	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_2", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local")
+	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
 	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "cinza"] and DevMode.knight_density(opts) == 2.0, "Acabamentos em densidade dupla")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
@@ -104,12 +104,12 @@ func _test_eclipse_rotation() -> void:
 		_check(sim.state.phase == "roundover" and sim.state.level == id, id + ": aguarda o placar")
 		for _tick in R.ROUND_OVER:
 			sim.step([])
-	_check(sim.state.level == "eclipse_1" and sim.state.fighters[0].score == 5, "Recomeça o ciclo sem zerar o placar")
+	_check(sim.state.level == "eclipse_1" and sim.state.fighters[0].score == Maps.ECLIPSE.size(), "Recomeça o ciclo sem zerar o placar")
 
 
 func _test_eclipse_switch() -> void:
 	var sim := Arena.new()
-	sim.setup({"humans": 1, "bots": 3, "characters": ["knight", "mizu", "storm", "knight"], "map": "eclipse_2"})
+	sim.setup({"humans": 1, "bots": 3, "characters": ["knight", "mizu", "storm", "knight"], "map": "eclipse_3"})
 	for _tick in R.COUNTDOWN + 1:
 		sim.step([])
 	var grid := sim._map
@@ -118,7 +118,7 @@ func _test_eclipse_switch() -> void:
 	player.pos = (Vector2(crack) + Vector2(.5, 0)) * Maps.TILE - Vector2.DOWN * R.HALF.y
 	for _tick in R.CRACK_FUSE:
 		sim.step([])
-	_check(sim.state.broken != 0 and sim.state.platforms == Maps.platforms("eclipse_2", sim.state.broken), "Incêndio cede ao pisar")
+	_check(sim.state.broken != 0 and sim.state.platforms == Maps.platforms("eclipse_3", sim.state.broken), "Ponte de Rosácea cede ao pisar")
 	player.score = 2
 	player.kills = 3
 	sim.state.arrows.append({})
@@ -251,7 +251,7 @@ func _test_modo_dev_flow() -> void:
 	_check(app.menu.page == "rules" and app.menu.dev_mode, "Avança para as regras do Dev")
 	_check(app.menu.config.map == "eclipse_1", "Dev inicia nas Muralhas")
 	app.menu._adjust("dev_map", 1)
-	_check(app.menu.config.map == "eclipse_2", "Regras alteram a geometria de entrada")
+	_check(app.menu.config.map == "eclipse_3", "Regras alteram a geometria de entrada para Rosácea")
 	app.menu._activate("compare")
 	_check(app.menu.page == "compare", "Abre comparação antes de jogar")
 	app.menu._process(Main.Cast.knight_duration("walk") / 2.0)
@@ -272,7 +272,7 @@ func _test_modo_dev_flow() -> void:
 		app.menu._adjust("clip", 1)
 	app.menu._adjust("pick", 1)
 	app.menu._back()
-	_check(app.menu.page == "rules" and app.menu.dev_opts.knight_pipeline == "cinza" and app.menu.config.map == "eclipse_2", "Mantém acabamento e fase")
+	_check(app.menu.page == "rules" and app.menu.dev_opts.knight_pipeline == "cinza" and app.menu.config.map == "eclipse_3", "Mantém acabamento e fase")
 	var key := InputEventKey.new()
 	key.pressed = true
 	key.keycode = KEY_1
@@ -281,11 +281,23 @@ func _test_modo_dev_flow() -> void:
 	await process_frame
 	_check(app.mode == "playing" and app.dev_active and app.state.training, "Inicia treino livre no Modo Dev")
 	_check(app.state.level == "eclipse_1" and app.level.arena_id == "eclipse_1", "Muralhas em jogo e no cenário")
+	# Regression: R3 duplicate pressed events and rapid switch chatter via _input must advance strictly ONE map!
+	var r3_down := InputEventJoypadButton.new()
+	r3_down.device = 0
+	r3_down.button_index = JOY_BUTTON_RIGHT_STICK
+	r3_down.pressed = true
+	var r3_up := InputEventJoypadButton.new()
+	r3_up.device = 0
+	r3_up.button_index = JOY_BUTTON_RIGHT_STICK
+	r3_up.pressed = false
+	app._input(r3_down)
+	app._input(r3_down) # duplicate pressed without release
+	app._input(r3_up)
+	app._input(r3_down) # mechanical bounce within debounce window
+	app._input(r3_up)
+	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.knight_pipeline == "cinza", "R3 com repique avança exatamente 1 mapa (sem pular fases)")
 	var press := InputEventJoypadButton.new()
 	press.pressed = true
-	press.button_index = JOY_BUTTON_RIGHT_STICK
-	app._handle_dev_shortcut(press, false, true)
-	_check(app.state.level == "eclipse_2" and app.menu.dev_opts.knight_pipeline == "cinza", "R3 avança a fase sem trocar o cavaleiro")
 	press.button_index = JOY_BUTTON_LEFT_STICK
 	app._handle_dev_shortcut(press, false, true)
 	_check(app.state.level == "eclipse_1", "L3 volta à geometria anterior")
@@ -293,11 +305,11 @@ func _test_modo_dev_flow() -> void:
 	var before := app.state.duplicate(true)
 	press.button_index = JOY_BUTTON_BACK
 	app._handle_dev_shortcut(press, false, true)
-	_check("2/5" in app.hud.dev_banner and "Incêndio" in app.hud.dev_banner and "Ferro Negro" in app.hud.dev_banner, "HUD identifica a fase e o acabamento")
+	_check("2/4" in app.hud.dev_banner and "Rosácea" in app.hud.dev_banner and "Ferro Negro" in app.hud.dev_banner, "HUD identifica a fase e o acabamento")
 	press.button_index = JOY_BUTTON_LEFT_STICK
 	app._handle_dev_shortcut(press, false, true)
 	_check(app.menu.dev_opts.knight_pipeline == "cinza" and app.state == before, "L3 no acabamento não muda a simulação")
-	var phase_keys := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
+	var phase_keys := [KEY_1, KEY_2, KEY_3, KEY_4]
 	for i in phase_keys.size():
 		key.keycode = phase_keys[i]
 		app._input(key)
@@ -327,8 +339,8 @@ func _test_modo_dev_flow() -> void:
 	_check(not app.state.training and app.state.level == "eclipse_1", "Novo duelo volta às Muralhas")
 	app.arena._round()
 	app._consume(app.arena.events)
-	_check(app.state.round == 2 and app.menu.dev_opts.map_mode == "eclipse_2" and app.active_config.map == "eclipse_2", "Avanço automático atualiza as opções")
-	_check(app.level.arena_id == "eclipse_2" and "Incêndio" in app.hud.dev_banner, "Nova rodada atualiza cenário e HUD")
+	_check(app.state.round == 2 and app.menu.dev_opts.map_mode == "eclipse_3" and app.active_config.map == "eclipse_3", "Avanço automático atualiza as opções")
+	_check(app.level.arena_id == "eclipse_3" and "Rosácea" in app.hud.dev_banner, "Nova rodada atualiza cenário e HUD")
 	# Return home -> official Versus must NOT have knight or dev_mode!
 	app._home()
 	await process_frame

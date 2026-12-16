@@ -1,6 +1,6 @@
 """Bake the Eclipse play plane at 120 px/tile. The static mesh, the atlas
 of breakable cells and the spawn tests all use the same grid from maps.gd.
-Run with python3 -I tools/eclipse_city.py [1 ... 5]."""
+Run with python3 -I tools/eclipse_city.py [1 3 4 5]."""
 from pathlib import Path
 from random import Random
 import re, sys, math
@@ -14,11 +14,33 @@ MATERIALS = Image.open(SRC/'pedra.png').convert('RGB')
 # Vertical sample and repeat period of each carved frieze (x, y, width, height).
 CUTS = [(48, 29, 292, 154), (117, 186, 312, 169), (50, 357, 306, 175),
         (108, 534, 237, 173), (17, 711, 399, 174)]
-LIGHT = ['#ffdeb0','#ffac64','#fff6bd','#93ffeb','#ffdc7c']
-STONE = ['#202939','#301d2b','#222745','#152c37','#281c32']
+STAGES = (1, 3, 4, 5)
+LIGHT = ['#ffdeb0','#ffac64','#bfeef5','#93ffeb','#f6d488']
+STONE = ['#202939','#301d2b','#1c2a3a','#152c37','#1f1a2d']
 T = 120
 W,H = T*32,T*18
 RES = Image.Resampling.LANCZOS
+
+
+def stage_material(n):
+    if n == 3 and (SRC/'pedra_rosacea.png').is_file():
+        im = Image.open(SRC/'pedra_rosacea.png').convert('RGB')
+        # Clean two-bay gothic cathedral frieze (calm slate + restrained teal/gold inlay).
+        return im.crop((208, 0, 668, im.height))
+    if n == 5 and (SRC/'pedra_eclipse.png').is_file():
+        im = Image.open(SRC/'pedra_eclipse.png').convert('RGB')
+        # Calm celestial obsidian-basalt ashlar with subtle antique-gold corona rim.
+        return im.crop((220, 0, 880, im.height))
+    x, y, w, h = CUTS[n - 1]
+    return MATERIALS.crop((x, y, x + w, y + h))
+
+
+def stage_lower_material(n, material):
+    if n in (3, 5):
+        # Lower masonry courses without repeating the bright top walking cornice inside pillars.
+        h = material.height
+        return material.crop((0, round(h * 0.28), material.width, h))
+    return material
 
 
 def pattern(source, width, height, aspect):
@@ -30,7 +52,46 @@ def pattern(source, width, height, aspect):
     return strip
 
 
-def debris(material, kind, rim, rng):
+def debris(material, kind, rim, rng, n):
+    if n in (3, 5):
+        # Cohesive architectural fragile stone matching each stage's carved masonry.
+        base_crop = material.crop((0, round(material.height * 0.14), min(material.width, round(material.height * 1.15)), material.height))
+        tile = ImageEnhance.Brightness(base_crop.resize((T, T), RES)).enhance(0.84 if kind == 'x' else 0.78).convert('RGBA')
+        d = ImageDraw.Draw(tile, 'RGBA')
+        edge_col = '#13202e' if n == 3 else '#140f20'
+        glow_outer = '#2898b0' if n == 3 else '#b56e28'
+        glow_mid = '#78e8ff' if n == 3 else '#f5be63'
+        glow_core = '#e8ffff' if n == 3 else '#fff5c8'
+        if kind == 'x':
+            # Subtle fragile fractured stone: clean beveled slab with crisp luminous hairline cracks.
+            d.rectangle((0, 0, T - 1, T - 1), outline=edge_col, width=4)
+            d.line((4, 3, T - 4, 3), rim, 4)
+            d.rectangle((6, 9, T - 7, T - 9), outline='#0d121ecc', width=2)
+            s = rng.randrange(36, 82)
+            paths = [
+                [(s, 4), (s - 12, 34), (s + 4, 52), (s - 8, 82), (s + 6, T - 4)],
+                [(s - 12, 34), (16, 48), (4, 42)],
+                [(s + 4, 52), (96, 62), (T - 4, 54)],
+            ]
+            for path in paths:
+                for w, c in [(7, '#0c0d18d8'), (4, glow_outer), (2, glow_core)]:
+                    d.line(path, c, w, joint='curve')
+            d.polygon([(s - 6, 3), (s + 6, 3), (s - 2, 12)], '#0c0d18')
+        else:
+            # Breakable keystone masonry: recessed dark stone frame, corner fault lines, glowing seal.
+            d.rectangle((0, 0, T - 1, T - 1), outline=edge_col, width=5)
+            d.rectangle((8, 8, T - 9, T - 9), fill='#152130aa' if n == 3 else '#181224aa', outline='#4a647a' if n == 3 else '#7a5c3d', width=2)
+            d.rectangle((16, 16, T - 17, T - 17), outline=edge_col, width=3)
+            # Four clean stress fractures radiating from the central carved seal.
+            for pt in [(18, 18), (T - 18, 18), (18, T - 18), (T - 18, T - 18)]:
+                mid = ((60 + pt[0]) // 2 + rng.randint(-4, 4), (60 + pt[1]) // 2 + rng.randint(-4, 4))
+                d.line([(60, 60), mid, pt], '#0b0c16e0', 6)
+                d.line([(60, 60), mid, pt], glow_outer, 2)
+            # Carved diamond keystone seal in the center.
+            for r, c in [(22, '#0c0d18'), (17, glow_outer), (11, glow_mid), (5, glow_core)]:
+                d.polygon([(60, 60 - r), (60 + r, 60), (60, 60 + r), (60 - r, 60)], c)
+            d.line((4, 3, T - 4, 3), rim, 3)
+        return tile
     tile = material.resize((T,T),RES).convert('RGBA')
     d = ImageDraw.Draw(tile)
     if kind=='x':
@@ -61,8 +122,9 @@ def stage(n):
     assert len(rows)==18
     rim,stone=LIGHT[n-1],STONE[n-1]
     rng=Random(1650+n)
-    x,y,w,h=CUTS[n-1]
-    material=MATERIALS.crop((x,y,x+w,y+h))
+    material=stage_material(n)
+    lower_mat=stage_lower_material(n, material)
+    w,h=material.size
     # The art is a soft distant plane. Reserve edge contrast for playable ground.
     sky=Image.open(SRC/f'ceu{n}.png').convert('RGB')
     sky=ImageEnhance.Contrast(sky).enhance([.89,.76,.84,.95,.89][n-1])
@@ -96,7 +158,7 @@ def stage(n):
     for j,row in enumerate(rows):
         for i,k in enumerate(row):
             if k in 'xb':
-                pieces.paste(debris(material,k,rim,rng),(count%8*T,count//8*T));count+=1
+                pieces.paste(debris(material,k,rim,rng,n),(count%8*T,count//8*T));count+=1
                 continue
             if k not in '#-' or (i and at(i-1,j)==k):continue
             a,b=i*T,j*T
@@ -104,28 +166,44 @@ def stage(n):
             if k=='-':
                 # Unidirectional, exactly one fifth of a tile thick, lit undersides.
                 d=ImageDraw.Draw(plane)
-                d.rounded_rectangle((a,b,right,b+23),7,stone)
-                for x in range(a+3,right-5,40):
-                    d.polygon([(x,b+4),(x+36,b+4),(x+31,b+16),(x+4,b+16)],rim)
-                    d.line((x+3,b+9,x+32,b+9),'#694840',5)
-                d.line((a+5,b+2,right-5,b+2),'#fff7d9',3)
+                if n in (3, 5):
+                    body_col = '#223346' if n == 3 else '#292238'
+                    inlay_col = '#4c8ca3' if n == 3 else '#8f6c3e'
+                    d.rounded_rectangle((a,b,right,b+24),6,stone)
+                    d.rectangle((a+4,b+4,right-4,b+18),body_col)
+                    for x in range(a+10,right-14,60):
+                        d.rectangle((x,b+7,x+44,b+14),inlay_col)
+                    d.line((a+4,b+2,right-4,b+2),rim,4)
+                    d.line((a+4,b+22,right-4,b+22),'#0b0d18',3)
+                else:
+                    d.rounded_rectangle((a,b,right,b+23),7,stone)
+                    for x in range(a+3,right-5,40):
+                        d.polygon([(x,b+4),(x+36,b+4),(x+31,b+16),(x+4,b+16)],rim)
+                        d.line((x+3,b+9,x+32,b+9),'#694840',5)
+                    d.line((a+5,b+2,right-5,b+2),'#fff7d9',3)
                 for x in range(a+60,right,120):pen.line([(x-13,b+40),(x,b+31),(x+13,b+40)],rim,4)
                 continue
             # Three heights on exposed edges: bevel, patterned fascia and lip.
             strip=pattern(material,span,T,w/h).convert('RGBA')
+            lower_strip=pattern(lower_mat,span,T,lower_mat.width/lower_mat.height).convert('RGBA') if n in (3,5) else strip
             d=ImageDraw.Draw(strip,'RGBA')
             for c in range(i,end):
                 x=(c-i)*T
                 if at(c,j-1)=='#':
-                    strip.paste(ImageEnhance.Brightness(strip.crop((x,0,x+T,T))).enhance(.62),(x,0))
+                    src_tile = lower_strip.crop((x,0,x+T,T))
+                    strip.paste(ImageEnhance.Brightness(src_tile).enhance(.68 if n in (3,5) else .62),(x,0))
                 else:
-                    d.rectangle((x,0,x+T-1,10),stone)
-                    d.line((x,2,x+T-1,2),rim,5)
-                    for q in range(3):
-                        o=x+q*40; d.line((o+1,8,o+37,8),'#977868',4)
+                    if n in (3, 5):
+                        d.line((x,1,x+T-1,1),rim,4)
+                        d.line((x,5,x+T-1,5),'#0e1120aa',2)
+                    else:
+                        d.rectangle((x,0,x+T-1,10),stone)
+                        d.line((x,2,x+T-1,2),rim,5)
+                        for q in range(3):
+                            o=x+q*40; d.line((o+1,8,o+37,8),'#977868',4)
                 if at(c,j+1)!='#':
-                    d.rectangle((x,T-8,x+T-1,T-1),'#110f20')
-                    d.line((x,T-10,x+T-1,T-10),'#785752',3)
+                    d.rectangle((x,T-7,x+T-1,T-1),'#0d0c1a')
+                    d.line((x,T-9,x+T-1,T-9),'#4c5c6e' if n==3 else ('#685242' if n==5 else '#785752'),2)
                     mid=a+x+60; base=b+T-3
                     if n==4:
                         # Unequal tapered hanging roots, well behind the hard rim.
@@ -133,18 +211,17 @@ def stage(n):
                             u=mid+rng.randrange(-56,56); length=rng.randrange(18,100)
                             pen.polygon([(u-10,base),(u+10,base),(u+5,base+length*.6),(u-5,base+length)],'#112d35c0')
                             pen.line((u-5,base,u-5,base+length*.65),'#43917fab',3)
-                    elif n==2:
-                        for u in [mid-40,mid+39]:
-                            pen.polygon([(u-8,base),(u+10,base),(u+rng.randrange(-6,6),base+rng.randrange(9,33))],stone)
                     elif n==5:
-                        pen.polygon([(mid-38,base),(mid+38,base),(mid,base+40)],'#27172bbb')
-                        pen.line([(mid-34,base),(mid,base+35),(mid+34,base)],'#d7995ecc',3)
+                        # Restrained celestial keystone corbel (no cluttered triangles on every tile).
+                        if (c - i) % 2 == 0 and span >= 240:
+                            pen.polygon([(mid-20,base),(mid+20,base),(mid,base+24)],'#191326cc')
+                            pen.line([(mid-17,base),(mid,base+21),(mid+17,base)],'#cfa05ebb',2)
                     if at(c,j+1)=='.' and at(c,j+2)=='.':
-                        if n in [1,3] and (c==i or c==end-1) and span>=240:pendant(mid,base,35)
-                        elif n in [1,4,5] and rng.random()<.38:chain(mid,base,rng.randrange(75,174))
+                        if n in [1,3] and (c==i or c==end-1) and span>=240:pendant(mid,base,32 if n==3 else 35)
+                        elif n in [1,4,5] and rng.random()<(.26 if n==5 else .38):chain(mid,base,rng.randrange(65,148))
             for xx,sign in [(0,1),(span-1,-1)]:
-                d.line((xx,2,xx,118),stone,8)
-                d.line((xx+sign*5,8,xx+sign*5,107),'#ae8766',3)
+                d.line((xx,2,xx,118),stone,7 if n in (3,5) else 8)
+                d.line((xx+sign*5,8,xx+sign*5,107),'#7da0b5' if n==3 else ('#b89464' if n==5 else '#ae8766'),2 if n in (3,5) else 3)
             # Clip chipped stone corners a few pixels inside the tile.
             for xx,sign in [(0,1),(span-1,-1)]:
                 d.polygon([(xx,T-20),(xx,T),(xx+sign*18,T),(xx+sign*7,T-8)],(0,0,0,0))
@@ -161,4 +238,4 @@ def stage(n):
 
 if __name__=='__main__':
     OUT.mkdir(exist_ok=True,parents=True)
-    for num in (map(int,sys.argv[1:]) if sys.argv[1:] else range(1,6)):stage(num)
+    for num in (map(int,sys.argv[1:]) if sys.argv[1:] else STAGES):stage(num)

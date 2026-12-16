@@ -19,6 +19,7 @@ const Duel := preload("res://net/duel.gd")
 const DevMode := preload("res://dev/dev_mode.gd")
 const NEUTRAL := {"cancel":true}
 const END_HOLD := 1.05
+const DEV_PAD_DEBOUNCE_MS := 220
 enum { LOCAL = -1, HOST, GUEST }
 
 var level := Landscape.new()
@@ -60,6 +61,8 @@ var _applied_pad := ""
 var _known_pads: Array = []
 var dev_active := false
 var _world: SubViewport
+var _dev_pad_held := {}
+var _dev_pad_last_ms := {}
 
 
 func _fit_world() -> void:
@@ -147,6 +150,7 @@ func _notification(what: int) -> void:
 		_focused = true
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_focused = false
+		_dev_pad_held.clear()
 		if is_node_ready() and menu.visible:
 			menu._stop_repeat()
 			if menu.pad_check.visible:
@@ -263,7 +267,9 @@ func _input(event: InputEvent) -> void:
 	if not _focused or _quitting:
 		return
 	var key: bool = event is InputEventKey and event.pressed and not event.echo
-	var pad: bool = event is InputEventJoypadButton and event.pressed
+	var pad: bool = event is InputEventJoypadButton and event.pressed and not event.is_echo()
+	if event is InputEventJoypadButton and not event.pressed:
+		_dev_pad_held.erase("%d:%d" % [event.device, event.button_index])
 	if menu.combo and (event is InputEventKey or event is InputEventMouse):
 		return
 	if key and event.keycode == KEY_F11:
@@ -277,7 +283,7 @@ func _input(event: InputEvent) -> void:
 	if menu.visible:
 		var was_pad := menu.using_pad
 		var dev_setup := menu.dev_mode and menu.page in ["rules", "pause"]
-		if not dev_setup or not _handle_dev_shortcut(event, key, pad):
+		if not dev_setup or not _try_dev_shortcut(event, key, pad):
 			menu.handle_event(event)
 		if was_pad != menu.using_pad:
 			_update_mouse()
@@ -305,7 +311,7 @@ func _input(event: InputEvent) -> void:
 	if back:
 		_pause()
 		return
-	if dev_active and _handle_dev_shortcut(event, key, pad):
+	if dev_active and _try_dev_shortcut(event, key, pad):
 		return
 	var had_mouse := players.uses_mouse()
 	players.handle_event(event)
@@ -374,6 +380,8 @@ func _home() -> void:
 	if dev_active:
 		DevMode.unload()
 	dev_active = false
+	_dev_pad_held.clear()
+	_dev_pad_last_ms.clear()
 	_fit_world()
 	_demo = false
 	level.set_dev_override([], false)
@@ -643,14 +651,32 @@ func _apply_dev_visuals() -> void:
 	hud.queue_redraw()
 
 
+## Guards gamepad Dev shortcuts against duplicate pressed events, switch bounce
+## (e.g. DualSense R3 chatter), and multi-device echoes so one press advances
+## strictly one step. Direct unit calls to `_handle_dev_shortcut` stay deterministic.
+func _try_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
+	if pad and event is InputEventJoypadButton and event.button_index in [
+			JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK, JOY_BUTTON_BACK]:
+		var btn_key := "%d:%d" % [event.device, event.button_index]
+		if _dev_pad_held.has(btn_key):
+			return true
+		_dev_pad_held[btn_key] = true
+		var now := Time.get_ticks_msec()
+		if now - int(_dev_pad_last_ms.get(event.button_index, -10000)) < DEV_PAD_DEBOUNCE_MS:
+			return true
+		_dev_pad_last_ms[event.button_index] = now
+	return _handle_dev_shortcut(event, key, pad)
+
+
 func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 	var changed := false
 	if key:
 		match event.keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
+			KEY_1, KEY_2, KEY_3, KEY_4:
 				var index: int = event.keycode - KEY_1
-				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", DevMode.MAP_MODES[index])
-				changed = true
+				if index < DevMode.Maps.ECLIPSE.size():
+					menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", DevMode.Maps.ECLIPSE[index])
+					changed = true
 			KEY_N, KEY_O:
 				var choice := "nanobanana" if event.keycode == KEY_N else "atual"
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", choice)

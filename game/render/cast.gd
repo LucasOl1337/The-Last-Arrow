@@ -45,8 +45,11 @@ const DASH_TINTS := {
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
+const STORM_GHOST_STEPS := [4, 14, 24]
 const GHOST_ALPHA := 0.3
+const STORM_GHOST_ALPHA := 0.62
 const GHOST_FADE := 0.04
+const STORM_GHOST_FADE := 0.032
 const GHOST_MIN := 0.05
 const MOTES := [7, 7, 7, 7, 7, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3]
 const MOTE_SIZES := [3, 4, 4]
@@ -294,11 +297,16 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 				var count: int = clips.jump.size()
 				frame = mini(count - 2, int(t * 16.0)) if action == "jump" else count - 1
 		"crouch":
-			var count: int = clips.crouch.size()
-			if count >= 3 and t >= 0.08:
-				frame = 1 + (int((t - 0.08) * 3.0) % (count - 1))
+			if absf(f.get("vel", Vector2.ZERO).x) > 12.0 and clips.has("crouch_walk"):
+				key = "crouch_walk"
+				var crouch_stride: float = (R.HEROES[id].run * 0.38) / 86.0
+				frame = int(t * crouch_stride * clips[key].size()) % clips[key].size()
 			else:
-				frame = mini(count - 1, int(t * 16.0))
+				var count: int = clips.crouch.size()
+				if count >= 3 and t >= 0.08:
+					frame = 1 + (int((t - 0.08) * 3.0) % (count - 1))
+				else:
+					frame = mini(count - 1, int(t * 16.0))
 		"wall":
 			if clips.has("wall"):
 				frame = int(t * 6.0) % clips.wall.size()
@@ -306,11 +314,19 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 				key = "jump"
 				frame = 0
 		"aim":
-			frame = mini(clips.aim.size() - 1, int(t * 28.0))
-			if id == "storm" and t > 0.23:
-				frame = 4 + int(t * 18.0) % 3
+			var aim_key := "aim"
+			var aim_dir: Vector2 = f.get("aim", Vector2.RIGHT)
+			var elev: String = aim_key + ELEVATION[2 + roundi(atan2(aim_dir.y, absf(aim_dir.x)) / (PI * .25))]
+			if clips.has(elev):
+				aim_key = elev
+			frame = mini(clips[aim_key].size() - 1, int(t * 22.0))
 		"shoot":
-			frame = int(t * clips.shoot.size())
+			var shoot_key := "shoot"
+			var shoot_dir: Vector2 = f.get("aim", Vector2.RIGHT)
+			var selev: String = shoot_key + ELEVATION[2 + roundi(atan2(shoot_dir.y, absf(shoot_dir.x)) / (PI * .25))]
+			if clips.has(selev):
+				shoot_key = selev
+			frame = int(t * clips[shoot_key].size())
 		"dash":
 			key = dash_clip(clips, f, heading)
 			if clips.has("dash_up"):
@@ -319,6 +335,8 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			else:
 				frame = int(t * clips[key].size())
 		"melee", "death":
+			if action == "melee" and not f.get("grounded", true) and clips.has("air_melee"):
+				key = "air_melee"
 			frame = int(t * clips[key].size())
 		"ult":
 			# Match each wind-up to the exact impact tick in the shared combat rules.
@@ -416,7 +434,9 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var rim := Color.TRANSPARENT
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet)
-		# Mizu and Storm dash frames already include their motion trails.
+		# Storm's dodge carries crackling electric-wind wake streaks behind the silhouette.
+		if action == "dash" and id == "storm" and f.alive:
+			_storm_dash_wake(at, f, t)
 		if action == "ult" and id not in ["mizu", "knight"]:
 			_aura(at, f, t, accent)
 		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y)
@@ -536,16 +556,18 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	var centre: Vector2 = f.pos + Vector2(0, f.half.y - size.y * 0.5).rotated(look.angle)
 	seen.centre = centre
 	var steps := age * R.HZ + 0.001
-	while seen.ghosts < GHOST_STEPS.size() and steps >= GHOST_STEPS[seen.ghosts]:
+	var ghost_marks: Array = STORM_GHOST_STEPS if f.hero == "storm" else GHOST_STEPS
+	while seen.ghosts < ghost_marks.size() and steps >= ghost_marks[seen.ghosts]:
 		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
 				"angle": look.angle, "lift": f.half.y, "hero": f.hero,
-				"born": _clock - (age - GHOST_STEPS[seen.ghosts] * R.DT)})
+				"born": _clock - (age - ghost_marks[seen.ghosts] * R.DT)})
 		seen.ghosts += 1
 	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
+	var mote_mult := 1.65 if f.hero == "storm" else 1.0
 	for k in range(seen.frame + 1, now + 1):
 		# Frames missed by a slow display are emitted where the archer was then.
 		var back := (now - k) / FPS
-		_emit(f.hero, centre - v * back, v, seen.dir, size, _clock - maxf(age - k / FPS, 0.0), MOTES[k])
+		_emit(f.hero, centre - v * back, v, seen.dir, size, _clock - maxf(age - k / FPS, 0.0), roundi(MOTES[k] * mote_mult))
 	seen.frame = maxi(seen.frame, now)
 	_dodges[f.id] = seen
 
@@ -593,7 +615,38 @@ func _draw_ghosts() -> void:
 
 
 func _ghost_alpha(g: Dictionary) -> float:
-	return GHOST_ALPHA - GHOST_FADE * floorf((_clock - g.born) * FPS + 0.001)
+	var start_a := STORM_GHOST_ALPHA if g.hero == "storm" else GHOST_ALPHA
+	var fade_a := STORM_GHOST_FADE if g.hero == "storm" else GHOST_FADE
+	return start_a - fade_a * floorf((_clock - g.born) * FPS + 0.001)
+
+
+## Vivid electric-wind streak & lightning filaments trailing behind Storm Dragon's dodge.
+func _storm_dash_wake(at: Vector2, f: Dictionary, t: float) -> void:
+	var dir: Vector2 = _headings.get(f.id, {}).get("heading", dash_heading(f))
+	if dir.length_squared() < 0.01:
+		dir = Vector2(f.get("facing", 1), 0)
+	dir = dir.normalized()
+	var side := dir.orthogonal()
+	var center := at - Vector2(0, f.half.y)
+	var fade := clampf(1.0 - t * 0.85, 0.15, 1.0)
+	var tail := (34.0 + (1.0 - t) * 54.0)
+	var edge := Color("0b1836", 0.85 * fade)
+	var cyan := Color("4ae4ff", 0.95 * fade)
+	var core := Color("ebfcff", 0.95 * fade)
+	var phase := floori(_clock * 30.0) + int(f.id) * 19
+	for lane in [-1, 0, 1]:
+		var off: float = float(lane) * 15.0
+		var p0 := center - dir * 10.0 + side * off
+		var len_k := tail * (1.0 if lane == 0 else 0.78)
+		var pts := PackedVector2Array([p0])
+		for s in range(1, 5):
+			var frac := float(s) / 4.0
+			var jitter := sin(float(phase + s * 7 + lane * 13) * 2.13) * (7.5 if lane == 0 else 5.5) * (1.0 - frac * 0.3)
+			pts.append(p0 - dir * (len_k * frac) + side * jitter)
+		draw_polyline(pts, edge, 6.0 if lane == 0 else 4.0, false)
+		draw_polyline(pts, cyan, 3.2 if lane == 0 else 2.2, false)
+		if lane == 0:
+			draw_polyline(pts, core, 1.4, false)
 
 
 ## Motes drift in a straight line and blink, one frame on and one off, at the end.

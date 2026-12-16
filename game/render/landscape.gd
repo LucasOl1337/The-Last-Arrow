@@ -73,7 +73,12 @@ var _broken := 0
 ## Isolated Modo Dev visual override: [bg_texture, blocks_texture] + smooth flag.
 var _dev_layers: Array = []
 const CitySky := preload("res://dev/maps/eclipse/sky.gd")
+const DevMode := preload("res://dev/dev_mode.gd")
 var _sky: CitySky
+
+
+static func _eclipse_tex(path: String) -> Texture2D:
+	return DevMode.eclipse_asset(path)
 
 
 func _init() -> void:
@@ -133,14 +138,14 @@ func arrange(id: String, broken := 0) -> void:
 	_filter(id in GRID.ECLIPSE or (id == "ice_hall" and not _dev_layers.is_empty()))
 	if id in GRID.ECLIPSE:
 		var base := "res://dev/maps/eclipse/" + id
-		_bg.texture = load(base + "_bg.webp")
+		_bg.texture = _eclipse_tex(base + "_bg.webp")
 		_fit_backdrop()
 		_sky = CitySky.new()
 		_sky.show_behind_parent = true
 		add_child(_sky)
-		_bg.material = _sky.prepare(GRID.ECLIPSE.find(id) + 1)
-		_painted = load(base + "_blocks.png")
-		_cracks = null if _grid.fragile.is_empty() else load(base + "_break.png")
+		_bg.material = _sky.prepare(int(id.get_slice("_", 1)))
+		_painted = _eclipse_tex(base + "_blocks.png")
+		_cracks = null if _grid.fragile.is_empty() else _eclipse_tex(base + "_break.png")
 		_layer = null
 		queue_redraw()
 		return

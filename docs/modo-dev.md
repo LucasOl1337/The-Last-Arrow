@@ -19,18 +19,17 @@ Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo
 | Na arena | Controle | Teclado |
 |---|---|---|
 | Alternar Ferro Negro e Cinza Lunar | Share/View | 6 |
-| Trocar mapa | R3, em ciclo | 1–5 (Cidade), N (Nano), O (oficial) |
+| Trocar mapa | R3, em ciclo | 1–4 (Cidade), N (Nano), O (oficial) |
 | A/B da última categoria alterada | L3 | Tab |
 | Pausar | Start | Esc |
 | Mostrar/ocultar a faixa | — | 7 |
 
-**Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quinta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Nano Banana 3 original** e **Mapa oficial** no Salão Congelado não altera a partida.
+**Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quarta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Nano Banana 3 original** e **Mapa oficial** no Salão Congelado não altera a partida.
 
 1. **Muralhas** — atravesse a ponte alta ou abra os portões com explosões.
-2. **Incêndio** — telhados em degraus; pisar nas partes rachadas derruba o piso.
-3. **Rosácea** — suba pelas varandas finas, atravessáveis por baixo.
-4. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
-5. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
+2. **Rosácea** — santuário inundado com ponte central quebrável sob a rosácea, pilares destrutíveis e quedas pelo espelho d'água.
+3. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
+4. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
 
 A arena Dev renderiza em 3840×2160 quando a saída comporta essa resolução. As plataformas são compostas em 4K; as pinturas distantes têm resolução menor. A interface e o jogo oficial continuam em 1920×1080.
 
