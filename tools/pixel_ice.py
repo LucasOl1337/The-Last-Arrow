@@ -2,16 +2,17 @@
 """Bake the pixel art of the ice fortress, the arena with seven layouts.
 
 For every ice layout in game/sim/maps.gd this writes, in game/art/ice/:
-  <id>_bg.png      backdrop, 972x552 (6 px of margin around the 960x540 world)
-  <id>_blocks.png  stone and smooth ice on the 960x540 grid, transparent elsewhere
+  <id>_bg.png      backdrop, 1944x1104 (12 px of margin around the 1920x1080 HD world)
+  <id>_blocks.png  stone and smooth ice on the 1920x1080 HD grid, transparent elsewhere
   <id>_cracks.png  only the cracked ice, drawn per intact cell by the game
-and the menu pictures game/art/ui/px/map_ice.png and card_ice.png.
+and the menu pictures game/art/ui/px/map_ice.png (960x540) and card_ice.png (320x156).
 
 The blocks are cut from tools/ice_src/blocos.png, a painted fortress whose
 platforms follow LAYOUT_A below: every cell takes a painted cell with the same
 material and the same open sides, as in the approved previews, then the
-whole layer is reduced to 15 px per tile with a short palette. Backdrops are
-the painted scenes in tools/ice_src, reduced and limited to 40 colours.
+whole layer is baked to crisp 60 px HD pixel-art tiles with a clean dark rim
+and a controlled palette. Backdrops are the painted scenes in tools/ice_src,
+sharpened and quantized into crisp HD pixel art.
 
 Run from the repository root: python3 tools/pixel_ice.py
 Needs Pillow and NumPy. The output is deterministic.
@@ -23,17 +24,20 @@ import re
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageEnhance, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools/ice_src"
 OUT = ROOT / "game/art/ice"
 UI = ROOT / "game/art/ui/px"
-COLS, ROWS, T, MARGIN = 32, 18, 30, 6
+DENSITY = 2
+COLS, ROWS, T, MARGIN = 32, 18, 30 * DENSITY, 6 * DENSITY
 GRID = (COLS * T, ROWS * T)
 BACK = (GRID[0] + 2 * MARGIN, GRID[1] + 2 * MARGIN)
-BACK_COLORS = 48
-BLOCK_COLORS = 56
+UI_GRID = (COLS * 30, ROWS * 30)
+BACK_COLORS = 64
+BLOCK_COLORS = 72
+RIM_COLOR = np.array([10, 22, 36], dtype=np.uint8)
 ## The menu shows this layout for the whole arena.
 CARD = "ice_hall"
 THUMB = 3
@@ -148,10 +152,12 @@ class Painter:
 
 
 def reduce_layer(image: Image.Image) -> Image.Image:
-	"""Source-size layer to 30 px tiles: area average, hard alpha, short palette."""
-	small = image.convert("RGBa").resize(GRID, Image.Resampling.BOX).convert("RGBA")
-	arr = np.asarray(small).copy()
-	mask = arr[..., 3] >= 112
+	"""Source-size layer to 60 px HD tiles: crisp sharpen, hard alpha, 1 px rim, controlled palette."""
+	rgb = image.convert("RGB").resize(GRID, Image.Resampling.LANCZOS)
+	rgb = rgb.filter(ImageFilter.UnsharpMask(radius=1.2, percent=135, threshold=2))
+	alpha = image.getchannel("A").resize(GRID, Image.Resampling.LANCZOS)
+	arr = np.dstack([np.asarray(rgb), np.asarray(alpha)]).copy()
+	mask = arr[..., 3] >= 118
 	arr[..., 3] = np.where(mask, 255, 0)
 	if mask.any():
 		# Quantize only opaque pixels so transparent background never steals palette entries.
@@ -160,6 +166,12 @@ def reduce_layer(image: Image.Image) -> Image.Image:
 		quant = strip.quantize(BLOCK_COLORS, method=Image.Quantize.MEDIANCUT,
 				dither=Image.Dither.NONE).convert("RGB")
 		arr[mask, :3] = np.asarray(quant).reshape(-1, 3)
+		# Crisp 1 px dark pixel-art rim around silhouette edges so platforms read cleanly in 4K.
+		p = np.pad(mask, 1)
+		edge = (~mask) & (p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:])
+		arr[edge, :3] = RIM_COLOR
+		arr[edge, 3] = 255
+		mask = mask | edge
 	arr[~mask, :3] = 0
 	return Image.fromarray(arr, "RGBA")
 
@@ -173,15 +185,16 @@ def backdrop(name: str) -> Image.Image:
 	else:
 		cw = round(h * BACK[0] / BACK[1])
 		img = img.crop(((w - cw) // 2, 0, (w - cw) // 2 + cw, h))
-	# Area average in linear light so fine snow, icicles and window highlights stay crisp.
+	# Crisp Lanczos resize in linear light + subtle unsharp mask for HD pixel-art definition.
 	c = np.asarray(img, dtype=np.float64) / 255.0
 	lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-	resized = np.stack([np.asarray(Image.fromarray(np.float32(lin[..., i])).resize(BACK, Image.Resampling.BOX))
+	resized = np.stack([np.asarray(Image.fromarray(np.float32(lin[..., i])).resize(BACK, Image.Resampling.LANCZOS))
 			for i in range(3)], -1)
 	resized = np.clip(resized, 0.0, 1.0)
 	srgb = np.where(resized <= 0.0031308, resized * 12.92, 1.055 * (resized ** (1.0 / 2.4)) - 0.055)
-	small = Image.fromarray(np.uint8(np.round(srgb * 255.0)), "RGB")
-	return small.quantize(BACK_COLORS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
+	hd = Image.fromarray(np.uint8(np.round(srgb * 255.0)), "RGB")
+	hd = hd.filter(ImageFilter.UnsharpMask(radius=1.1, percent=110, threshold=3))
+	return hd.quantize(BACK_COLORS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB")
 
 
 def save(image: Image.Image, path: Path) -> None:
@@ -209,8 +222,9 @@ def main() -> None:
 			for top in [blocks] + ([cracks] if cracks else []):
 				world.alpha_composite(top)
 				thumb.alpha_composite(top)
-			save(world.convert("RGB"), UI / "map_ice.png")
-			small = thumb.convert("RGB").resize((GRID[0] // THUMB, GRID[1] // THUMB), Image.Resampling.BOX)
+			ui_world = world.convert("RGB").resize(UI_GRID, Image.Resampling.BOX)
+			save(ui_world, UI / "map_ice.png")
+			small = thumb.convert("RGB").resize((UI_GRID[0] // THUMB, UI_GRID[1] // THUMB), Image.Resampling.BOX)
 			card = small.crop((0, THUMB_ROWS[0], small.width, THUMB_ROWS[1]))
 			save(card.quantize(40, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).convert("RGB"),
 					UI / "card_ice.png")

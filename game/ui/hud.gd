@@ -491,7 +491,7 @@ func _tag(f: Dictionary) -> void:
 	var x := clampf(roundf(pos.x - w * .5), 2, 478 - w)
 	var zoom := view.x.x
 	var feet := roundf(pos.y + f.half.y * zoom / PX)
-	var head := feet - roundf((15.0 if f.action == "crouch" else 23.0) * zoom)
+	var head := feet - roundf((19.0 if f.action == "crouch" else 28.0) * zoom)
 	var rect := Rect2(x - 1, head - 9, w + 2, 8)
 	var found := false
 	for y in [head - 9, head - 18, head - 25, feet + 2]:

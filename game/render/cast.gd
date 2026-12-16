@@ -1,8 +1,9 @@
 extends Node2D
 
 ## Side-view character renderer. The simulation owns positions, ages and interactions.
-## Each hero is pixel art baked at its final size by tools/cast_px.py: one texel is one
-## pixel of the 960x540 arena. A sheet holds the colors above a matching 1 px rim mask.
+## Each hero is HD pixel art baked by tools/cast_px.py at Art.DENSITY (2x = 1920x1080):
+## one sprite texel is one device pixel of PixelScreen.OUTPUT (2x integer in 4K).
+## A sheet holds the colors above a matching 1 px rim mask.
 const Art = preload("res://art/cast_px/atlas.gd")
 const R = preload("res://sim/rules.gd")
 const Maps = preload("res://sim/maps.gd")
@@ -133,7 +134,7 @@ func _shadow(f: Dictionary) -> void:
 			return
 	# Three flat steps instead of a fade, so the shadow stays a pixel shape.
 	var weight := ceilf((1.0 - height / 90.0) * 3.0) / 3.0
-	var half := roundi(10.0 + weight * 5.0)
+	var half := roundi(12.0 + weight * 6.0)
 	for point: Vector2 in _wraps(soles + Vector2(0, height)):
 		var at := _snap(point)
 		_cells(at, [
@@ -273,7 +274,7 @@ func _fighter(f: Dictionary) -> void:
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
-			var radius := roundi((f.half.y + 9.0) / _texel)
+			var radius := roundi((f.half.y + 16.0) / _texel)
 			_ring(_snap(feet - Vector2(0, f.half.y)), radius, Color(slot, snappedf(pulse, 0.1)))
 
 
@@ -439,7 +440,8 @@ func _sprite(tex: Texture2D, frame: Array, at: Vector2, flip: bool, squash: floa
 		rim: Color, tint: Color, angle := 0.0, lift := 0.0) -> void:
 	var src := Rect2(frame[0], frame[1], frame[2], frame[3])
 	var dest := Rect2(-frame[4], -frame[5], frame[2], frame[3])
-	var scale := Vector2(-_texel if flip else _texel, _texel * squash)
+	var px := _texel / float(Art.DENSITY)
+	var scale := Vector2(-px if flip else px, px * squash)
 	if is_zero_approx(angle):
 		draw_set_transform(at, 0.0, scale)
 	else:

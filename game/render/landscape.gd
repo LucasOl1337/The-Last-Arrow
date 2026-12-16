@@ -81,6 +81,13 @@ func _init() -> void:
 	add_child(_bg)
 
 
+func _fit_backdrop() -> void:
+	if _bg.texture == null:
+		return
+	var logical := Vector2(GRID.COLS * T + 2 * MARGIN, GRID.ROWS * T + 2 * MARGIN)
+	_bg.scale = logical * PixelScreen.UNIT / Vector2(_bg.texture.get_size())
+
+
 ## Show a layout, given by its own id or by its arena. `broken` hides the
 ## cracked cells already gone, as in the simulation state.
 func arrange(id: String, broken := 0) -> void:
@@ -99,6 +106,7 @@ func arrange(id: String, broken := 0) -> void:
 	_lamps.clear()
 	if ICE.has(id):
 		_bg.texture = ICE[id][0]
+		_fit_backdrop()
 		_bg.material = null
 		_painted = ICE[id][1]
 		_cracks = ICE[id][2]
@@ -108,6 +116,7 @@ func arrange(id: String, broken := 0) -> void:
 	_painted = null
 	_cracks = null
 	_bg.texture = ICE[_theme][0] if ICE.has(_theme) else BACKDROPS[_theme]
+	_fit_backdrop()
 	_bg.material = _water if _theme == "falls" else null
 	_water.set_shader_parameter("flow_time", 0.0)
 	if not _grid.fragile.is_empty():
@@ -161,13 +170,15 @@ func _draw_painted(unit: float) -> void:
 			draw_texture_rect(_painted, Rect2(Vector2(dx, dy) * unit, world * unit), false)
 	if _cracks == null:
 		return
+	var ratio := Vector2(_cracks.get_size()) / world
 	for i in _grid.fragile.size():
 		if _broken & (1 << i):
 			continue
 		# The cell with its snow cap above and its icicles below.
 		var region := Rect2(Vector2(_grid.fragile[i]) * T - Vector2(0, T), Vector2(T, 3 * T))
 		region = region.intersection(Rect2(Vector2.ZERO, world))
-		draw_texture_rect_region(_cracks, Rect2(region.position * unit, region.size * unit), region)
+		var src := Rect2(region.position * ratio, region.size * ratio)
+		draw_texture_rect_region(_cracks, Rect2(region.position * unit, region.size * unit), src)
 
 
 func _solid(x: int, y: int) -> bool:

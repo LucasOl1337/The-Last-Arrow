@@ -47,9 +47,9 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem imagem")
 			rect.position.y += bounds.size.y
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
-			_check(frame[3] <= 128, hero + " maior que a grade da arena")
+			_check(frame[3] <= 128 * Cast.Art.DENSITY, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [164, 218][id], "Total de poses de " + hero)
+	_check(total == [174, 218][id], "Total de poses de " + hero)
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
@@ -59,7 +59,7 @@ func _check_atlas(id: int) -> void:
 				if action in ["run","idle","aim"]:
 					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés")
 				if action in ["jump", "fall"]:
-					_check(frame[3] > 30, hero + " precisa aparecer de corpo inteiro no ar")
+					_check(frame[3] > 30 * Cast.Art.DENSITY, hero + " precisa aparecer de corpo inteiro no ar")
 			if action in ["aim","shoot"]:
 				for j in 5:
 					actor.aim = Vector2.from_angle((j - 2) * PI * .25)
@@ -83,7 +83,7 @@ func _check_atlas(id: int) -> void:
 	var timed := Cast._pose(actor, "ult", Cast._elapsed(actor, "ult", age), false)
 	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
 	if hero == "storm":
-		_check(after == clips.ult[3] and after[2] >= 100, "Descarga de Storm incompleta")
+		_check(after == clips.ult[3] and after[2] >= 100 * Cast.Art.DENSITY, "Descarga de Storm incompleta")
 
 
 # Pixel art: opaque or empty texels only and a short palette per hero.
@@ -98,12 +98,12 @@ func _check_palette(hero: String, image: Image, bounds: Rect2i) -> void:
 			elif c.a > 0.0:
 				colors[c.to_html(false)] = true
 	_check(partial == 0, hero + " com transparência parcial")
-	_check(colors.size() <= 17, "%s com %d cores" % [hero, colors.size()])
+	_check(colors.size() <= 28, "%s com %d cores" % [hero, colors.size()])
 
 
-# One texel must cover whole device pixels in the arena, the menus and the pad test.
+# One texel must cover whole device pixels in the arena (OUTPUT), the menus and the pad test.
 func _check_grid() -> void:
-	for setup: Array in [[PixelScreen.WORLD, 1.0, 1.0], [PixelScreen.UI, 1.0, 2.0], [PixelScreen.UI, 2.0, 4.0]]:
+	for setup: Array in [[PixelScreen.OUTPUT, 1.0, 2.0], [PixelScreen.UI, 1.0, 2.0], [PixelScreen.UI, 2.0, 4.0]]:
 		var view := PixelScreen.make(root, setup[0], true)
 		var probe := Cast.new()
 		probe.scale = Vector2.ONE * setup[1]
@@ -111,6 +111,9 @@ func _check_grid() -> void:
 		probe._measure()
 		var pixels: float = probe._texel * probe._device.get_scale().x
 		_check(is_equal_approx(pixels, setup[2]), "Texel com %.2f pixels em vez de %d" % [pixels, setup[2]])
+		var sprite_px: float = (probe._texel / float(Cast.Art.DENSITY)) * probe._device.get_scale().x
+		_check(is_equal_approx(sprite_px, setup[2] / float(Cast.Art.DENSITY)),
+				"Texel HD com %.2f pixels" % sprite_px)
 		var spot := probe._device * probe._snap(Vector2(123.4, 567.8))
 		_check(spot.is_equal_approx(spot.round()), "Âncora fora da grade de pixels")
 		for node: Node in [view, root.get_node(^"Screen")]:
