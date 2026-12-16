@@ -28,20 +28,32 @@ const MAX_AMMO := 6
 const CHEST_REACH := Vector2(17.0 + 22.0 * 43.3 / 52.0, 32.0 + 14.0 * 36.7 / 38.0)
 const HALF := Vector2(17, 32)
 const LOW := Vector2(17, 19)
-## A dodge lasts DASH ticks, a third of a second like the classic arena
-## archers. It bursts out at DASH_BURST times the hero's dash speed and fades
-## by the same factor every tick down to DASH_FADE times on its last tick, so
-## most of the distance comes at the start and the end eases into a fall. A
-## dodge upward rises higher than a jump (see DASH_LIFT). A fresh dodge press
-## once DASH_CHORD ticks have passed cancels it, keeping its speed but ending
-## the catch and the protection; the next dodge is then ready after DASH_REST.
+## The dodge follows the classic arena archers' (TowerFall) rules; frames below
+## are at 60 fps, two simulation ticks each. It lasts DASH ticks (20 frames)
+## with no gravity, bursting out at DASH_BURST times the hero's dash speed on
+## its first tick and braking to almost nothing by its last one along
+## v = top x (1 - age / DASH)^2 (see dash_speed), so the normal movement takes
+## over from the speed that is left, with no jolt. Holding the dodge button at
+## the end stalls it in place for up to DASH_STALL more ticks (5 frames), still
+## catching. A fresh dodge press from DASH_CANCEL ticks on (the 2nd frame)
+## cancels it, keeping the speed of that moment (never rising faster than a
+## jump) and ending the catch at once. The next dodge waits DASH_REST (25
+## frames) from the end or the cancel; there is no limit in the air.
 const DASH := 40
-const DASH_BURST := 1.3
-const DASH_FADE := 0.2
-const DASH_REST := 0.42
-## The upward part of a dodge is this much stronger, so a dodge straight up
-## climbs clearly higher than a jump and clears 4-tile ledges.
-const DASH_LIFT := 1.16
+const DASH_BURST := 1.71
+const DASH_STALL := 10
+const DASH_CANCEL := 2
+const DASH_REST := 50.0 / HZ
+## A dodge downward in the air keeps this share of the burst, so a full one
+## from the top of a jump lands a little later than just falling (TowerFall:
+## 0.80 s against 0.70 s from a full jump). Cancelling it early is faster.
+const DASH_DROP := 0.78
+## A jump pressed during a dodge is kept this long (12 frames), and so is the
+## ledge grace after a dodge leaves a surface: the stored jump.
+const DASH_STORE := 24
+## An arrow that strikes outside a dodge still counts as caught if a dodge
+## starts within TWITCH ticks (3 frames).
+const TWITCH := 6
 ## Movement, tuned toward the classic arena archers: firm, short and precise.
 ## On ordinary floor the run reaches full speed in RUN_TICKS ticks, letting go
 ## stops it in STOP_TICKS and a reversal drops the old direction at once.
@@ -68,7 +80,7 @@ const WALL_KICK := 510.0
 const COYOTE := 8
 const WALL_COYOTE := 6
 const BUFFER := 8
-## Time from the start of one dodge to the next: the dodge, then DASH_REST.
+## Time from the start of one full dodge to the next: the dodge, then DASH_REST.
 const DASH_CD := DASH * DT + DASH_REST
 const ULT_CD := 10.0
 const BERSERK_DURATION := 3 * HZ
@@ -107,13 +119,6 @@ const ARROW_EMBED := 2.0
 ## the aim marker sits at this height instead of the middle of the body.
 const BOW := 48.0
 const BOW_LOW := 30.0
-## Each extra dodge button held with the first one stretches the dodge by
-## DASH_EXTRA ticks and scales its burst by DASH_CHORD_BOOST, up to four
-## buttons (~2.5x reach with all four). Presses that land within DASH_CHORD
-## ticks of the first one still join the chord without cancelling it.
-const DASH_EXTRA := 10
-const DASH_CHORD := 14
-const DASH_CHORD_BOOST := 0.14
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
 ## Arrows in flight bend lightly toward the nearest living rival ahead, the
@@ -179,33 +184,18 @@ static func carried(f: Dictionary) -> Vector2:
 	return (f.vel * HEROES[f.hero].inherit).limit_length(INHERIT_CAP)
 
 
-## Factor the dodge speed keeps every tick, for a dodge of this many ticks.
-static func dash_decay(ticks: int) -> float:
-	return pow(DASH_FADE / DASH_BURST, 1.0 / maxi(1, ticks - 1))
-
-
-## Speed multiplier granted by holding `buttons` (1..4) dodge triggers together.
-static func dash_boost(buttons: int) -> float:
-	return 1.0 + float(clampi(buttons, 1, 4) - 1) * DASH_CHORD_BOOST
+## Speed of a dodge `age` ticks in, for one that bursts out at `top`.
+static func dash_speed(top: float, age: int) -> float:
+	var left := 1.0 - clampf(float(age) / DASH, 0.0, 1.0)
+	return top * left * left
 
 
 ## Distance a dodge of this hero dash speed covers on open ground.
-static func dash_travel(speed: float, ticks := DASH, buttons := 1) -> float:
-	var decay := dash_decay(ticks)
-	var step := speed * DASH_BURST * dash_boost(buttons) * DT
+static func dash_travel(speed: float, ticks := DASH) -> float:
 	var total := 0.0
-	for i in ticks:
-		total += step
-		step *= decay
+	for age in mini(ticks, DASH):
+		total += dash_speed(speed * DASH_BURST, age) * DT
 	return total
-
-
-## How many dodge buttons the input holds together, 1 to 4.
-static func dodge_buttons(input: Dictionary) -> int:
-	for n in [4, 3, 2]:
-		if input.get("dash_%d" % n, false):
-			return n
-	return 1
 
 
 ## Where the bow is held: shots start here and the aim marker is drawn around it.

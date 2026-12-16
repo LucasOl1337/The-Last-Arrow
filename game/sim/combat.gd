@@ -24,6 +24,7 @@ func step() -> void:
 	# Each fighter gets to finish this tick's input. A simultaneous hit trades
 	# instead of being decided by player slot or projectile insertion order.
 	hits.clear()
+	_twitches()
 	_pickups()
 	for f: Dictionary in state.fighters:
 		if f.alive and motion[f.id].fire:
@@ -53,12 +54,54 @@ func curtain(reach: float) -> void:
 
 ## Monster contacts are resolved by the campaign after the combat tick, not
 ## queued for the next step (which would discard them along with old hits).
-## Like arrow catches, only the base dash dodges a monster; the stretch
-## granted by extra dodge buttons is plain movement.
+## A dodge dodges a monster, like any other attack but a stomp.
 func hazard(f: Dictionary) -> void:
 	var m: Dictionary = motion[f.id]
-	if f.alive and m.dash <= m.get("dash_long", 0) and not _protected(f):
+	if f.alive and m.dash <= 0 and not _protected(f):
 		_kill(f, -1, "monster")
+
+
+## A dodge is the archer's guard: arrows are caught (see _contact) and other
+## blows glance off, but a stomp still lands, as in the classic arena.
+func _dodging(f: Dictionary) -> bool:
+	return motion[f.id].dash > 0
+
+
+## Twitch catch. An arrow that struck outside a dodge stays where it met the
+## archer for TWITCH ticks: a dodge started in time catches it (and locks the
+## archer like any catch), otherwise the hit lands and the arrow drops.
+func _twitches() -> void:
+	for f: Dictionary in state.fighters:
+		var m: Dictionary = motion[f.id]
+		if m.get("twitch", 0) <= 0:
+			continue
+		var caught: bool = f.alive and _dodging(f)
+		if not caught:
+			m.twitch -= 1
+			if f.alive and m.twitch > 0:
+				continue
+		var struck := false
+		for h: Dictionary in m.twitch_hits:
+			var arrow := _held_arrow(h.id)
+			if arrow.is_empty():
+				continue  # The curtain took it meanwhile.
+			arrow.erase("held")
+			if caught:
+				_catch(f, arrow.kind, arrow.owner, arrow.pos, arrow)
+				continue
+			if f.alive and not struck:
+				struck = true
+				_hit(f, h.actor, h.cause)
+			_drop(arrow, 0.0)
+		m.twitch = 0
+		m.twitch_hits = []
+
+
+func _held_arrow(id: int) -> Dictionary:
+	for a: Dictionary in state.arrows:
+		if a.id == id:
+			return a
+	return {}
 
 
 func _protected(f: Dictionary) -> bool:
@@ -87,7 +130,8 @@ func _targetable(target: Dictionary, actor: int) -> bool:
 ## heroes can hit the same monster simultaneously, even if its flash is active.
 func _hit(target: Dictionary, actor: int, cause: String, attack: Dictionary = {}) -> void:
 	if state.mode != "campaign":
-		if target.alive and not hits.has(target.id) and not _protected(target):
+		if target.alive and not hits.has(target.id) and not (cause != "stomp" and _dodging(target)) \
+				and not _protected(target):
 			hits[target.id] = {"actor": actor, "cause": cause}
 		return
 	if not attack.is_empty():
@@ -186,7 +230,11 @@ func _close_combat() -> void:
 				# A short hop off the head, about the height it used to be.
 				f.vel.y = -R.HEROES[f.hero].jump * 0.65
 				m.jump_cut = false
-				m.air_dash = true
+				# Stomping mid-dodge: the hop takes over and the dodge goes on.
+				if m.dash > 0:
+					m.dash_kick = true
+					m.catch_lock = false
+					m.dash_stall = false
 
 
 func _blade_reach(f: Dictionary, m: Dictionary, stats: Dictionary) -> float:
@@ -519,15 +567,8 @@ func _contact(a: Dictionary) -> void:
 			return
 		if absf(d.x) > f.half.x + 3 or absf(d.y) > f.half.y + 2:
 			continue
-		if m.dash > m.get("dash_long", 0):
-			f.catches += 1
-			events.append({"type": "catch", "pos": a.pos, "actor": f.id, "kind": a.kind,
-					"target": a.owner})
-			if _give(f, a.kind):
-				a.stuck = true
-				a.spent = true
-			else:
-				_drop(a, 0.0)
+		if m.dash > 0:
+			_catch(f, a.kind, a.owner, a.pos, a)
 			return
 		if f.hero == "knight" and m.get("berserk", 0) > 0 and m.get("berserk_armor", 0) > 0:
 			# Fúria do Berserker: armor absorbs 1 incoming arrow cleanly.
@@ -541,8 +582,37 @@ func _contact(a: Dictionary) -> void:
 			_hit(f, a.owner, "bolt")
 			a.hits |= 1 << f.id
 			continue
+		if a.kind != "bomb" and not f.get("shield", false) and f.invuln < 0.000001:
+			# Not dead yet: a dodge within TWITCH ticks still catches it.
+			if m.twitch <= 0:
+				m.twitch = R.TWITCH
+			m.twitch_hits.append({"id": a.id, "actor": a.owner,
+					"cause": "drill" if a.kind == "drill" else "arrow"})
+			a.stuck = true
+			a.vel = Vector2.ZERO
+			a.held = f.id
+			return
 		_arrow_hit(a, f)
 		return
+
+
+## A caught arrow goes to the quiver (or drops when it is full) and the
+## archer holds still until the dodge is over.
+func _catch(f: Dictionary, kind: String, owner: int, at: Vector2, arrow: Dictionary = {}) -> void:
+	var m: Dictionary = motion[f.id]
+	f.catches += 1
+	events.append({"type": "catch", "pos": at, "actor": f.id, "kind": kind, "target": owner})
+	if _give(f, kind):
+		if not arrow.is_empty():
+			arrow.stuck = true
+			arrow.spent = true
+			state.arrows.erase(arrow)
+	else:
+		_drop(_arrow(owner, kind, at, Vector2.ZERO) if arrow.is_empty() else arrow, 0.0)
+	if not m.dash_kick:
+		m.catch_lock = true
+		f.catch_lock = true
+		f.vel = Vector2.ZERO
 
 
 func _arrow_hit(a: Dictionary, target: Dictionary) -> void:
@@ -603,7 +673,7 @@ func _move_loot(c: Dictionary) -> void:
 func _pickups() -> void:
 	for i in range(state.arrows.size() - 1, -1, -1):
 		var a: Dictionary = state.arrows[i]
-		if not a.stuck or a.age < 0.075:
+		if not a.stuck or a.age < 0.075 or a.has("held"):
 			continue
 		for f: Dictionary in state.fighters:
 			if not f.alive:
