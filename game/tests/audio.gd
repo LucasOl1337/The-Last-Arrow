@@ -139,10 +139,15 @@ func _voice_policy(audio: Mixer) -> void:
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
-	# All 30 SFX banks load cleanly and expose distinct streams.
-	_check(Mixer.SFX_BANKS.size() == 30, "Todos os 30 bancos de SFX carregados")
+	# All 26 SFX banks and 7 authored hero clips load cleanly and expose distinct streams.
+	_check(Mixer.SFX_BANKS.size() == 26, "Todos os 26 bancos de SFX carregados")
 	for id in Mixer.SFX_BANKS:
 		_check(not audio.streams_for(id).is_empty(), "Banco carregado: " + id)
+	_check(Mixer.CLIPS.size() == 7, "Todos os 7 clipes autorais de herói carregados")
+	for id in Mixer.CLIPS:
+		_check(audio.is_cue(Mixer.CLIPS[id], id), "Clipe autoral ativo: " + id)
+	_check(not Mixer.SFX_BANKS.has("chest_spawn") and audio.streams_for("chest_spawn").is_empty(),
+			"Aparecimento de baú não registra banco de áudio")
 	# Simultaneous jump + shoot fire on two distinct voices without queuing.
 	var versus := {"mode":"versus", "phase":"playing", "map":"ice_hall",
 			"fighters":[{"hero":"mizu", "id":0, "grounded":true, "alive":true},
@@ -151,6 +156,31 @@ func _voice_policy(audio: Mixer) -> void:
 	_check(audio._pool[0].playing and audio._pool[1].playing, "Salto e disparo simultâneos em vozes distintas")
 	_check(audio.is_cue(audio._pool[0].stream, "jump") and audio.is_cue(audio._pool[1].stream, "shoot"),
 			"Salto e disparo preservam seus timbres")
+	_check(audio._pool[1].stream == Mixer.CLIPS.storm_shoot,
+			"Disparo de Storm Dragon usa clipe autoral restaurado")
+	# Restored authored combat clips (shoot, dash, melee) keep distinct hero assets.
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	audio.record([{"type":"shoot", "actor":0, "kind":"normal"},
+			{"type":"dash", "actor":0}, {"type":"melee", "actor":0},
+			{"type":"dash", "actor":1}, {"type":"melee", "actor":1}], versus)
+	_check(audio._pool[0].stream == Mixer.CLIPS.mizu_shoot, "Disparo de Mizu usa clipe autoral restaurado")
+	_check(audio._pool[1].stream == Mixer.CLIPS.mizu_dash, "Dash de Mizu usa clipe autoral restaurado")
+	_check(audio._pool[2].stream == Mixer.CLIPS.mizu_melee, "Golpe de Mizu usa clipe autoral restaurado")
+	_check(audio._pool[3].stream == Mixer.CLIPS.storm_dash, "Dash de Storm Dragon usa clipe autoral restaurado")
+	_check(audio._pool[4].stream == Mixer.CLIPS.storm_melee, "Golpe de Storm Dragon usa clipe autoral restaurado")
+	# Chest spawn emits no sound in versus (visual/sim event only), while chest_open still plays.
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	audio.record([{"type":"chest_spawn", "actor":-1}], versus)
+	audio.play("chest_spawn")
+	_check(not audio._pool.any(func(p): return p.playing) and audio._next == 0,
+			"Aparecimento do baú é silencioso no mixer")
+	audio.record([{"type":"chest_open", "actor":0, "kind":"bomb"}], versus)
+	_check(audio._pool[0].playing and audio.is_cue(audio._pool[0].stream, "chest_open"),
+			"Abertura de baú preserva efeito sonoro")
 	# Arrow-vs-arrow clash uses clash; melee parry uses parry; impact respects surface.
 	for p in audio._pool:
 		p.stop()
@@ -210,6 +240,7 @@ func _run() -> void:
 	_check(audio._music.stream_paused and silence == 0.0, "Volume da música em zero")
 	audio.play("navigate")
 	audio.play("mizu_shoot")
+	audio.play("storm_shoot")
 	audio.play("storm_dash")
 	audio.play("jump")
 	audio.play("kill")
@@ -220,6 +251,14 @@ func _run() -> void:
 	var burst := _peak()
 	_check(burst > .01, "Efeitos audíveis sem música")
 	_check(burst <= 1.0, "Pico do conjunto de efeitos")
+	# Confirm chest_spawn stays completely silent in the audio driver too.
+	for p in audio._pool:
+		p.stop()
+	await create_timer(.08).timeout
+	bus.clear_buffer()
+	audio.record([{"type":"chest_spawn", "actor":-1}], {"mode":"versus", "phase":"playing", "map":"ice_hall", "fighters":[]})
+	await create_timer(.14).timeout
+	_check(_peak() == 0.0, "Aparecimento do baú produz silêncio absoluto no driver")
 	for hero in ["mizu", "storm"]:
 		bus.clear_buffer()
 		audio.record([{"type":"ult","actor":0}], {"fighters":[{"hero":hero}]})

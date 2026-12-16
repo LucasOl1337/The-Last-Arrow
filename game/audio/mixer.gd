@@ -1,17 +1,19 @@
 extends Node
 
-# Real sound effects (game/audio/clips/sfx, built by tools/sfx.py) and
-# authored clips, plus compact procedural cues for campaign calls and cadences.
+# Authored hero combat clips, procedural retro-arcade match SFX + preserved sample cues
+# (game/audio/clips/sfx, built deterministically by tools/sfx.py), plus compact
+# procedural cues for campaign calls and cadences.
 const MUSIC := preload("res://audio/clips/music.mp3")
 const CLIPS := {
+	"mizu_shoot": preload("res://audio/clips/mizu_shoot.wav"),
+	"mizu_dash": preload("res://audio/clips/mizu_dash.ogg"),
+	"mizu_melee": preload("res://audio/clips/mizu_melee.wav"),
+	"storm_shoot": preload("res://audio/clips/storm_shoot.ogg"),
+	"storm_dash": preload("res://audio/clips/storm_dash.ogg"),
+	"storm_melee": preload("res://audio/clips/storm_melee.ogg"),
 	"storm_ult": preload("res://audio/clips/storm_ult.wav"),
 }
 const SFX_BANKS := {
-	"shoot": [
-		preload("res://audio/clips/sfx/shoot_1.ogg"),
-		preload("res://audio/clips/sfx/shoot_2.ogg"),
-		preload("res://audio/clips/sfx/shoot_3.ogg"),
-	],
 	"impact_stone": [
 		preload("res://audio/clips/sfx/impact_stone_1.ogg"),
 		preload("res://audio/clips/sfx/impact_stone_2.ogg"),
@@ -45,14 +47,6 @@ const SFX_BANKS := {
 		preload("res://audio/clips/sfx/land_ice_1.ogg"),
 		preload("res://audio/clips/sfx/land_ice_2.ogg"),
 	],
-	"dash": [
-		preload("res://audio/clips/sfx/dash_1.ogg"),
-		preload("res://audio/clips/sfx/dash_2.ogg"),
-	],
-	"melee": [
-		preload("res://audio/clips/sfx/melee_1.ogg"),
-		preload("res://audio/clips/sfx/melee_2.ogg"),
-	],
 	"catch": [
 		preload("res://audio/clips/sfx/catch_1.ogg"),
 		preload("res://audio/clips/sfx/catch_2.ogg"),
@@ -69,10 +63,6 @@ const SFX_BANKS := {
 	"pickup": [
 		preload("res://audio/clips/sfx/pickup_1.ogg"),
 		preload("res://audio/clips/sfx/pickup_2.ogg"),
-	],
-	"chest_spawn": [
-		preload("res://audio/clips/sfx/chest_spawn_1.ogg"),
-		preload("res://audio/clips/sfx/chest_spawn_2.ogg"),
 	],
 	"chest_open": [
 		preload("res://audio/clips/sfx/chest_open_1.ogg"),
@@ -129,33 +119,41 @@ const SFX_BANKS := {
 		preload("res://audio/clips/sfx/curtain_1.ogg"),
 	],
 }
-# Legacy aliases kept for direct callers and hero-specific tuning.
+# Legacy aliases kept for direct callers.
 const ALIASES := {
-	"mizu_shoot": "shoot", "storm_shoot": "shoot",
-	"mizu_dash": "dash", "storm_dash": "dash",
-	"mizu_melee": "melee", "storm_melee": "melee",
+	"shoot": "mizu_shoot", "dash": "mizu_dash", "melee": "mizu_melee",
 	"mizu": "mizu_ult", "impact": "impact_stone",
 }
-# All sfx/*.ogg peak at -1 dBFS; per-cue trim balances combat clarity against music.
+# Family lookups so streams_for("shoot") / is_cue(stream, "shoot") recognize both heroes.
+const FAMILIES := {
+	"shoot": ["mizu_shoot", "storm_shoot"],
+	"dash": ["mizu_dash", "storm_dash"],
+	"melee": ["mizu_melee", "storm_melee"],
+}
+# All sfx/*.ogg peak at -1 dBFS; authored hero clips are trimmed to match combat balance
+# (original mizu_shoot.wav peaks near -28.8 dBFS).
 const GAIN := {
-	"shoot": -13.5, "mizu_shoot": -13.5, "storm_shoot": -13.0,
-	"dash": -14.5, "mizu_dash": -14.5, "storm_dash": -14.5,
-	"melee": -13.0, "mizu_melee": -13.0, "storm_melee": -13.5,
+	"mizu_shoot": 16.5, "storm_shoot": -10.5,
+	"mizu_dash": -16.5, "storm_dash": -11.5,
+	"mizu_melee": -12.0, "storm_melee": -17.0,
 	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0,
-	"jump": -17.0, "boost": -14.0,
-	"land_stone": -21.0, "land_wood": -20.5, "land_ice": -20.0,
-	"impact": -17.0, "impact_stone": -17.0, "impact_wood": -16.5, "impact_ice": -16.0,
-	"pickup": -16.5, "catch": -11.0, "clash": -11.5, "parry": -11.5,
+	"jump": -17.5, "boost": -14.5,
+	"land_stone": -21.5, "land_wood": -21.0, "land_ice": -20.5,
+	"impact": -16.5, "impact_stone": -16.5, "impact_wood": -16.0, "impact_ice": -15.5,
+	"pickup": -16.0, "catch": -11.0, "clash": -11.5, "parry": -11.5,
 	"kill": -10.5, "explosion": -11.5, "bolt": -12.5, "echo": -13.0,
-	"crack": -13.5, "chest_spawn": -14.5, "chest_open": -12.5,
+	"crack": -13.5, "chest_open": -12.5,
 	"count": -13.0, "start": -11.5, "round": -11.5, "victory": -11.0,
 	"navigate": -18.0, "accept": -15.0, "curtain": -11.0,
 }
 # Subtle pitch jitter only on high-frequency combat actions (never on UI or stings).
 const JITTER := {
-	"shoot": 0.04, "jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
+	"mizu_shoot": 0.03, "storm_shoot": 0.03,
+	"mizu_dash": 0.03, "storm_dash": 0.03,
+	"mizu_melee": 0.03, "storm_melee": 0.03,
+	"jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
 	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
-	"dash": 0.04, "melee": 0.04, "pickup": 0.04, "clash": 0.04, "parry": 0.04,
+	"pickup": 0.04, "clash": 0.04, "parry": 0.04,
 }
 # Decisive cues protected from voice stealing when all combat voices are busy.
 const PROTECTED := {
@@ -241,8 +239,11 @@ func _ready() -> void:
 		_cues[id] = SFX_BANKS[id][0]
 	for alias in ALIASES:
 		var target: String = ALIASES[alias]
-		_banks[alias] = SFX_BANKS[target]
-		_cues[alias] = SFX_BANKS[target][0]
+		if SFX_BANKS.has(target):
+			_banks[alias] = SFX_BANKS[target]
+			_cues[alias] = SFX_BANKS[target][0]
+		elif _cues.has(target):
+			_cues[alias] = _cues[target]
 	for id in NOTES:
 		_cues[id] = _note(NOTES[id])
 	for id in CALLS:
@@ -299,6 +300,11 @@ func _process(dt: float) -> void:
 
 
 func streams_for(id: String) -> Array:
+	if FAMILIES.has(id):
+		var out: Array = []
+		for member in FAMILIES[id]:
+			out.append_array(streams_for(member))
+		return out
 	if _banks.has(id):
 		return _banks[id]
 	if _cues.has(id):
@@ -554,6 +560,8 @@ func record(events: Array, state: Dictionary) -> void:
 			"mob_down":
 				if URGENCY.get(e.get("kind"), 0) > URGENCY.get(fallen, -1):
 					fallen = e.get("kind", "mob")
+			"chest_spawn":
+				pass
 			"chest_open", "pickup":
 				if e.get("physical", false):
 					play("chest_open", .88, -3.0)
@@ -566,8 +574,7 @@ func record(events: Array, state: Dictionary) -> void:
 					play(e.type, 1.0, -3.0 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
 				var family := "storm" if hero == "storm" else "mizu"
-				var hero_pitch := 0.94 if family == "storm" else 1.04
-				play(family + "_" + e.type, hero_pitch)
+				play(family + "_" + e.type)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
 			"ult": play("storm_ult" if hero == "storm" else "mizu_ult")
