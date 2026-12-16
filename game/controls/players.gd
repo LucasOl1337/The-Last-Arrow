@@ -28,6 +28,7 @@ class Buttons:
 	var sources: Dictionary = {}
 	var held: Dictionary = {}
 	var edges: Dictionary = {}
+	var dash_peak := 0
 
 	func update(code: int, action: String, pressed: bool) -> void:
 		if sources.has(code) == pressed:
@@ -36,6 +37,8 @@ class Buttons:
 			sources[code] = action
 			held[action] = true
 			edges[action] = true
+			if action == "dash":
+				dash_peak = maxi(dash_peak, sources.values().count("dash"))
 		else:
 			sources.erase(code)
 			if not sources.values().has(action):
@@ -384,8 +387,12 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 				"plant": _devices[slot] >= 0 and not mouse_aim and not pad.independent_aim()}
 		for action in ["jump", "shoot", "melee", "ult", "dash"]:
 			frame[action] = keys.edges.has(action) or pad.edges.has(action)
-		# Every dodge button is the same: several pressed in one tick make one
-		# press. Holding any of them stalls the end of a dodge (Rules.DASH_STALL).
+		# Dodge buttons held together stretch the dodge (Rules.DASH_EXTRA);
+		# holding any of them at the end stalls it (Rules.DASH_STALL).
+		var dodges: int = maxi(keys.sources.values().count("dash"), keys.dash_peak) \
+				+ maxi(pad.sources.values().count("dash"), pad.dash_peak)
+		for n in [2, 3, 4]:
+			frame["dash_%d" % n] = dodges >= n
 		frame["dash_held"] = keys.held.has("dash") or pad.held.has("dash")
 		frame["jump_held"] = keys.held.has("jump") or pad.held.has("jump")
 		frame["shoot_held"] = keys.held.has("shoot") or pad.held.has("shoot")
@@ -393,6 +400,8 @@ func sample(fighters: Array, mouse: Vector2) -> Array:
 		inputs.append(frame)
 		keys.edges.clear()
 		pad.edges.clear()
+		keys.dash_peak = 0
+		pad.dash_peak = 0
 		seat.cancel = false
 	return inputs
 

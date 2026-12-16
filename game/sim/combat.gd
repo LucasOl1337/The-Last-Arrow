@@ -54,17 +54,20 @@ func curtain(reach: float) -> void:
 
 ## Monster contacts are resolved by the campaign after the combat tick, not
 ## queued for the next step (which would discard them along with old hits).
-## A dodge dodges a monster, like any other attack but a stomp.
+## Like arrow catches, only the base dash (and its end stall) dodges a monster;
+## extra distance granted by a multi-trigger chord is plain movement.
 func hazard(f: Dictionary) -> void:
-	var m: Dictionary = motion[f.id]
-	if f.alive and m.dash <= 0 and not _protected(f):
+	if f.alive and not _dodging(f) and not _protected(f):
 		_kill(f, -1, "monster")
 
 
 ## A dodge is the archer's guard: arrows are caught (see _contact) and other
 ## blows glance off, but a stomp still lands, as in the classic arena.
+## Extra ticks added by a multi-trigger chord carry momentum without extending
+## invulnerability past the base dodge (the end stall still catches).
 func _dodging(f: Dictionary) -> bool:
-	return motion[f.id].dash > 0
+	var m: Dictionary = motion[f.id]
+	return m.dash > m.get("dash_long", 0) or m.get("dash_stall", false)
 
 
 ## Twitch catch. An arrow that struck outside a dodge stays where it met the

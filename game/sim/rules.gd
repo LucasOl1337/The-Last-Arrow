@@ -44,6 +44,13 @@ const DASH_BURST := 1.71
 const DASH_STALL := 10
 const DASH_CANCEL := 2
 const DASH_REST := 50.0 / HZ
+## Each extra dodge button held with the first one stretches the dodge by
+## DASH_EXTRA ticks and scales its burst by DASH_CHORD_BOOST, up to four
+## buttons (~2.5x reach with all four). Extra triggers arriving within
+## DASH_CHORD ticks join the chord instead of cancelling the dodge.
+const DASH_EXTRA := 10
+const DASH_CHORD := 14
+const DASH_CHORD_BOOST := 0.14
 ## A dodge downward in the air keeps this share of the burst, so a full one
 ## from the top of a jump lands a little later than just falling (TowerFall:
 ## 0.80 s against 0.70 s from a full jump). Cancelling it early is faster.
@@ -184,17 +191,35 @@ static func carried(f: Dictionary) -> Vector2:
 	return (f.vel * HEROES[f.hero].inherit).limit_length(INHERIT_CAP)
 
 
-## Speed of a dodge `age` ticks in, for one that bursts out at `top`.
-static func dash_speed(top: float, age: int) -> float:
-	var left := 1.0 - clampf(float(age) / DASH, 0.0, 1.0)
+## How many dodge buttons are held in this input frame (1..4).
+static func dodge_buttons(input: Dictionary) -> int:
+	if input.get("dash_4", false):
+		return 4
+	if input.get("dash_3", false):
+		return 3
+	if input.get("dash_2", false):
+		return 2
+	return 1
+
+
+## Burst multiplier granted by holding `buttons` dodge triggers together.
+static func dash_boost(buttons: int) -> float:
+	return 1.0 + float(maxi(0, buttons - 1)) * DASH_CHORD_BOOST
+
+
+## Speed of a dodge `age` ticks in, for one that bursts out at `top` over `ticks`.
+static func dash_speed(top: float, age: int, ticks := DASH) -> float:
+	var left := 1.0 - clampf(float(age) / float(maxi(1, ticks)), 0.0, 1.0)
 	return top * left * left
 
 
 ## Distance a dodge of this hero dash speed covers on open ground.
-static func dash_travel(speed: float, ticks := DASH) -> float:
+static func dash_travel(speed: float, ticks := DASH, buttons := 1) -> float:
+	var duration := DASH + maxi(0, buttons - 1) * DASH_EXTRA
+	var top := speed * DASH_BURST * dash_boost(buttons)
 	var total := 0.0
-	for age in mini(ticks, DASH):
-		total += dash_speed(speed * DASH_BURST, age) * DT
+	for age in mini(ticks, duration):
+		total += dash_speed(top, age, duration) * DT
 	return total
 
 
