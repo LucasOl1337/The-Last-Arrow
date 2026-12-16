@@ -511,10 +511,28 @@ func _finish() -> void:
 	var f: Dictionary = app.state.fighters[0]
 	var g: Dictionary = app.state.fighters[1]
 	f.score = app.state.target - 1
-	f.pos = Vector2(450, 768)
-	g.pos = Vector2(565, 768)
+	# Pick an unobstructed horizontal lane valid on any of the seven Ice Fortress layouts.
+	var spot := Vector2(450, 768)
+	var grid = app.arena._map
+	for y_try in [320.0, 468.0, 620.0, 220.0, 768.0]:
+		var found := false
+		for x_try in range(250, 1200, 50):
+			var p1 := Vector2(x_try, y_try)
+			var p2 := Vector2(x_try + 115.0, y_try)
+			if not grid.blocked(p1, Rules.HALF) and not grid.blocked(p2, Rules.HALF) \
+					and grid.clear_line(p1, p2) \
+					and grid.clear_line(p1 - Vector2(0, 16), p2 - Vector2(0, 16)):
+				spot = p1
+				found = true
+				break
+		if found:
+			break
+	f.pos = spot
+	g.pos = spot + Vector2(115.0, 0.0)
 	f.vel = Vector2.ZERO
 	g.vel = Vector2.ZERO
+	f.grounded = false
+	g.grounded = false
 	_button(RIGHT, true, REPLACEMENT)
 	_press(JOY_BUTTON_X, REPLACEMENT)
 	_button(RIGHT, false, REPLACEMENT)
