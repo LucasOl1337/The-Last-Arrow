@@ -309,13 +309,13 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 
 
 ## Character portrait baked at 2x UI density (52 px for 26-unit cards, 32 px for 16-unit rows).
-func face(hero: String, at: Vector2, small := false, tint := Color.WHITE) -> void:
+func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts := {}) -> void:
 	if FACES.has(hero):
 		art(FACES[hero][1 if small else 0], at, tint)
 	elif hero == "knight":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		# Face icons are only 16/26 units wide. Crop to the helm, not the entire torso.
-		draw_texture_rect_region(DevMode.KNIGHT_SPLASH, Rect2(at.round(), sz), Rect2(159, 0, 286, 286), tint)
+		draw_texture_rect_region(DevMode.portrait(opts), Rect2(at.round(), sz), Rect2(130, 0, 380, 380), tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

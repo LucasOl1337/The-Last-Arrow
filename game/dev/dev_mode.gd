@@ -14,11 +14,12 @@ const MAP_LABELS := {
 	"nanobanana": "Nano Banana 3 · Original",
 	"atual": "Mapa oficial",
 }
-const KNIGHT_PIPELINES := ["ferro", "cinza"]
-const KNIGHT_LABELS := {"ferro": "Ferro Negro", "cinza": "Cinza Lunar"}
-# Two finishes of the same drawings share anchors, timing and layout.
+const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"]
+const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar"}
+# The two finishes of the warden are one cast member, not separate designs.
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
-const KNIGHT_SPLASH := preload("res://dev/ui/eclipse.png")
+const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
+const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
 const HINT_PAD := "[R3] Próximo mapa  ·  [L3] A/B  ·  [Share/View] Cavaleiro  ·  [Start] Pausa"
 const HINT_KEYS := "[1–5] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [7] Faixa  ·  [Esc] Pausa"
 static var _images := {}
@@ -77,8 +78,16 @@ static func knight_density(_opts: Dictionary) -> float:
 	return 2.0
 
 
-static func knight_clips(_opts: Dictionary) -> Dictionary:
-	return ATLAS
+static func knight_clips(opts: Dictionary) -> Dictionary:
+	match knight_key(opts):
+		"breu": return BREU
+		"onix": return ONIX
+		_: return ATLAS
+
+
+static func portrait(opts: Dictionary) -> Texture2D:
+	var key := knight_key(opts)
+	return _image("res://dev/ui/%s.png" % ("eclipse" if key == "ferro" else key))
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:

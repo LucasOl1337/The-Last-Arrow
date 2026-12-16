@@ -629,14 +629,18 @@ func _apply_dev_visuals() -> void:
 		level.set_dev_override(DevMode.map_layers(opts), true)
 	else:
 		level.set_dev_override([], false)
+	var costume_changed := DevMode.knight_key(cast.dev_opts) != DevMode.knight_key(opts)
+	if costume_changed:
+		cast.reset() # No previous cast member's afterimages in an A/B swap.
 	cast.dev_opts = opts.duplicate()
+	hud.knight_name = DevMode.KNIGHT_LABELS[opts.knight_pipeline]
 	if opts.show_banner:
 		hud.dev_banner = "MODO DEV  ·  " + DevMode.arena_name(opts.map_mode) + "  ·  " + DevMode.summary(opts)
 		hud.dev_hints = DevMode.HINT_PAD if menu.using_pad else DevMode.HINT_KEYS
 	else:
 		hud.dev_banner = ""
 		hud.dev_hints = ""
-	if changed:
+	if changed or costume_changed:
 		# While paused there is no process tick to refresh the field behind the menu.
 		_draw_world(state, 0.0)
 	cast.queue_redraw()
