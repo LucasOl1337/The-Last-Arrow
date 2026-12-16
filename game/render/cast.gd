@@ -20,12 +20,22 @@ const ACCENTS := {
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
 const SHADE := Color(0.02, 0.04, 0.07)
-## A dodge leaves a trail of fading copies of the archer's own frame along the
-## path it took, whatever the art and the direction: one every TRAIL_EVERY
-## seconds, each fading out over TRAIL_LIFE, starting at TRAIL_ALPHA.
+## A dodge leaves a short trail of fading copies of the archer's own frame: one
+## every TRAIL_EVERY seconds, each fading out over TRAIL_LIFE from TRAIL_ALPHA.
 const TRAIL_EVERY := 0.03
-const TRAIL_LIFE := 0.16
-const TRAIL_ALPHA := 0.5
+const TRAIL_LIFE := 0.10
+const TRAIL_ALPHA := 0.35
+## Above all it leaves pixel motes in the player's colour, tinted by the hero, where
+## it passed: SPARK_DENSITY motes per arena unit at full dodge speed, fewer as the
+## dodge slows, so the trail shows the burst and the fade. They stay in place,
+## drift a little and blink out after SPARK_LIFE seconds. A dodge also sprays
+## SPARK_PUFF motes backward at its launch and pops SPARK_POP in a ring when it is
+## cut short by a cancel or a dash jump. None of it depends on the hero's frames.
+const SPARK_DENSITY := 0.34
+const SPARK_LIFE := Vector2(0.35, 0.6)
+const SPARK_PUFF := 16
+const SPARK_POP := 10
+const SPARK_HERO_TINT := 0.3
 
 var _state: Dictionary = {}
 var _clock := 0.0
@@ -35,6 +45,11 @@ var _device := Transform2D.IDENTITY
 var _texel := PixelScreen.UNIT
 # Fighter id -> recent dodge copies: feet, frame, flip, angle, pivot height, time.
 var _trails := {}
+# Pixel motes: position, velocity, birth, life, size in texels and colour.
+var _sparks: Array = []
+# Fighter id -> the dodge being drawn: last body centre, direction, start time.
+var _dodges := {}
+var _rng := RandomNumberGenerator.new()
 
 
 func _init() -> void:
@@ -46,6 +61,9 @@ func reset() -> void:
 	_clock = 0.0
 	_final_since = -1.0
 	_trails = {}
+	_sparks = []
+	_dodges = {}
+	_rng.seed = 7
 	queue_redraw()
 
 
@@ -68,6 +86,9 @@ func _draw() -> void:
 		_shadow(f)
 	for e: Dictionary in _state.echoes:
 		_echo(e)
+	for f: Dictionary in _state.fighters:
+		_track_dodge(f)
+	_draw_sparks()
 	_draw_trails()
 	for alive: bool in [false, true]:
 		for f: Dictionary in _state.fighters:
@@ -298,6 +319,86 @@ func _draw_trails() -> void:
 				_sprite(TEXTURES[c.hero], c.frame, _snap(feet), c.flip, 1.0, Color.TRANSPARENT,
 						tone, c.angle, c.lift)
 	draw_set_transform(Vector2.ZERO)
+
+
+## Colour of the motes a fighter leaves: the player's slot colour, tinted by the
+## hero's own accent so two heroes of the same player still differ a little.
+static func spark_color(f: Dictionary) -> Color:
+	return SLOTS[f.id].lerp(ACCENTS.get(f.hero, Color.WHITE), SPARK_HERO_TINT).lightened(0.15)
+
+
+## Starts, feeds and ends the motes of each fighter's dodge.
+func _track_dodge(f: Dictionary) -> void:
+	var dodging: bool = f.alive and f.action == "dash" and _state.get("phase") != "matchover"
+	var centre: Vector2 = f.pos
+	var tone := spark_color(f)
+	var seen: Dictionary = _dodges.get(f.id, {})
+	if not dodging:
+		if not seen.is_empty():
+			_dodges.erase(f.id)
+			# Ended well before its time: a cancel or a dash jump cut it short.
+			if f.alive and _clock - seen.start < R.DASH * R.DT - 0.05 and _clock >= seen.start:
+				_pop(seen.last, tone)
+		return
+	var v: Vector2 = f.vel
+	if seen.is_empty() or _clock < seen.start:
+		var dir := v.normalized() if v.length() > 1.0 else Vector2(f.facing, 0)
+		seen = {"last": centre, "dir": dir, "start": _clock}
+		_puff(centre + Vector2(0, f.half.y * 0.6), dir, tone)
+	var step := Maps.delta(seen.last, centre)
+	if step.length() > 120.0:
+		step = Vector2.ZERO
+	var top: float = R.HEROES.get(f.hero, {}).get("dash", 1000.0) * R.DASH_BURST
+	var pace := clampf(v.length() / top, 0.0, 1.0)
+	var wanted := step.length() * SPARK_DENSITY * (0.35 + 0.65 * pace)
+	var count := int(wanted) + (1 if _rng.randf() < wanted - floorf(wanted) else 0)
+	var side := Vector2(-seen.dir.y, seen.dir.x)
+	for i in count:
+		var at: Vector2 = seen.last + step * _rng.randf() + side * _rng.randf_range(-12.0, 12.0) \
+				+ Vector2(0, _rng.randf_range(-f.half.y * 0.6, f.half.y * 0.5))
+		var drift: Vector2 = -seen.dir * _rng.randf_range(10.0, 45.0) + side * _rng.randf_range(-14.0, 14.0)
+		_spark(at, drift, tone.lerp(Color.WHITE, 0.6) if _rng.randf() < 0.3 else tone,
+				2 if _rng.randf() < 0.45 else 1)
+	seen.last = centre
+	if v.length() > 1.0:
+		seen.dir = v.normalized()
+	_dodges[f.id] = seen
+
+
+func _spark(at: Vector2, velocity: Vector2, tone: Color, size: int, life := -1.0) -> void:
+	if life < 0.0:
+		life = _rng.randf_range(SPARK_LIFE.x, SPARK_LIFE.y)
+	_sparks.append({"pos": Maps.wrap_pos(at), "vel": velocity, "born": _clock, "life": life,
+			"size": size, "tone": tone})
+
+
+## Motes sprayed backward at the launch, wider and quicker than the trail.
+func _puff(at: Vector2, dir: Vector2, tone: Color) -> void:
+	for i in SPARK_PUFF:
+		var spray := (-dir).rotated(_rng.randf_range(-0.9, 0.9)) * _rng.randf_range(60.0, 170.0)
+		_spark(at, spray, tone.lerp(Color.WHITE, 0.3) if i % 3 == 0 else tone, 2 if i % 4 == 0 else 1,
+				_rng.randf_range(0.2, 0.35))
+
+
+## A small ring of motes where a dodge was cut short.
+func _pop(at: Vector2, tone: Color) -> void:
+	for i in SPARK_POP:
+		var out := Vector2.RIGHT.rotated(TAU * i / SPARK_POP + _rng.randf_range(-0.2, 0.2))
+		_spark(at, out * _rng.randf_range(90.0, 140.0), tone.lerp(Color.WHITE, 0.55), 1,
+				_rng.randf_range(0.18, 0.28))
+
+
+## Motes slow down quickly, then blink out in their last third.
+func _draw_sparks() -> void:
+	_sparks = _sparks.filter(func(s: Dictionary) -> bool:
+		return _clock >= s.born and _clock - s.born < s.life)
+	for s: Dictionary in _sparks:
+		var age: float = _clock - s.born
+		if age > s.life * 0.66 and int(age * 24.0) % 2 == 1:
+			continue
+		var at: Vector2 = s.pos + s.vel * (1.0 - exp(-age * 7.0)) / 7.0
+		for p: Vector2 in _wraps(at):
+			_dot(_snap(p), s.size, s.tone)
 
 
 ## Non-zero (-1 left, 1 right) when the archer is pressing against a solid wall
