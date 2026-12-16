@@ -258,6 +258,8 @@ func step(inputs: Array) -> void:
 			_movement.advance(f, _runtime[f.id], orders[f.id])
 	_crumble()
 	_combat.step()
+	if _map.level in Maps.ECLIPSE:
+		_melee_boxes()
 	if not state.get("training", false):
 		_combat.curtain(R.curtain(state.mode, state.phase, state.remaining))
 	if state.mode != "last" and _phase_ticks > 0:
@@ -269,6 +271,26 @@ func step(inputs: Array) -> void:
 		_resolve_wave()
 	else:
 		_score()
+
+
+## Resolve against the same cover for the whole tick. Check the near face just
+## outside the box, otherwise the box itself would block the melee sight line.
+func _melee_boxes() -> void:
+	var struck := {}
+	var half := Vector2.ONE * (Maps.TILE * 0.5 + 0.01)
+	for f: Dictionary in state.fighters:
+		if not f.alive or _runtime[f.id].melee <= 0:
+			continue
+		for cell: Vector2i in _map.fragile:
+			var center := (Vector2(cell) + Vector2(0.5, 0.5)) * Maps.TILE
+			if _map.kind(center) != Maps.BREAKABLE:
+				continue
+			var face := center - Maps.delta(f.pos, center).clamp(-half, half)
+			if _combat._in_arc(f, Maps.wrap_pos(face), HEROES[f.hero].reach, 0.35):
+				struck[center] = f.id
+	for center: Vector2 in struck:
+		# Same single-cell break as a drill: mask, geometry, debris and loot.
+		_combat._break_tiles(center, 1.0, struck[center])
 
 
 func _resolve_wave() -> void:

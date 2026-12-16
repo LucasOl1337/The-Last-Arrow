@@ -352,7 +352,7 @@ func _draw_lesson(probe: Probe) -> void:
 		"run": "Use o analógico direito para mirar sem mudar a corrida.",
 		"jump": "Segure para subir mais. Solte para encurtar o pulo.",
 		"aim": "Escolha uma das oito direções. Solte para disparar.",
-		"crouch": "Agache para deixar passar flechas acima da sua cabeça.",
+		"crouch": "Dois toques para baixo: desça pela plataforma fina.",
 		"shoot": "Recupere as flechas que ficaram no cenário.",
 		"dash": "Escolha uma direção. Na arena, a esquiva também captura flechas.",
 		"melee": "Use o golpe de perto ou para cortar uma flecha no ar.",

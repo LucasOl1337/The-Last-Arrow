@@ -30,7 +30,7 @@ def sheet(name):
     b[:]=b*(1.12+.29*cold)
     return Image.fromarray(np.clip(a,0,255).astype('uint8'))
 
-body,gesture,bow=map(sheet,['corpo','gesto','arco'])
+body,gesture=map(sheet,['corpo','gesto'])
 
 
 def polygon_crop(im,pts):
@@ -128,8 +128,9 @@ for i in range(8):
     if i%4==1:hip+=10
     put('r'+str(i),tile,hip,sole,eye,[.409,.441,.405,.418,.409,.441,.405,.418][i],(0,0,0,5)[i%4])
 cel('rest',body,(0,628,295,932),173,922,(188,666),.418)
-cel('inhale',body,(308,634,608,932),488,921,(497,661),.423)
-wave('air','rest',3,-1,1);wave('exhale','inhale',-4,2,1);wave('air2','rest',-4,0,-1)
+for i in range(1,10):
+    a=i*math.tau/10
+    wave('b'+str(i),'rest',5*math.sin(a),.9*math.cos(a)-.9,.75*math.sin(a))
 cel('duck',body,(627,692,925,926),779,920,(846,759),.393)
 cel('brace',body,(0,1002,293,1254),149,1238,(222,1090),.4)
 cel('lift',body,(307,952,610,1254),468,1238,(503,1003),.414)
@@ -163,12 +164,96 @@ cel('follow',gesture,(321,0,622,313),428,292,(507,102),.46)
 cel('heavy',gesture,(624,0,931,313),761,294,(811,141),.47)
 cel('recover',gesture,(936,0,1254,313),1052,294,(1100,106),.446)
 wave('drive','strike',4,2,2);wave('recoil','heavy',-4,2,-1);wave('recover2','recover',6,-2,-1)
-# The bow remains aimed through release in all five elevations.
-for index,(key,x,y,ex,ey) in enumerate([('right',201,407,219,131),('high',622,406,618,124),('up',1046,406,1032,117),
-        ('low',201,809,226,535),('down',640,770,647,504),('ready',1053,809,1055,524),('raise',201,1221,217,923),
-        ('loose',621,1219,618,927),('lower',1047,1221,1049,927)]):
-    col,row=index%3,index//3
-    cel(key,bow,(col*416,row*420,min(1247,(col+1)*416),(row+1)*420),x,y,(ex,ey),.361,1 if key=='down' else 0)
+# A painted steel slab with an off-centre gilt channel and a broken-sun seal.
+# The spine goes over the cloth but under the near pauldron and arm.
+def burden(art,eye,name):
+    x,y=eye
+    low=name.startswith(('d','slide')) or name in ('brace','duck','land','settle')
+    wall=name in ('wall','cling','catch','slip')
+    run=name.startswith('r')
+    anchor=(x-(34 if low or run else 24),y+(11 if low else 17))
+    if wall:anchor=(-46,y+12)
+    end=(-113 if low else -94, min(-15,y+41) if low else -22)
+    if run:end=(-100,y+58)
+    if name.startswith('die'):end=(-96,-12);anchor=(0,-16)
+    dx,dy=end[0]-anchor[0],end[1]-anchor[1]; span=math.hypot(dx,dy)
+    u,v=dx/span,dy/span
+    def p(t,h):return pos(anchor[0]+t*u-v*h,anchor[1]+t*v+u*h)
+    layer=canvas();d=ImageDraw.Draw(layer)
+    def shape(col,*pts):d.polygon([p(t,h) for t,h in pts],col)
+    def line(col,width,*pts):d.line([p(t,h) for t,h in pts],col,round(S*width))
+    k=span
+    line('#0b0915',8,(-26,0),(2,0));line('#a36030',4,(-26,0),(2,0))
+    for j in range(-23,-2,4):line('#ffcd74',1,(j,-2),(j+2,2))
+    shape('#140e18',(-33,0),(-26,-5),(-22,0),(-26,5));line('#fff4b0',2,(-30,0),(-26,3),(-23,0))
+    shape('#0a0b14',(-2,-11),(k-15,-12),(k+3,1),(k-6,11),(-2,11))
+    shape('#a9afba',(3,-9),(k-16,-10),(k,1),(k-7,9),(2,9))
+    shape('#383449',(3,-6),(k-17,-7),(k,1),(k-6,5),(2,6))
+    shape('#181a28',(3,0),(k-6,0),(k-9,6),(4,7))
+    line('#fff4d3',1.4,(7,-9),(k-16,-10),(k,1))
+    line('#cd7b3b',1,(7,-2),(k-23,-2));line('#ffcf6e',1,(15,-3),(k*.41,-3))
+    for j in range(18,int(span)-17,13):
+        line('#706b72',1,(j,4),(j+4,-4));line('#fff1c6',.7,(j+9,9),(j+12,6))
+    for sign in (-1,1):
+        shape('#17131d',(-6,0),(-4,sign*12),(5,sign*18),(3,sign*10),(11,sign*6),(11,0))
+        line('#db8743',2,(-4,0),(-2,sign*10),(4,sign*16))
+        line('#f8da96',1,(-2,sign*9),(3,sign*10),(9,sign*5))
+    shape('#f68b35',(-4,0),(3,-5),(12,0),(3,5));shape('#fff8be',(-2,0),(3,-2),(8,0),(3,2))
+    # The grip vanishes behind the helm, leaving the seal readable.
+    mask=Image.new('L',SIZE);md=ImageDraw.Draw(mask)
+    md.ellipse([pos(x-18,y-13),pos(x+8,y+14)],255)
+    md.ellipse([pos(x-32,y+11),pos(x-6,y+36)],255)
+    layer.putalpha(ImageChops.subtract(layer.getchannel('A'),ImageChops.multiply(mask,art.getchannel('A'))))
+    art.alpha_composite(layer)
+
+# Repaint the hand and brass vambrace as a continuous moving foreground part.
+# In silhouette the little raven-shaped crossbow is transverse, not a long arc.
+def sight(key,angle,recoil=0,flash=False):
+    a=math.radians(angle);u,v=math.cos(a),math.sin(a)
+    base,eye=keys['rest'];art=base.copy();d=ImageDraw.Draw(art)
+    d.polygon([pos(*q) for q in [(11,-78),(31,-74),(32,-42),(18,-42),(11,-59)]],(0,0,0,0))
+    start=(-12,-87);wrist=(19+24*u-recoil*u,-77+39*v-recoil*v)
+    elbow=(2-9*v,-62+13*v)
+    for col,width in [('#0b0a12',17),('#555265',14),('#191a23',11)]:
+        d.line([pos(*start),pos(*elbow),pos(*wrist)],col,width*S,joint='curve')
+    joint(art,glove,pos(*elbow),pos(*wrist),108,.86)
+    art.alpha_composite(plate.resize((62,52),RES),pos(-28,-101))
+    def p(x,y):return pos(wrist[0]+u*x-v*y,wrist[1]+v*x+u*y)
+    def shape(col,*pts):d.polygon([p(*pt) for pt in pts],col)
+    def line(col,width,*pts):d.line([p(*pt) for pt in pts],col,round(width*S))
+    for side in [-1,1]:
+        shape('#120e1b',(9,0),(10,12*side),(2,21*side),(-6,24*side),(2,11*side),(0,0))
+        line('#f4b74d',2,(9,0),(9,10*side),(2,19*side),(-6,24*side))
+        line('#8e472b',2,(2,4*side),(4,11*side),(-2,18*side))
+        line('#ffe8af',.8,(-5,23*side),(-15 if not flash else 5,0))
+    shape('#130e19',(-19,-5),(13,-6),(21,-2),(13,5),(-13,5))
+    line('#ae6737',4,(-16,2),(11,2),(19,-2));line('#ffdc84',1.5,(-17,-4),(20,-4))
+    shape('#ffad39',(-4,0),(3,-6),(11,0),(3,6));shape('#fff9bc',(1,0),(4,-3),(8,0),(4,3))
+    if flash:
+        shape('#ff932e',(12,0),(25,-7),(22,-2),(36,0),(23,2),(26,7))
+        line('white',2,(13,0),(31,0))
+    else:
+        line('#e9f6ff',1,(-13,-6),(23,-6));shape('#f7fcff',(18,-9),(27,-6),(18,-3))
+    keys[key]=art,eye
+
+for i,(key,angle) in enumerate(zip(['right','high','up','low','down'],[0,-45,-90,45,90])):
+    sight(key,angle);sight('raise_'+key,angle*.68+14,5);sight('pull_'+key,angle,3)
+    sight('release_'+key,angle-6,8,True);sight('return_'+key,angle-4,5)
+sight('ready',36,9);sight('lower',48,11)
+
+# Air keys: separate leg arc on the swing and no knee-on-floor recovery.
+for name in ['strike','drive','follow','heavy','recoil','recover','recover2']:
+    src,eye=keys[name]
+    w,h=src.size; hip=pos(0,-47)[1]
+    art=src.transform(SIZE,Image.Transform.MESH,[((0,0,w,hip),(0,0,0,hip,w,hip,w,0)),
+        ((0,hip,w,h),(0,hip,85,h+157,w+18,h+15,w,hip))],BIC)
+    keys['fly_'+name]=art,eye
+wave('glide','d2',-5,0,2);wave('reach','d2',7,-2,4);wave('float','tuck',-4,3,-1)
+for j in range(4):
+    # Lower the leading shoulder and trail the legs flat to slide under masonry.
+    src,eye=keys['d2']; t=math.sin(j*math.pi/2)
+    art=src.rotate(-7+t*2,resample=BIC,center=pos(0,-41),translate=(0,round(S*(9+t))))
+    keys['slide'+str(j)]=art,(eye[0],eye[1]+14+t)
 
 
 def ribbon(draw,points,width,color):
@@ -227,22 +312,24 @@ def awakened(base,eye,phase):
     return rear
 
 
-clips={'idle':'rest air inhale exhale air air2','walk':'r0 r1 r2 r3 r4 r5 r6 r7',
+clips={'idle':'rest b1 b2 b3 b4 b5 b6 b7 b8 b9','walk':'r0 r1 r2 r3 r4 r5 r6 r7',
+       'air_dash':'tuck d1 d2 reach glide d4 float','slide':'slide0 slide1 slide2 slide3',
+       'air_melee':'fly_strike fly_drive fly_follow fly_heavy fly_recoil fly_recover fly_recover2 tuck',
        'jump':'brace lift soar peak','fall':'tuck open drop drop2','land':'land settle duck brace rest',
        'crouch':'rest d0 brace duck','wall':'wall cling slip catch',
        'dash':'d0 d1 d2 d4 d5 d3 brace','melee':'strike drive follow heavy recoil recover recover2 rest',
        'death':'die0 die1 die2 die3'}
 for suffix,key in zip(['','_high','_up','_low','_down'],['right','high','up','low','down']):
-    wave('pull_'+key,key,3,1,-2);wave('release_'+key,key,-6,-2,-4)
-    clips['aim'+suffix]='ready raise pull_'+key+' '+key
-    clips['shoot'+suffix]=key+' release_'+key+' '+('loose' if not suffix else 'pull_'+key)+' ready lower'
-for action in ['idle','walk','jump','fall','land','crouch','wall','dash','melee']:
+    clips['aim'+suffix]=f'ready raise_{key} pull_{key} {key}'
+    clips['shoot'+suffix]=f'release_{key} return_{key} {key} raise_{key} lower'
+for action in ['idle','walk','jump','fall','land','crouch','wall','dash','melee','air_dash','air_melee','slide']:
     clips['ult_'+action]=clips[action]
 
 
 def render(action,name,index,count):
     base,eye=keys[name];frame=base.copy();phase=index/count
-    if action.startswith('ult_'):frame=awakened(base,eye,phase)
+    if not action.endswith('melee') or index==count-1:burden(frame,eye,name)
+    if action.startswith('ult_'):frame=awakened(frame,eye,phase)
     if action.endswith('melee') and index<4:arc(frame,index)
     if action.endswith('dash') and index in (1,2,3,4):
         streak=canvas();d=ImageDraw.Draw(streak)
@@ -276,7 +363,10 @@ def atlas():
     text='# Generated by tools/eclipse_cast.py. Rect, then sole pivot.\nextends RefCounted\n\nconst CLIPS := {\n'
     for key,frames in rects.items():text+='\t"'+key+'": '+json.dumps(frames)+',\n'
     (OUT/'eclipse_atlas.gd').write_text(text+'}\n')
-    ImageOps.fit(Image.open(SRC/'retrato.png'),(640,640),method=RES).save(OUT.parent/'ui/eclipse.png')
+    portrait=ImageOps.fit(Image.open(SRC/'retrato.png'),(640,640),method=RES)
+    portrait.save(OUT.parent/'ui/eclipse.png')
+    moon=ImageOps.colorize(portrait.convert('L'),'#080e24','#fff3d9','#71b3c8',midpoint=118)
+    Image.blend(moon,portrait.convert('RGB'),.23).save(OUT.parent/'ui/cinza.png')
     print('Sheet:',art.size,'; contact frame:',rects['melee'][0])
 
 

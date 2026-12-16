@@ -52,7 +52,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_2", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "cinza"] and DevMode.knight_density(opts) == 2.0, "Acabamentos em densidade dupla")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza"] and DevMode.knight_density(opts) == 2.0, "Três desenhos e uma segunda skin em densidade dupla")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -64,7 +64,8 @@ func _test_dev_assets_present() -> void:
 		var tex := DevMode.knight_texture(opts)
 		var clips := DevMode.knight_clips(opts)
 		_check(tex != null and tex.get_width() > 256, "Folha carregada: " + pipe)
-		for req in ["idle", "walk", "jump", "fall", "crouch", "land", "wall", "dash", "melee", "death", "ult_idle", "ult_walk", "ult_melee", "ult_fall", "ult_jump", "ult_land", "ult_dash", "ult_crouch", "ult_wall", "aim", "shoot", "aim_up", "aim_high", "aim_low", "aim_down", "shoot_up", "shoot_high", "shoot_low", "shoot_down"]:
+		_check(DevMode.portrait(opts).get_size() == Vector2(640, 640), "Retrato de " + pipe)
+		for req in ["idle", "walk", "jump", "fall", "crouch", "land", "wall", "air_dash", "ult_air_dash", "air_melee", "ult_air_melee", "dash", "melee", "death", "ult_idle", "ult_walk", "ult_melee", "ult_fall", "ult_jump", "ult_land", "ult_dash", "ult_crouch", "ult_wall", "aim", "shoot", "aim_up", "aim_high", "aim_low", "aim_down", "shoot_up", "shoot_high", "shoot_low", "shoot_down"]:
 			_check(clips.has(req) and clips[req].size() >= 4, "Clipe %s em %s" % [req, pipe])
 			for frame in clips[req]:
 				_check(frame.size() == 6 and frame[0] >= 0 and frame[1] >= 0 and frame[2] > 0 and frame[3] > 0 and frame[0] + frame[2] <= tex.get_width() and frame[1] + frame[3] <= tex.get_height(), "Recorte %s/%s" % [pipe, req])
@@ -74,7 +75,7 @@ func _test_dev_assets_present() -> void:
 			_check(Main.Cast.Art.CLIPS.mizu.has(reference), "Referência de Mizu existe: " + key)
 			for frame: Array in clips[key]:
 				var rect := Main.Menu._review_rect(key, frame, opts, 72)
-				_check(Rect2(2, 61, 140, 90).encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
+				_check(Rect2(18, 61, 108, 89).encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
 		_check(clips.walk.size() == 8 and clips.ult_walk.size() == 8, "Dois passos com quatro fases por perna")
 		var f := {"hero":"knight", "berserk":1.0}
 		for action: String in ["jump", "fall", "land", "crouch", "wall", "dash"]:
@@ -270,7 +271,11 @@ func _test_modo_dev_flow() -> void:
 			app.menu._adjust("step", 1)
 			_check(floori(app.menu._phase * count) == (i + 1) % count, "Passo e retorno: " + clip[0])
 		app.menu._adjust("clip", 1)
-	app.menu._adjust("pick", 1)
+	for key in ["breu", "onix", "cinza"]:
+		app.menu._adjust("pick", 1)
+		_check(app.menu.dev_opts.knight_pipeline == key, "Seleção visual: " + key)
+		app.menu._clip = 1
+		_check(app.menu._review_count() == DevMode.knight_clips(app.menu.dev_opts).jump.size(), "Contador do atlas ativo")
 	app.menu._back()
 	_check(app.menu.page == "rules" and app.menu.dev_opts.knight_pipeline == "cinza" and app.menu.config.map == "eclipse_2", "Mantém acabamento e fase")
 	var key := InputEventKey.new()
