@@ -4,14 +4,16 @@ extends RefCounted
 ## Each layer is rendered into a small canvas and enlarged without smoothing, so the
 ## whole game shares one pixel grid, like the classic arena archers.
 ##
-## WORLD: 0.6 of the arena. A 50-unit tile is 30 pixels and an archer about 44.
-## Fits cleanly into 1080p (2x) and 4K (4x) with integer nearest-neighbor scaling.
+## WORLD: 0.6 of the arena. A 50-unit tile is 30 logical pixels (60 in HD 2x) and an archer ~55 (110 HD).
+## OUTPUT (1920x1080) fits 1080p (1x) and 4K (2x) with integer nearest-neighbor scaling.
 ## Change it only together with the baked sprites in art/cast_px, art/bg_px, art/tex and art/ice.
 const VIEW := Vector2i(1600, 900)
 const WORLD := Vector2i(960, 540)
+const DENSITY := 2
+const OUTPUT := WORLD * DENSITY
 ## Four display pixels per logical menu unit, native at 1080p and doubled at 4K.
 const UI := Vector2i(1920, 1080)
-## Arena units per screen pixel. Snap drawn shapes to multiples of this.
+## Arena units per logical screen pixel. Snap drawn shapes to multiples of this.
 const UNIT := float(VIEW.x) / WORLD.x
 
 

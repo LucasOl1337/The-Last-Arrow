@@ -60,7 +60,7 @@ var _applied_pad := ""
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
-	var world := PixelScreen.make(self, PixelScreen.WORLD, false)
+	var world := PixelScreen.make(self, PixelScreen.OUTPUT, false)
 	world.add_child(field)
 	# The curtain covers the whole arena, under the HUD's own canvas.
 	for layer in [level, swarm_art, cast, effects, curtain]:
