@@ -129,13 +129,18 @@ func _dodge_repeats() -> void:
 		_expect(ends.values().all(func(d: float) -> bool: return absf(d - first) < 0.01),
 				hero + ": the dodge ends on the same point both ways %s" % [ends])
 		var dash: float = R.HEROES[hero].dash
-		_expect(absf(first - R.dash_travel(dash)) < dash * R.DT, hero + ": dodge distance follows its fading speed")
-		# Holding the way of the dodge keeps running; the other way answers at once.
+		_expect(absf(first - R.dash_travel(dash)) < dash * R.DT, hero + ": dodge distance follows its braking curve")
+		# Holding the way of the dodge runs on from the speed left, with the
+		# normal run acceleration (no jolt); the other way answers at once.
+		var run: float = R.HEROES[hero].run
 		var a := _arena(hero, 1500.0)
 		var f: Dictionary = a.state.fighters[0]
 		a.step([{"dash": true, "move": Vector2.RIGHT}])
 		_hold(a, {"move": Vector2.RIGHT}, R.DASH)
-		_expect(is_equal_approx(f.vel.x, R.HEROES[hero].run), hero + ": a held dodge runs on at running speed")
+		_expect(f.vel.x > 0.0 and f.vel.x <= run / R.RUN_TICKS + 5.0,
+				hero + ": a held dodge picks up the run from the speed left (%.0f u/s)" % f.vel.x)
+		_hold(a, {"move": Vector2.RIGHT}, R.RUN_TICKS)
+		_expect(is_equal_approx(f.vel.x, run), hero + ": and reaches the run as from a standstill")
 		a = _arena(hero, 1500.0)
 		f = a.state.fighters[0]
 		a.step([{"dash": true, "move": Vector2.RIGHT}])
@@ -145,8 +150,8 @@ func _dodge_repeats() -> void:
 		_expect(f.vel.x < 0.0 and Maps.delta(Vector2(x, 0), f.pos).x <= 0.0, hero + ": turning out of a dodge has no drag")
 
 
-## The dodge bursts out and fades, an upward one rises higher than a jump,
-## and a fresh press cancels it keeping its speed.
+## The dodge bursts out and brakes to almost nothing, an upward one rises a
+## little higher than a jump, and a fresh press cancels it keeping its speed.
 func _dodge_shape() -> void:
 	for hero: String in R.ROSTER:
 		var dash: float = R.HEROES[hero].dash
@@ -161,30 +166,31 @@ func _dodge_shape() -> void:
 		a = _arena(hero, 1425.0)
 		f = a.state.fighters[0]
 		a.step([{"dash": true, "move": Vector2.UP}])
-		_expect(is_equal_approx(-f.vel.y, dash * R.DASH_BURST * R.DASH_LIFT), hero + ": the dodge bursts out")
+		_expect(is_equal_approx(-f.vel.y, dash * R.DASH_BURST), hero + ": the dodge bursts out")
 		_hold(a, {"move": Vector2.UP}, R.DASH - 1)
-		var fade: float = dash * R.DASH_FADE * R.DASH_LIFT
-		_expect(f.action == "dash" and absf(-f.vel.y - fade) < 1.0,
-				hero + ": the dodge fades to %.0f u/s on its last tick (%.0f)" % [fade, -f.vel.y])
+		var fade := R.dash_speed(dash * R.DASH_BURST, R.DASH - 1)
+		_expect(f.action == "dash" and absf(-f.vel.y - fade) < 1.0 and fade < 5.0,
+				hero + ": the dodge brakes to %.1f u/s on its last tick (%.1f)" % [fade, -f.vel.y])
 		var rise := 0.0
 		for i in 120:
 			a.step([{"move": Vector2.UP}])
 			rise = maxf(rise, y - f.pos.y)
-		_expect(rise > jump * 1.1 and rise < jump * 1.5,
-				hero + ": a dodge upward rises higher than a jump (%.2f of %.2f tiles)" % [rise / Maps.TILE, jump / Maps.TILE])
+		_expect(rise > jump and rise < jump * 1.3,
+				hero + ": a dodge upward rises a little higher than a jump (%.2f of %.2f tiles)" % [rise / Maps.TILE, jump / Maps.TILE])
 		# A fresh press cancels: speed kept, no more catching, next dodge after the rest.
 		a = _arena(hero, 1500.0)
 		f = a.state.fighters[0]
 		a.step([{"dash": true, "move": Vector2.RIGHT}])
-		_hold(a, {"move": Vector2.RIGHT}, R.DASH_CHORD)
-		_expect(f.action == "dash", hero + ": an early press is still part of the dodge")
+		a.step([{"dash": true, "move": Vector2.RIGHT}])
+		_expect(f.action == "dash", hero + ": a press in the dodge's first frame is the same press")
+		_hold(a, {"move": Vector2.RIGHT}, 8)
 		var speed: float = f.vel.x
 		a.step([{"dash": true, "move": Vector2.RIGHT}])
 		_expect(f.action != "dash" and f.vel.x > R.HEROES[hero].run and f.vel.x <= speed,
 				hero + ": a cancel keeps the dodge speed (%.0f u/s)" % f.vel.x)
-		_expect(f.invuln == 0.0 and f.dash_cd <= R.DASH_REST,
-				hero + ": a cancel drops the protection and readies the next dodge sooner")
-		_hold(a, {"move": Vector2.RIGHT}, ceili(R.DASH_REST * R.HZ) + 1)
+		_expect(a._runtime[0].dash == 0 and is_equal_approx(f.dash_cd, R.DASH_REST + 2 * R.DT),
+				hero + ": a cancel ends the catch and starts the rest")
+		_hold(a, {"move": Vector2.RIGHT}, ceili(R.DASH_REST * R.HZ) + 2)
 		a.step([{"dash": true, "move": Vector2.LEFT}])
 		_expect(f.action == "dash" and f.vel.x < 0.0, hero + ": a new dodge after the rest")
 

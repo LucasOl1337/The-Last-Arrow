@@ -84,7 +84,8 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 		jump_left -= 1
 		input.jump_held = true
 	input.move = move
-	if m.dash == R.DASH - 7 and m.dash_x != 0 and f.grounded and tune.reaction <= 23:
+	# A super jump out of a dodge along the floor.
+	if m.dash > 0 and m.dash_age == 7 and m.dash_x != 0 and f.grounded and tune.reaction <= 23:
 		_jump(input)
 		input.jump_held = true
 	if _dodge(world, f, m, input):
@@ -107,7 +108,8 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 	if elapsed < 165 or m.dash > 0:
 		return input
 	var rival: Dictionary = world.fighters[target]
-	if rival.invuln > 0.0:
+	# A dodging rival catches arrows: wait for its cooldown instead.
+	if rival.invuln > 0.0 or rival.action == "dash":
 		return input
 	var d := Maps.delta(f.pos, rival.pos)
 	var distance := d.length()
@@ -218,7 +220,7 @@ func _safe_bomb(f: Dictionary, dir: Vector2) -> bool:
 
 
 func _dodge(world: Dictionary, f: Dictionary, m: Dictionary, input: Dictionary) -> bool:
-	if m.melee > 0 or m.ult >= 0 or not m.air_dash or f.dash_cd > 0.0:
+	if m.melee > 0 or m.ult >= 0 or m.dash > 0 or f.dash_cd > 0.0:
 		watch = -1
 		return false
 	for a: Dictionary in world.arrows:
@@ -254,7 +256,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 		var gap := Maps.delta(f.pos, other.pos).length()
 		if not grid.clear_line(f.pos, other.pos):
 			gap += 165.0
-		if other.invuln > 0.0:
+		if other.invuln > 0.0 or other.action == "dash":
 			gap += 130.0
 		if gap < nearest:
 			nearest = gap
@@ -424,26 +426,38 @@ func _shun_curtain(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		# Dodge along a lane that ends clear of the curtain, upwards if none does.
 		var dir := move.normalized() if not move.is_zero_approx() else Vector2(f.facing, 0)
 		var speed: float = absf(dir.x) * stats.dash
-		# A dodge ends at no more than the run speed, then eases off in the air.
-		var travel := R.dash_travel(speed) + _glide(minf(speed, stats.run), R.AIR_DRAG)
+		# A dodge brakes to a stop by itself, so its reach is its whole travel.
+		var travel := R.dash_travel(speed)
 		if not _clear(x + signf(dir.x) * travel, f.half.x):
 			if _clear(x - signf(dir.x) * travel, f.half.x):
 				input.move = Vector2(-dir.x, dir.y)
 			else:
 				input.move = Vector2(0.0, 1.0 if dir.y > 0.5 else -1.0)
 	if input.get("jump", false):
-		# A dash jump launches along the dash or off a wall. In the air a
-		# press only matters at a wall, now or later from the jump buffer.
+		# A super jump launches along the dodge, a wall jump away from the
+		# wall. In the air a press only matters at a wall, now or later from
+		# the jump buffer.
 		var push := 0.0
-		if m.dash > 0 and m.dash_x != 0 and not m.boost:
-			var rebound: bool = m.wall == m.dash_x or grid.blocked(f.pos + Vector2(f.vel.x * R.DT, 0), f.half)
-			push = -m.dash_x if rebound else m.dash_x
+		# A super jump keeps the dodge's speed, so it carries much further.
+		var carry := 280.0
+		if m.dash > 0 and not m.dash_kick and m.wall != 0:
+			push = -m.wall
+		elif m.dash > 0 and not m.dash_kick and m.dash_x != 0:
+			push = m.dash_x
+			carry = maxf(carry, _glide(absf(f.vel.x), R.AIR_DRAG) + CURTAIN_ROOM)
+		elif m.dash == 0 and input.get("dash", false) and input.move.y <= 0.5:
+			# Jump and dodge pressed together: a super jump on the next tick.
+			# Against a wall it turns into a wall jump the other way.
+			push = signf(input.move.x) if input.move.x != 0.0 else float(f.facing)
+			if m.wall == push or grid.blocked(f.pos + Vector2(push * 4.0, 0), f.half):
+				push = -push
+			carry = maxf(carry, _glide(stats.dash * R.DASH_BURST, R.AIR_DRAG) + CURTAIN_ROOM)
 		elif not f.grounded and m.wall != 0:
 			push = -m.wall
 		elif not f.grounded and m.coyote == 0:
 			# A buffered press may kick off a wall either way: assume the worst.
 			push = -inward
-		if push * inward < 0.0 and room < 280.0:
+		if push * inward < 0.0 and room < carry:
 			input.jump = false
 	if input.get("ult", false) and f.hero == "mizu" and m.get("echo_armed", 0) <= 0:
 		var lunge: float = R.direction(input, "aim").x * stats.range

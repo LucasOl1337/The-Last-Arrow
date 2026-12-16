@@ -265,7 +265,7 @@ static func _transition(intent: Dictionary, previous: Dictionary) -> bool:
 	for key in EDGES:
 		if intent.get(key, false):
 			return true
-	for key in ["jump_held", "shoot_held", "cancel"]:
+	for key in ["jump_held", "shoot_held", "dash_held", "cancel"]:
 		if intent.get(key, false) != previous.get(key, false):
 			return true
 	return false
@@ -280,7 +280,7 @@ func send_input(intent: Dictionary) -> void:
 	_skip = not _skip
 	if _skip and not reliable:
 		return
-	_last_sent = {"shoot_held": intent.get("shoot_held", false),
+	_last_sent = {"shoot_held": intent.get("shoot_held", false), "dash_held": intent.get("dash_held", false),
 			"jump_held": intent.get("jump_held", false), "cancel": intent.get("cancel", false)}
 	_send(Protocol.INPUT, intent, reliable)
 
