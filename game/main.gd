@@ -141,6 +141,8 @@ func _pad_changed(_device: int, connected: bool) -> void:
 	if mode == "playing" and not _demo:
 		players.sync_devices(_known_pads)
 		var pads: Array = players.current_distribution().pads
+		if active_config.has("pads"):
+			active_config["pads"] = pads.duplicate()
 		if not pads.is_empty() and pads[0] >= 0:
 			menu.primary_pad = pads[0]
 		if not connected and players.lost_slot() >= 0:
@@ -308,6 +310,8 @@ func _command(action: String) -> void:
 		"again":
 			if role == LOCAL:
 				var config := active_config.duplicate(true)
+				if config.has("pads"):
+					config["pads"] = players.current_distribution().pads
 				if state.mode == "campaign":
 					config.stage = 1 if state.cleared else state.round
 				config.seed = randi()
@@ -378,8 +382,9 @@ func _start(options: Dictionary) -> void:
 	framing.reset()
 	field.transform = Transform2D.IDENTITY
 	field.show()
+	var bound_pads: Array = [] if role != LOCAL else options.get("pads", [])
 	players.setup(1 if role != LOCAL else options.humans, menu.prefs.layout, menu.primary_pad,
-			menu.combo, menu.prefs.pad_layout, menu.devices())
+			menu.combo, menu.prefs.pad_layout, menu.devices(), bound_pads)
 	players.set_mouse_active(not menu.using_pad)
 	_show_bindings()
 	mode = "playing"

@@ -167,6 +167,29 @@ func _solo_training() -> void:
 	_check(app.state.fighters[0].alive and app.state.phase == "playing", "Treino livre renasce automaticamente")
 	app._home()
 	await _draw_frame()
+	# With P2 column open on keyboard, confirming ONLY P1 still enters Treino livre solo.
+	await _tap(KEY_ENTER)
+	var p2_btn := _item_center("toggle_p2")
+	await _click(p2_btn.x, p2_btn.y)
+	_check(app.menu.config.humans == 2 and app.menu.config.bots == 0, "P2 opcional aberto no teclado")
+	var p0_rect: Rect2 = app.menu.items[app.menu.items.find_custom(func(it): return it.id == "p0")].rect
+	await _click(p0_rect.get_center().x, p0_rect.end.y - 10.0)
+	_check(app.menu.confirmed[0] and not app.menu.confirmed[1] and app.menu._is_solo_training(),
+			"Confirmar apenas P1 com P2 aberto já habilita Treino livre")
+	await _tap(KEY_F5)
+	_check(app.menu.page == "rules" and app.menu.config.humans == 1 and app.menu.config.bots == 0,
+			"F5 avança solo ignorando P2 não confirmado")
+	await _tap(KEY_ESCAPE)
+	_check(app.menu.page == "archers" and app.menu.config.humans == 2 and app.menu.confirmed[0],
+			"Voltar de Regras restaura coluna opcional de P2")
+	await _tap(KEY_F5)
+	await _tap(KEY_F5)
+	await _tap(KEY_F5)
+	_step(Rules.COUNTDOWN + 10)
+	_check(app.mode == "playing" and app.state.training and app.state.fighters.size() == 1,
+			"Inicia Treino livre solo com P2 não confirmado")
+	app._home()
+	await _draw_frame()
 
 
 func _match() -> void:

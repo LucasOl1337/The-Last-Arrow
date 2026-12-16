@@ -242,11 +242,17 @@ func set_layout(layout: String, pad_layout := "classic") -> void:
 
 
 func setup(count: int, layout: String, primary := -1, pads_only := false, pad_layout := "classic",
-		devices: Array = Input.get_connected_joypads()) -> void:
+		devices: Array = Input.get_connected_joypads(), explicit_pads: Array = []) -> void:
 	_layout = layout
 	_pad_layout = pad_layout
 	_pads_only = pads_only
-	_devices = distribution(count, devices, primary, pads_only).pads
+	if not explicit_pads.is_empty() and explicit_pads.size() == count:
+		var resolved: Array = []
+		for id in explicit_pads:
+			resolved.append(id if (id >= 0 and id in devices) else -1)
+		_devices = resolved
+	else:
+		_devices = distribution(count, devices, primary, pads_only).pads
 	_vacant.clear()
 	_last_lost = -1
 	_mouse_active = true

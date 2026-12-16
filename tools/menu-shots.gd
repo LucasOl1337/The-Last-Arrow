@@ -86,15 +86,15 @@ func _run() -> void:
 	menu.queue_redraw()
 	await _shot("02-opcoes-icones-ps")
 
-	# 3. Seleção lateral independente de arqueiros — 2 controles (P1 pronto, P2 escolhendo) (#19)
+	# 3. Seleção lateral com 2 controles: só P1 pronto, P2 opcional, botão já em Treino (#1)
 	_pads([PAD_PS, PAD_XB], "auto", true)
 	menu.config.merge({"humans": 2, "bots": 0, "map": "ice", "mode": "versus",
 			"characters": ["mizu", "storm", "mizu", "storm"]}, true)
 	_page("archers")
 	menu.confirmed = [true, false, false, false]
-	menu.focus = "p1"
+	menu.focus = "p0"
 	menu.queue_redraw()
-	await _shot("03-selecao-lateral-dois-controles")
+	await _shot("03-selecao-dois-controles-p1-pronto")
 
 	# 4. Estado "Falta 1 controle" + status exclusivo sem sobreposição com ícone Start (#10)
 	_pads([PAD_PS], "auto", true)

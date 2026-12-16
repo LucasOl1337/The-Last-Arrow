@@ -90,6 +90,14 @@ func _distribution() -> void:
 	_click(MOUSE_BUTTON_LEFT)
 	_key(KEY_SPACE)
 	_check(input.sample([], TARGET).is_empty(), "Assistir aos bots não recebe comandos")
+	# Explicit confirmed pads bind only the chosen physical controllers (skipping unconfirmed ones).
+	input.setup(1, "mouse", 6, true, "classic", [6, 11], [11])
+	_check(input.current_distribution().pads == [11] and input.pad_slot(11) == 0 and input.pad_slot(6) == -1,
+			"Vínculo explícito liga apenas o 2º controle confirmado")
+	input.setup(2, "mouse", 6, true, "classic", [6, 11, 9], [6, 9])
+	_check(input.current_distribution().pads == [6, 9] and input.pad_slot(6) == 0
+			and input.pad_slot(9) == 1 and input.pad_slot(11) == -1,
+			"Vínculo explícito liga P1 e P3 pulando controle intermediário não confirmado")
 
 
 func _keyboard() -> void:

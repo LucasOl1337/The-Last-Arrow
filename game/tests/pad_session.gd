@@ -148,6 +148,7 @@ func _run() -> void:
 	await _disconnect()
 	await _finish()
 	await _solo()
+	await _solo_with_two_pads()
 	await _four_pads()
 	app.free()
 	await create_timer(.4).timeout
@@ -575,6 +576,66 @@ func _solo() -> void:
 	await _taps([START, UP, YES, BACK], REPLACEMENT)
 	_check(app.menu.page == "confirm" and app.menu.focus == "back", "sair pelo controle com confirmação")
 	_connect_pad(XBOX, true)
+
+
+func _solo_with_two_pads() -> void:
+	# Exit confirm dialog back to title; now REPLACEMENT (P1) and XBOX (P2) are both connected.
+	var menu := app.menu
+	await _taps([BACK], REPLACEMENT)
+	_check(menu.page == "title" and menu.devices().size() == 2, "Volta ao título com 2 controles conectados")
+	# Case 1: Enter Versus with 2 pads; ONLY P1 confirms and presses Start -> solo training immediately!
+	await _taps([YES], REPLACEMENT)
+	_check(menu.page == "archers" and menu.config.humans == 2 and menu.config.bots == 0,
+			"Seleção abre com 2 controles conectados")
+	await _taps([YES], REPLACEMENT)
+	_check(menu.confirmed[0] and not menu.confirmed[1] and menu.page == "archers" and menu._is_solo_training(),
+			"P1 pronto com P2 opcional já habilita Treino livre")
+	await _frame("setup-two-pads-p1-only")
+	await _taps([START], REPLACEMENT)
+	_check(menu.page == "rules" and menu.config.humans == 1 and menu.config.bots == 0 and menu._is_solo_training(),
+			"Start com só P1 confirmado avança para Regras de Treino livre sem travar por P2")
+	# Backing out from rules to archers restores BOTH connected columns so P2 can still join.
+	await _taps([BACK], REPLACEMENT)
+	_check(menu.page == "archers" and menu.config.humans == 2 and menu.confirmed[0] and not menu.confirmed[1],
+			"Voltar de Regras restaura as duas colunas conectadas")
+	# Second press of A/X on already-confirmed P1 also advances solo training.
+	await _taps([YES], REPLACEMENT)
+	_check(menu.page == "rules" and menu.config.humans == 1, "2º aperto de A/X em P1 pronto também avança solo")
+	await _taps([START, START], REPLACEMENT)
+	_check(app.mode == "playing" and app.state.training and app.state.fighters.size() == 1
+			and app.players.pad_slot(REPLACEMENT) == 0 and app.players.pad_slot(XBOX) == -1,
+			"Treino solo inicia só com P1 mesmo com 2º controle conectado")
+	# Unconfirmed XBOX does not pause or interfere during solo training.
+	_press(START, XBOX)
+	_check(not menu.visible, "Controle não confirmado não pausa treino solo")
+	_connect_pad(XBOX, false)
+	_check(not menu.visible, "Desconectar controle não confirmado não pausa treino solo")
+	_connect_pad(XBOX, true)
+	await _taps([START, UP, YES], REPLACEMENT)
+	_check(app.mode == "home" and menu.page == "title", "Retorna ao título após treino solo com 2 controles")
+	# Case 2: Only P2 (XBOX) picks Storm & confirms (P1 unconfirmed) -> solo training bound to XBOX!
+	await _taps([YES], REPLACEMENT)
+	var before_p2: String = menu.config.characters[1]
+	await _taps([RIGHT, YES, START, START, START], XBOX)
+	_check(app.mode == "playing" and app.state.training and app.state.fighters.size() == 1
+			and app.state.fighters[0].hero == _other(before_p2)
+			and app.players.pad_slot(XBOX) == 0 and app.players.pad_slot(REPLACEMENT) == -1,
+			"Confirmar apenas P2 inicia treino solo vinculado exatamente ao controle e herói de P2")
+	await _taps([START, UP, YES], XBOX)
+	# Case 3: 3 controllers connected (REPLACEMENT, XBOX, THIRD); P1 and P3 confirm skipping P2!
+	_connect_pad(THIRD, true)
+	await _taps([YES], REPLACEMENT)
+	_check(menu.page == "archers" and menu.config.humans == 3, "Três controles conectados na seleção")
+	await _taps([YES], REPLACEMENT)
+	await _taps([YES], THIRD)
+	await _taps([START, START, START], REPLACEMENT)
+	_check(app.mode == "playing" and not app.state.training and app.state.fighters.size() == 2
+			and app.players.current_distribution().pads == [REPLACEMENT, THIRD]
+			and app.players.pad_slot(XBOX) == -1,
+			"P1 e P3 confirmados pulam P2 e vinculam os controles exatos")
+	await _taps([START, UP, YES, BACK], REPLACEMENT)
+	_connect_pad(THIRD, false)
+	_check(menu.page == "confirm", "Restaura estado de confirmação antes de _four_pads")
 
 
 func _four_pads() -> void:

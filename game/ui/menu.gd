@@ -18,11 +18,10 @@ const PAGE_FOCUS := {
 	"settings": "layout", "guide": "back", "pause": "continue", "result": "again",
 	"lan": "host", "waiting": "back", "confirm": "back", "credits": "back", "test_pad": "back",
 }
-## Landmarks on the 434×144 logical world map (tools/world_chart.py).
-const WORLD_ORIGIN := Vector2(23, 57)
-const ICE_NODE := Vector2(224, 34)
+## Landmarks on the full-screen 480×270 logical world map (1920×1080 art/ui/px/world_map.png).
+const ICE_NODE := Vector2(284, 72)
 const COOP_ROUTE := [
-	Vector2(72, 88), Vector2(174, 96), Vector2(286, 102), Vector2(356, 84), Vector2(224, 34),
+	Vector2(112, 156), Vector2(189, 148), Vector2(276, 174), Vector2(382, 150), Vector2(284, 72),
 ]
 signal command(action: String)
 var page := "title"
@@ -69,6 +68,7 @@ var _pose_start := 0.0
 var pad_check: PadCheck
 var seats := []
 var _settings_focus := ""
+var _archers_snapshot: Dictionary = {}
 
 
 func _ready() -> void:
@@ -113,7 +113,7 @@ func _pad_changed(id: int, connected: bool) -> void:
 		_pad_sticks.erase(id)
 	using_pad = combo or not ids.is_empty()
 	_stop_repeat()
-	if connected and not host_setup and page in ["archers", "rules", "world"] and ids.size() > config.humans and config.humans < 4:
+	if connected and not host_setup and page == "archers" and ids.size() > config.humans and config.humans < 4:
 		config.humans = clampi(ids.size(), 1, 4)
 		config.bots = 0 if config.mode == "campaign" else mini(config.bots, 4 - config.humans)
 	_refresh_pads()
@@ -138,8 +138,15 @@ func _refresh_pads() -> void:
 	var ids := devices()
 	_known_pads = ids.duplicate()
 	var old: Array = _distribution.get("pads", [])
-	_distribution = Players.distribution(config.humans, ids, primary_pad, combo)
-	if not host_setup:
+	var bound: Array = config.get("pads", [])
+	if not host_setup and page in ["rules", "world"] and bound.size() == config.humans:
+		var live_pads: Array = []
+		for pid in bound:
+			live_pads.append(pid if (pid < 0 or pid in ids) else -1)
+		_distribution = Players._describe(live_pads, combo)
+	else:
+		_distribution = Players.distribution(config.humans, ids, primary_pad, combo)
+	if not host_setup and page == "archers":
 		for i in confirmed.size():
 			if i >= config.humans:
 				confirmed[i] = false
@@ -163,8 +170,39 @@ func _refresh_pads() -> void:
 	queue_redraw()
 
 
+func _confirmed_slots() -> Array[int]:
+	var out: Array[int] = []
+	if host_setup:
+		for i in config.humans:
+			out.append(i)
+		return out
+	for i in config.humans:
+		if confirmed[i]:
+			out.append(i)
+	return out
+
+
+func _confirmed_count() -> int:
+	return _confirmed_slots().size()
+
+
+func _can_advance_archers() -> bool:
+	if host_setup:
+		return true
+	if _distribution.get("missing", 0) > 0:
+		return false
+	if config.humans == 0:
+		return config.bots >= 2
+	return _confirmed_count() > 0
+
+
 func _is_solo_training() -> bool:
-	return not host_setup and config.mode != "campaign" and config.humans == 1 and config.bots == 0
+	if host_setup or config.mode == "campaign" or config.bots != 0:
+		return false
+	if page == "archers":
+		var ready := _confirmed_count()
+		return ready == 1 or (ready == 0 and config.humans == 1)
+	return config.humans == 1
 
 
 func _all_confirmed() -> bool:
@@ -183,6 +221,55 @@ func _pending_slot() -> int:
 		if not confirmed[i]:
 			return i
 	return -1
+
+
+func _commit_archers() -> void:
+	var raw_pads: Array = _distribution.get("pads", [])
+	_archers_snapshot = {
+		"humans": config.humans,
+		"bots": config.bots,
+		"characters": config.characters.duplicate(),
+		"confirmed": confirmed.duplicate(),
+		"pads": raw_pads.duplicate(),
+	}
+	var slots := _confirmed_slots()
+	var next_chars: Array = []
+	var next_pads: Array = []
+	for s: int in slots:
+		next_chars.append(config.characters[s])
+		next_pads.append(raw_pads[s] if s < raw_pads.size() else -1)
+	for b in config.bots:
+		var idx: int = config.humans + b
+		if idx < config.characters.size():
+			next_chars.append(config.characters[idx])
+	while next_chars.size() < 4:
+		next_chars.append(DEFAULT_MATCH.characters[next_chars.size()])
+	config.humans = slots.size()
+	config.characters = next_chars
+	config["pads"] = next_pads
+	if config.mode == "headhunter" and config.humans == 1 and config.bots == 0:
+		config.mode = "versus"
+
+
+func _restore_archers() -> void:
+	if _archers_snapshot.is_empty():
+		config.erase("pads")
+		return
+	var saved_humans: int = _archers_snapshot.humans
+	var ids := devices()
+	if not ids.is_empty():
+		saved_humans = clampi(maxi(saved_humans, ids.size()), 1, 4)
+	config.humans = saved_humans
+	config.bots = 0 if config.mode == "campaign" else mini(config.bots, 4 - config.humans)
+	var restored_chars: Array = _archers_snapshot.characters.duplicate()
+	while restored_chars.size() < 4:
+		restored_chars.append(DEFAULT_MATCH.characters[restored_chars.size()])
+	config.characters = restored_chars
+	confirmed = _archers_snapshot.confirmed.duplicate()
+	if _archers_snapshot.has("pads"):
+		_distribution["pads"] = _archers_snapshot.pads.duplicate()
+	config.erase("pads")
+	_archers_snapshot = {}
 
 
 func _unlocked(hardcore: bool) -> int:
@@ -221,6 +308,8 @@ func _versus_setup() -> void:
 		if config.humans == 0 and config.bots < 2:
 			config.humans = 1
 	confirmed.fill(false)
+	_archers_snapshot = {}
+	config.erase("pads")
 	open("archers")
 
 
@@ -241,6 +330,8 @@ func _campaign_setup() -> void:
 	config.stage = _unlocked(config.hardcore)
 	config.map = "rift%d" % config.stage
 	confirmed.fill(false)
+	_archers_snapshot = {}
+	config.erase("pads")
 	open("archers")
 
 
@@ -260,6 +351,9 @@ func open(next: String, hint := "") -> void:
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
+	if next in ["title", "lan"]:
+		_archers_snapshot = {}
+		config.erase("pads")
 	if next in ["title", "lan"] and host_setup:
 		config.map = _map_before_net
 		config.humans = _total_before_net.x
@@ -321,6 +415,9 @@ func _draw() -> void:
 	px_space()
 	if page == "title":
 		_title()
+		return
+	if page == "world":
+		_world()
 		return
 	if page in ["pause", "result"] or (page in ["guide", "settings", "credits", "test_pad"] and previous == "pause"):
 		fill(0, 0, GRID.x, GRID.y, Color(.012, .037, .043, .72))
@@ -563,7 +660,8 @@ static func _column(i: int) -> Rect2:
 func _archers() -> void:
 	var coop: bool = config.mode == "campaign"
 	var count: int = config.humans + config.bots
-	var sub := "Cada controle controla a própria coluna. Entre sozinho para treinar."
+	var ready_count := _confirmed_count()
+	var sub := "Cada controle escolhe sua coluna. Controles extras são opcionais."
 	if coop:
 		sub = "As Cinco Fendas · De 1 a 4 arqueiros locais, sem fogo amigo."
 	elif host_setup:
@@ -576,14 +674,17 @@ func _archers() -> void:
 		var occupied := i < count
 		var human: bool = i < config.humans
 		var hot := focus == key
+		var missing_pad: bool = occupied and human and not host_setup and combo and i < _distribution.pads.size() and _distribution.pads[i] < 0
+		var optional_seat: bool = occupied and human and not host_setup and not missing_pad and not confirmed[i] and (ready_count > 0 or (config.humans >= 2 and i > 0))
 		var ink: Color = SLOT[i] if occupied else EDGE
-		var border := Color("8be8a8") if (occupied and human and confirmed[i]) else GOLD if hot else Color(ink, .65 if occupied else .35)
-		var fill_col := Color("123236f2") if hot else Color("081d22eb") if occupied else Color("051317c8")
+		var border := Color("8be8a8") if (occupied and human and confirmed[i]) else GOLD if hot else (Color(ink, .38) if optional_seat else Color(ink, .65 if occupied else .35))
+		var fill_col := Color("123236f2") if hot else (Color("06161bd6") if optional_seat else (Color("081d22eb") if occupied else Color("051317c8")))
 		box(r, fill_col, border, 2 if hot or (occupied and human and confirmed[i]) else 1,
 				Color(border, .25) if hot or (occupied and human and confirmed[i]) else CLEAR)
 		# Header strip
 		var tag := ("P%d" % (i + 1)) if human else ("BOT %d" % (i + 1)) if occupied else ("VAGA %d" % (i + 1))
-		fill(r.position.x + 2, r.position.y + 2, r.size.x - 4, 14, ink if occupied else Color("173136"))
+		var header_col := Color(ink, .72) if optional_seat else (ink if occupied else Color("173136"))
+		fill(r.position.x + 2, r.position.y + 2, r.size.x - 4, 14, header_col)
 		write(tag, r.position.x + 6, r.position.y + 12, DARK if occupied else MUTED)
 		var dev := "Livre"
 		if human:
@@ -610,18 +711,19 @@ func _archers() -> void:
 		var hero: String = config.characters[i]
 		# High-res 1080p splash portrait cropped cleanly to 92×66 inside the column.
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 19, 92, 66)
-		box(splash_rect.grow(1), INK, Color(ink, .55))
+		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
 		var tex: Texture2D = SPLASH[hero]
 		var src := Rect2(0, 12, 384, 276)
-		draw_texture_rect_region(tex, splash_rect, src)
+		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
+		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
 			var cy := splash_rect.get_center().y
 			box(Rect2(r.position.x + 7, cy - 6, 9, 13), Color("041216d8"), Color(GOLD, .45) if hot else CLEAR)
 			box(Rect2(r.end.x - 16, cy - 6, 9, 13), Color("041216d8"), Color(GOLD, .45) if hot else CLEAR)
-			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else PALE)
-			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else PALE)
-		write(HERO[hero][0], cx, r.position.y + 98, PALE, 1, CENTER)
-		write(HERO[hero][1], cx, r.position.y + 108, HERO[hero][3], 1, CENTER)
+			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else (MUTED if optional_seat else PALE))
+			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
+		write(HERO[hero][0], cx, r.position.y + 98, MUTED if optional_seat and not hot else PALE, 1, CENTER)
+		write(HERO[hero][1], cx, r.position.y + 108, Color(HERO[hero][3], .72) if optional_seat and not hot else HERO[hero][3], 1, CENTER)
 		# Status badge at the bottom of the column.
 		var badge := Rect2(r.position.x + 6, r.end.y - 20, r.size.x - 12, 15)
 		var state_label := "BOT"
@@ -632,16 +734,35 @@ func _archers() -> void:
 			badge_bg = Color("123e38")
 			badge_fg = Color("aff1b5")
 		elif human:
-			if confirmed[i]:
+			if missing_pad:
+				state_label = "Sem controle"
+				badge_bg = Color("2b1315")
+				badge_fg = RED
+			elif confirmed[i]:
 				state_label = "PRONTO"
 				badge_bg = Color("123e38")
 				badge_fg = Color("aff1b5")
+			elif optional_seat:
+				state_label = "Opcional · entrar"
+				badge_bg = Color("13272d")
+				badge_fg = PALE if hot else MUTED
 			else:
 				state_label = "Confirmar"
 				badge_bg = Color("362c22")
 				badge_fg = GOLD
-		box(badge, badge_bg, Color(badge_fg, .65))
-		write(state_label, cx, badge.position.y + 11, badge_fg, 1, CENTER)
+		box(badge, badge_bg, Color(badge_fg, .55 if optional_seat else .65))
+		if optional_seat and using_pad:
+			var slot_fam := family(_distribution.pads[i]) if i < _distribution.pads.size() and _distribution.pads[i] >= 0 else pad_family
+			var opt_text := "Opcional"
+			var iw := float(glyph_width("a"))
+			var gap := 4.0
+			var tw := _tv_width(opt_text)
+			var start_x := badge.get_center().x - (iw + gap + tw) * .5
+			var mid := badge.position.y + floorf(badge.size.y * .5)
+			pad_glyph("a", Vector2(start_x + iw * .5, mid), slot_fam)
+			_write_fit(opt_text, start_x + iw + gap, mid + 4, badge.size.x - iw - gap - 8.0, badge_fg)
+		else:
+			write(state_label, cx, badge.position.y + 11, badge_fg, 1, CENTER)
 	_present_archers()
 	# Exclusive status / guidance strip above footer (never overlaps buttons).
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
@@ -652,11 +773,28 @@ func _archers() -> void:
 			strip_text = _distribution.get("text", "")
 			strip_color = RED
 		elif _is_solo_training():
-			strip_text = "Treino livre · 1 jogador sem bots · Avance para treinar na Fortaleza de Gelo"
+			if config.humans >= 2 and ready_count == 1:
+				var who := _confirmed_slots()[0] + 1
+				strip_text = "Treino livre · P%d pronto · Outros controles são opcionais — avance já" % who
+			else:
+				strip_text = "Treino livre · 1 jogador sem bots · Avance para treinar na Fortaleza de Gelo"
 			strip_color = HINT
-		elif not _all_confirmed():
-			var pending := _pending_slot()
-			strip_text = "P%d escolhe o arqueiro na própria coluna e confirma" % (pending + 1)
+		elif _can_advance_archers() and not _all_confirmed():
+			if coop and ready_count == 1:
+				var who := _confirmed_slots()[0] + 1
+				strip_text = "Expedição solo · P%d pronto · Outros controles são opcionais — avance já" % who
+				strip_color = HINT
+			else:
+				var plural := "es" if ready_count > 1 else ""
+				var s_end := "s" if ready_count > 1 else ""
+				strip_text = "%d jogador%s pronto%s · Outros controles são opcionais — avance já" % [ready_count, plural, s_end]
+				strip_color = Color("aff1b5")
+		elif not _can_advance_archers():
+			if config.humans >= 2:
+				strip_text = "Confirme seu arqueiro para entrar · Outros controles são opcionais"
+			else:
+				var pending := _pending_slot()
+				strip_text = "P%d escolhe o arqueiro na própria coluna e confirma" % (pending + 1)
 			strip_color = PALE
 		else:
 			strip_text = "Todos prontos · Avance para as regras da partida"
@@ -670,7 +808,7 @@ func _archers() -> void:
 			tip_pairs.append(["y", "+ Bot"])
 			if config.bots > 0:
 				tip_pairs.append(["x", "- Bot"])
-		tip_pairs.append(["a", "Pronto" if not _all_confirmed() else "Avançar"])
+		tip_pairs.append(["a", "Avançar" if _can_advance_archers() else "Pronto"])
 		hints(tip_pairs, 90, 252, pad_family, LEFT)
 	elif not host_setup:
 		var bx := 88.0
@@ -783,70 +921,135 @@ func _rules() -> void:
 func _world() -> void:
 	var coop: bool = config.mode == "campaign"
 	var solo := _is_solo_training()
-	var sub := "As Cinco Fendas · Escolha uma fenda liberada no mapa-múndi." if coop else "Fortaleza de Gelo · Único destino ativo no momento."
-	_heading("Mapa-múndi", sub)
-	var map_rect := Rect2(WORLD_ORIGIN, Vector2(434, 144))
-	box(map_rect.grow(1), DARK, GOLD)
-	art(WORLD_MAP, WORLD_ORIGIN)
-	var pulse := sin(_clock * 4.5) * 1.5 if prefs.motion else 0.0
+	# Full-screen 16:9 TowerFall-style overworld map (1920×1080 native art).
+	draw_texture_rect(WORLD_MAP, Rect2(Vector2.ZERO, Vector2(GRID)), false)
+	if prefs.motion:
+		for i in 22:
+			var t := _clock
+			var sx := fposmod(190.0 + i * 29.3 + sin(t * .7 + i) * 7.0, 210.0) + 170.0
+			var sy := fposmod(i * 17.7 + t * (4.0 + i % 4 * 1.4), 112.0)
+			var a := .25 + .28 * sin(t * 2.1 + i * 1.3)
+			fill(sx, sy, 1, 1, Color("e6fbff", a))
+	var pulse := sin(_clock * 4.2) * 1.4 if prefs.motion else 0.0
+	# Compact floating TowerFall-style header plaque in the calm top-left ocean.
+	var mode_sub := "Co-op · As Cinco Fendas" if coop else ("Duelo em rede · Fortaleza de Gelo" if host_setup else ("Treino livre · Fortaleza de Gelo" if solo else "Versus · Fortaleza de Gelo"))
+	if coop and config.hardcore:
+		mode_sub += " · Hardcore"
+	var plaque_w := clampf(maxf(142.0, _tv_width(mode_sub) + 22.0), 142.0, 206.0)
+	var plaque := Rect2(14, 11, plaque_w, 30)
+	box(plaque.grow(1), Color("030d12a8"), Color(GOLD, .42), 2)
+	box(plaque, Color("06171fd8"), Color(GOLD, .78), 1, Color(GOLD, .28))
+	gem(Vector2(plaque.position.x + 8, plaque.position.y + 11), 2, GOLD)
+	write("MAPA-MÚNDI", plaque.position.x + 15, plaque.position.y + 15, PALE, 1, LEFT, CLEAR, INK)
+	write(mode_sub, plaque.position.x + 8, plaque.position.y + 26, HINT if solo or coop else MUTED, 1, LEFT, CLEAR, INK)
 	if coop:
 		var reached := _unlocked(config.hardcore)
 		var idx: int = clampi(config.stage - 1, 0, COOP_ROUTE.size() - 1)
-		for i in range(1, COOP_ROUTE.size()):
-			var a: Vector2 = WORLD_ORIGIN + COOP_ROUTE[i - 1]
-			var b: Vector2 = WORLD_ORIGIN + COOP_ROUTE[i]
-			var steps := ceili(a.distance_to(b) / 7.0)
-			for j in steps:
-				var pt := a.lerp(b, float(j) / steps).round()
-				disc(pt, 2, INK)
-				disc(pt, 1, GOLD if i < reached else MUTED)
-		for i in COOP_ROUTE.size():
-			var pos: Vector2 = WORLD_ORIGIN + COOP_ROUTE[i]
-			var selected := i == idx
-			var unlocked := i < reached
-			var tone := GOLD if selected else Color("b5ed7c") if unlocked else EDGE
-			if selected:
-				ring(pos, roundi(12 + pulse), INK)
-				ring(pos, roundi(11 + pulse), GOLD)
-				gem(pos + Vector2(0, -16 - roundf(pulse)), 3, GOLD)
-			disc(pos, 9, INK)
-			disc(pos, 8, tone)
-			disc(pos, 7, tone if selected else DARK)
-			write(str(i + 1), pos.x, pos.y + 4, DARK if selected else tone, 1, CENTER)
+		_draw_world_coop(reached, idx, pulse)
 		var stage_name: String = Campaign.NAMES["rift%d" % config.stage]
-		_row("stage", "Fase %d / %d" % [config.stage, reached], stage_name, Rect2(84, 206, 312, 21), 204)
+		# Floating nameplate near the selected rift node.
+		var sel_pos: Vector2 = COOP_ROUTE[idx]
+		var tag_txt := "%d · %s" % [idx + 1, stage_name]
+		var tag_w := clampf(_tv_width(tag_txt) + 22.0, 96.0, 152.0)
+		var tag_x := clampf(sel_pos.x - tag_w * .5, 16.0, 464.0 - tag_w)
+		var tag_y := sel_pos.y + 16.0 if sel_pos.y < 192.0 else sel_pos.y - 31.0
+		var tag_r := Rect2(tag_x, tag_y, tag_w, 15)
+		box(tag_r.grow(1), Color("030b0da8"), Color(GOLD, .45))
+		box(tag_r, Color("061820eb"), GOLD)
+		write(tag_txt, tag_r.get_center().x, tag_r.position.y + 11, PALE, 1, CENTER, CLEAR, INK)
+		# Compact floating bottom stage selector.
+		_row("stage", "Fase %d / %d" % [config.stage, reached], stage_name, Rect2(84, 238, 224, 20), 134)
 	else:
-		# Versus & LAN: Fortaleza de Gelo highlighted as the sole active destination.
-		var pos := WORLD_ORIGIN + ICE_NODE
-		ring(pos, roundi(15 + pulse), INK)
-		ring(pos, roundi(14 + pulse), GOLD)
-		ring(pos, 10, Color("84f0ff"))
-		gem(pos + Vector2(0, -19 - roundf(pulse)), 4, GOLD)
-		gem(pos + Vector2(0, -19 - roundf(pulse)), 2, PALE)
-		var tag_w := 116.0
-		var tag_r := Rect2(pos.x - tag_w * .5, pos.y + 18, tag_w, 15)
-		box(tag_r, Color("071c24ee"), GOLD)
-		write("FORTALEZA DE GELO", pos.x, tag_r.position.y + 11, PALE, 1, CENTER)
-		# Info bar under map
-		var bar := Rect2(23, 206, 434, 21)
-		box(bar, Color("092026eb"), Color(GOLD, .6))
-		write("DESTINO ATIVO", 32, 220, GOLD)
-		write("Fortaleza de Gelo", 122, 220, PALE)
-		write("7 salões congelados · Gelo e rachaduras", 448, 220, MUTED, 1, RIGHT)
+		# Versus & LAN: Fortaleza de Gelo highlighted directly on the northern citadel.
+		_draw_world_ice_beacon(ICE_NODE, pulse)
+		var tag_w := 124.0
+		var tag_r := Rect2(ICE_NODE.x - tag_w * .5, ICE_NODE.y + 19, tag_w, 15)
+		box(tag_r.grow(1), Color("030b0da8"), Color(GOLD, .45))
+		box(tag_r, Color("061820eb"), GOLD, 1, Color(GOLD, .3))
+		gem(Vector2(tag_r.position.x + 6, tag_r.get_center().y), 1, GOLD)
+		gem(Vector2(tag_r.end.x - 7, tag_r.get_center().y), 1, GOLD)
+		write("FORTALEZA DE GELO", tag_r.get_center().x, tag_r.position.y + 11, PALE, 1, CENTER, CLEAR, INK)
+		# Compact floating bottom destination pill.
+		var card := Rect2(84, 238, 224, 20)
+		box(card.grow(1), Color("030b0da4"), Color(GOLD, .35))
+		box(card, Color("06171fe2"), Color(GOLD, .68))
+		write("Fortaleza de Gelo", card.position.x + 8, card.position.y + 14, GOLD, 1, LEFT, CLEAR, INK)
+		write("7 salões congelados", card.end.x - 8, card.position.y + 14, TEXT, 1, RIGHT, CLEAR, INK)
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
 	var info: String = status if status else (str(_distribution.get("text", "")) if needs > 0 else "")
 	if info:
-		write(info, 240, 234, RED, 1, CENTER)
-	_button("back", "Voltar", Rect2(23, 239, 64, 19))
-	if not info:
-		if using_pad:
-			var pairs := [["dpad", "Escolher fenda"]] if coop else [["a", "Entrar na arena"]]
-			hints(pairs, 200, 252, pad_family, CENTER)
-		else:
-			var center_tip := "Setas · Escolher fenda" if coop else "Enter · Entrar na arena"
-			write(center_tip, 200, 252, PALE, 1, CENTER)
+		var err_w := clampf(_tv_width(info) + 24.0, 140.0, 360.0)
+		var err_r := Rect2(240.0 - err_w * .5, 218, err_w, 15)
+		box(err_r, Color("200c0ee8"), RED)
+		write(info, 240, err_r.position.y + 11, RED, 1, CENTER)
+	_button("back", "Voltar", Rect2(14, 238, 62, 20))
 	var go_text := "Falta 1 controle" if needs == 1 else ("Faltam %d controles" % needs if needs > 1 else ("Criar sala" if host_setup else ("Treinar" if solo else ("Assistir" if config.humans == 0 else "Começar"))))
-	_button("go", go_text, Rect2(315, 238, 142, 21), true, false, "menu")
+	_button("go", go_text, Rect2(316, 237, 150, 22), true, false, "menu")
+
+
+## Crisp 1080p animated beacon highlighting Fortaleza de Gelo on the full-screen map.
+func _draw_world_ice_beacon(center: Vector2, pulse: float) -> void:
+	var s := float(TV_DENSITY)
+	var p := center * s
+	var pr := pulse * s
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (PX / s))
+	draw_circle(p, 74.0 + pr, Color("84f0ff22"), true)
+	draw_arc(p, 58.0 + pr, 0.0, TAU, 64, Color("030b0de0"), 11.0, true)
+	draw_arc(p, 58.0 + pr, 0.0, TAU, 64, GOLD, 5.5, true)
+	draw_arc(p, 42.0, 0.0, TAU, 48, Color("030b0db8"), 6.0, true)
+	draw_arc(p, 42.0, 0.0, TAU, 48, Color("84f0ff"), 3.5, true)
+	for angle: float in [0.0, PI * .5, PI, PI * 1.5]:
+		var dir := Vector2.from_angle(angle)
+		draw_line(p + dir * (48.0 + pr), p + dir * (66.0 + pr), Color("030b0de0"), 8.0, true)
+		draw_line(p + dir * (49.0 + pr), p + dir * (65.0 + pr), PALE, 3.5, true)
+	var tip := p + Vector2(0.0, -76.0 - pr)
+	var outer := PackedVector2Array([tip + Vector2(0, -18), tip + Vector2(14, 0), tip + Vector2(0, 18), tip + Vector2(-14, 0)])
+	var inner := PackedVector2Array([tip + Vector2(0, -13), tip + Vector2(10, 0), tip + Vector2(0, 13), tip + Vector2(-10, 0)])
+	var gleam := PackedVector2Array([tip + Vector2(0, -7), tip + Vector2(5, 0), tip + Vector2(0, 7), tip + Vector2(-5, 0)])
+	draw_colored_polygon(outer, Color("030b0de8"))
+	draw_colored_polygon(inner, GOLD)
+	draw_colored_polygon(gleam, PALE)
+	px_space()
+
+
+## Crisp 1080p Co-op route and five numbered rift medallions on the full-screen map.
+func _draw_world_coop(reached: int, idx: int, pulse: float) -> void:
+	var s := float(TV_DENSITY)
+	var pr := pulse * s
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (PX / s))
+	# Dotted route connecting the five geographical landmarks.
+	for i in range(1, COOP_ROUTE.size()):
+		var a: Vector2 = COOP_ROUTE[i - 1] * s
+		var b: Vector2 = COOP_ROUTE[i] * s
+		var dist := a.distance_to(b)
+		var steps := maxi(2, ceili(dist / 36.0))
+		var col := GOLD if i < reached else Color("9db4b2")
+		for j in range(1, steps):
+			var pt := a.lerp(b, float(j) / steps)
+			if pt.distance_to(a) < 48.0 or pt.distance_to(b) < 48.0:
+				continue
+			draw_circle(pt, 8.0, Color("030b0de0"), true)
+			draw_circle(pt, 4.5, col, true)
+	# Five stage medallions.
+	for i in COOP_ROUTE.size():
+		var p: Vector2 = COOP_ROUTE[i] * s
+		var selected := i == idx
+		var unlocked := i < reached
+		var tone := GOLD if selected else Color("b5ed7c") if unlocked else Color("7c9b94")
+		if selected:
+			draw_circle(p, 64.0 + pr, Color("ffd78328"), true)
+			draw_arc(p, 49.0 + pr, 0.0, TAU, 56, Color("030b0de0"), 9.5, true)
+			draw_arc(p, 49.0 + pr, 0.0, TAU, 56, GOLD, 4.5, true)
+			var tip := p + Vector2(0.0, -64.0 - pr)
+			var outer := PackedVector2Array([tip + Vector2(0, -14), tip + Vector2(11, 0), tip + Vector2(0, 14), tip + Vector2(-11, 0)])
+			var inner := PackedVector2Array([tip + Vector2(0, -10), tip + Vector2(7.5, 0), tip + Vector2(0, 10), tip + Vector2(-7.5, 0)])
+			draw_colored_polygon(outer, Color("030b0de8"))
+			draw_colored_polygon(inner, GOLD)
+		draw_circle(p, 38.0, Color("030b0de8"), true)
+		draw_circle(p, 33.0, tone, true)
+		draw_circle(p, 27.5, tone if selected else Color("081b21"), true)
+		_glyph_text(str(i + 1), p, 34, DARK if selected else tone)
+	px_space()
 
 
 func _settings() -> void:
@@ -1226,7 +1429,7 @@ func _confirm_archer(slot: int) -> void:
 			status = ""
 			command.emit("accept")
 			queue_redraw()
-		elif _all_confirmed():
+		elif _can_advance_archers():
 			_activate("go")
 	else:
 		config.characters[slot] = _cycle(HEROES, config.characters[slot], 1)
@@ -1243,7 +1446,10 @@ func _back() -> void:
 		"credits", "test_pad": open("settings")
 		"waiting": command.emit("cancel_network")
 		"archers": open("lan" if host_setup else "title")
-		"rules": open("archers")
+		"rules":
+			if not host_setup:
+				_restore_archers()
+			open("archers")
 		"world": open("rules")
 		"result": command.emit("home")
 		_: open("title")
@@ -1266,12 +1472,15 @@ func _activate(id: String) -> void:
 				status = "Conecte os controles ou reduza os jogadores."
 				queue_redraw()
 			elif page == "archers":
-				if not _all_confirmed():
+				if not _can_advance_archers():
 					var missing := _pending_slot()
-					status = "P%d ainda não confirmou o arqueiro." % (missing + 1)
-					_set_focus("p%d" % missing)
+					status = "Confirme pelo menos 1 arqueiro para avançar."
+					if missing >= 0:
+						_set_focus("p%d" % missing)
 					queue_redraw()
 				else:
+					if not host_setup:
+						_commit_archers()
 					open("rules")
 			elif page == "rules":
 				open("world")
@@ -1633,12 +1842,7 @@ func _archer_pad_action(device_id: int, action: String) -> bool:
 				return true
 			if not confirmed[slot]:
 				confirmed[slot] = true
-			if _all_confirmed():
-				_activate("go")
-			else:
-				var missing := _pending_slot()
-				status = "Aguardando P%d confirmar." % (missing + 1)
-				queue_redraw()
+			_activate("go")
 			return true
 	return false
 
