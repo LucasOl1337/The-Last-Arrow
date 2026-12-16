@@ -202,8 +202,8 @@ func _jump() -> void:
 			if y - f.pos.y > top:
 				top = y - f.pos.y
 				apex = i + 1
-		# Every layout asks for a jump onto a ledge four tiles up.
-		_expect(top > 4.1 * Maps.TILE and top < 5.0 * Maps.TILE, hero + ": full jump of %.2f tiles" % (top / Maps.TILE))
+		# Proportional jump clears 3-tile ledges cleanly; 4-tile gaps reward wall-jump or upward dodge.
+		_expect(top > 3.1 * Maps.TILE and top < 3.8 * Maps.TILE, hero + ": full jump of %.2f tiles" % (top / Maps.TILE))
 		_expect(apex < 55, hero + ": the top comes quickly (%d ticks)" % apex)
 		a = _arena(hero, 1425.0)
 		f = a.state.fighters[0]

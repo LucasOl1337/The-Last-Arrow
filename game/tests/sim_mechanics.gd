@@ -323,14 +323,14 @@ func _abilities() -> void:
 	_expect(_event(a, "ult").get("kind") == "mizu" and a.state.echoes.size() == 1, "Mizu telegraphs echo")
 	_expect(_wait_for(a, "kill", 30).get("cause") == "mizu", "Mizu lunge")
 	a = _arena()
-	a.state.fighters[1].pos.x = 345
+	a.state.fighters[1].pos.x = 450
 	a.step([ULT])
 	_run(a, R.ECHO_DELAY - 1)
-	_expect(is_equal_approx(a.state.fighters[0].pos.x, 232.0) and a.state.fighters[1].alive,
-			"lunge travels 132 px, no premature echo")
+	_expect(is_equal_approx(a.state.fighters[0].pos.x, 340.0) and a.state.fighters[1].alive,
+			"lunge travels 240 px, no premature echo")
 	a.step([])
-	_expect(_event(a, "echo").get("actor") == 0, "echo departs at 0.5s")
-	_expect(_wait_for(a, "kill", 26).get("cause") == "echo", "shadow follows original lane")
+	_expect(_event(a, "echo").get("actor") == 0, "echo departs at 0.35s")
+	_expect(_wait_for(a, "kill", R.ECHO_TRAVEL).get("cause") == "echo", "shadow follows original lane")
 	a = _arena("storm")
 	a.state.fighters[1].pos.x = 240
 	a.step([ULT])
@@ -787,23 +787,74 @@ func _recording_fixes() -> void:
 	_run(a, 20)
 	_expect(a.state.arrows.size() == 1 and absf(a.state.arrows[0].pos.y - start_y) < 3.0
 			and not a.state.arrows[0].stuck, "level shot stays level for its first stretch")
-	# Holding more dodge buttons makes the dodge longer.
-	var reach := []
-	for buttons in [1, 2, 4]:
-		a = _arena()
-		var f: Dictionary = a.state.fighters[0]
-		# Open floor to the right of x = 1150 and across the seam.
-		f.pos = Vector2(1150, 768)
-		a.state.fighters[1].pos = Vector2(800, 168)
-		var input := {"dash": true, "move": Vector2.RIGHT}
-		for n in range(2, buttons + 1):
-			input["dash_%d" % n] = true
-		a.step([input])
-		var from: float = f.pos.x
-		for tick in 60:
-			a.step([])
-		reach.append(fposmod(f.pos.x - from, Maps.WIDTH))
-	_expect(reach[1] > reach[0] + 40.0 and reach[2] > reach[1] + 80.0, "more dodge buttons, longer dodge %s" % [reach])
+	# Holding more dodge buttons stretches the dodge clearly (~2.5x with all 4).
+	for hero: String in R.ROSTER:
+		var reach := []
+		for buttons in [1, 2, 3, 4]:
+			a = _arena(hero)
+			var f: Dictionary = a.state.fighters[0]
+			# Open floor to the right of x = 1150 and across the seam.
+			f.pos = Vector2(1150, 768)
+			a.state.fighters[1].pos = Vector2(800, 168)
+			var input := {"dash": true, "move": Vector2.RIGHT}
+			for n in range(2, buttons + 1):
+				input["dash_%d" % n] = true
+			a.step([input])
+			var from: float = f.pos.x
+			for tick in 90:
+				a.step([])
+			reach.append(fposmod(f.pos.x - from, Maps.WIDTH))
+		_expect(reach[1] > reach[0] + 60.0 and reach[2] > reach[1] + 70.0 and reach[3] > reach[2] + 80.0,
+				hero + ": progressive dodge stretch across 1..4 triggers %s" % [reach])
+		var ratio: float = reach[3] / reach[0]
+		_expect(ratio >= 2.35 and ratio <= 2.65,
+				hero + ": 4 triggers reach ~2.5x single dodge (%.2fx: %.0f vs %.0f)" % [ratio, reach[3], reach[0]])
+	# Staggered 4-trigger chord (bumpers then analog triggers) stretches instead of self-cancelling.
+	a = _arena("mizu")
+	var chord_f: Dictionary = a.state.fighters[0]
+	chord_f.pos = Vector2(1150, 768)
+	a.state.fighters[1].pos = Vector2(800, 168)
+	var chord_from: float = chord_f.pos.x
+	a.step([{"dash": true, "move": Vector2.RIGHT}])
+	for tick in range(1, 90):
+		var frame_in := {}
+		if tick == 3:
+			frame_in = {"dash": true, "dash_2": true}
+		elif tick == 7:
+			frame_in = {"dash": true, "dash_2": true, "dash_3": true}
+		elif tick == 11:
+			frame_in = {"dash": true, "dash_2": true, "dash_3": true, "dash_4": true}
+		a.step([frame_in])
+	var staggered := fposmod(chord_f.pos.x - chord_from, Maps.WIDTH)
+	_expect(staggered > 480.0, "staggered 4-trigger chord stretches instead of cancelling (%.0f)" % staggered)
+	# A late 4th trigger after DASH_CHORD while still adding to the chord must not cancel the dash.
+	a = _arena("mizu")
+	var late_f: Dictionary = a.state.fighters[0]
+	late_f.pos = Vector2(1150, 768)
+	a.state.fighters[1].pos = Vector2(800, 168)
+	a.step([{"dash": true, "dash_2": true, "dash_3": true, "move": Vector2.RIGHT}])
+	_run(a, R.DASH_CHORD)
+	a.step([{"dash": true, "dash_2": true, "dash_3": true, "dash_4": true}])
+	_expect(late_f.action == "dash", "late 4th trigger never self-cancels an active chord")
+	# Proportional jump height (#12): clears 3-tile ledges on Ice Fortress without dash.
+	var ice_jump := Arena.new()
+	ice_jump.setup({"humans": 2, "bots": 0, "characters": ["mizu", "storm"], "map": "ice_hall", "seed": 7})
+	_run(ice_jump, R.COUNTDOWN)
+	for slot in [0, 1]:
+		var jf: Dictionary = ice_jump.state.fighters[slot]
+		# Open column x = 300 on ice_hall floor (y = 800, clear above).
+		jf.pos = Vector2(300, 800 - R.HALF.y)
+		jf.vel = Vector2.ZERO
+		jf.grounded = true
+		var jump_y: float = jf.pos.y
+		var peak := 0.0
+		for tick in 80:
+			var ins := [{}, {}]
+			ins[slot] = {"jump": tick == 0, "jump_held": true}
+			ice_jump.step(ins)
+			peak = maxf(peak, jump_y - jf.pos.y)
+		_expect(peak >= 3.1 * Maps.TILE and peak <= 3.8 * Maps.TILE,
+				"%s proportional jump clears 3-tile ledges (%.2f tiles)" % [jf.hero, peak / Maps.TILE])
 	# Only the first R.DASH ticks of a long dodge catch arrows.
 	a = _arena()
 	var runner: Dictionary = a.state.fighters[0]
