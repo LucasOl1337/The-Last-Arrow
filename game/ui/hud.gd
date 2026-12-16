@@ -149,7 +149,7 @@ func _draw() -> void:
 		_campaign()
 	elif state.phase == "countdown":
 		var value := ceili(state.remaining * 3.0 / (Rules.COUNTDOWN * Rules.DT))
-		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
+		var chapter := "TREINO LIVRE" if state.get("training", false) else ("CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round)
 		write(chapter, 240, 104, GOLD, 2, CENTER, INK)
 		_big(str(value), 240, 146, PALE, 4)
 		if state.round == 1 and pad_family and not families.is_empty():
@@ -160,7 +160,9 @@ func _draw() -> void:
 		var caption: String = MAPS[state.map]
 		if LEVEL_NAMES.has(state.get("level", "")):
 			caption += "   ·   " + LEVEL_NAMES[state.level]
-		if Rules.curtain(state.mode, state.phase, state.remaining) > 0:
+		if state.get("training", false):
+			caption = "Treino livre   ·   " + caption
+		elif Rules.curtain(state.mode, state.phase, state.remaining) > 0:
 			caption = "A cortina está fechando"
 		if not _last.is_empty() and _last.until > _time:
 			var target: String = HERO[state.fighters[_last.target].hero][0]
@@ -362,12 +364,17 @@ func _campaign_panel(accent: Color) -> void:
 
 func _clock_strip() -> void:
 	_taken.append(CLOCK)
+	var alpha := .32 if _busy(CLOCK) else 1.0
+	if state.get("training", false):
+		box(CLOCK, Color(DARK, .9 * alpha), Color(HINT, .7 * alpha))
+		tiny("TREINO", 240, 8, Color(HINT, alpha), CENTER)
+		write("LIVRE", 240, 18, Color(PALE, alpha), 1, CENTER)
+		return
 	var remaining := ceili(state.remaining) if state.phase == "playing" else (120 if state.mode == "headhunter" else 90)
 	var clock := "%d:%02d" % [floori(remaining / 60.0), remaining % 60]
 	var title: String = MODES[state.mode].to_upper()
 	if state.mode != "headhunter":
 		title += " / %d" % state.target
-	var alpha := .32 if _busy(CLOCK) else 1.0
 	box(CLOCK, Color(DARK, .9 * alpha), Color(GOLD, .7 * alpha))
 	tiny(title, 240, 8, Color(GOLD, alpha), CENTER)
 	var shown := clock if state.phase in ["countdown", "playing"] else "FIM"
@@ -402,7 +409,7 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
 	tiny(HERO[f.hero][0], x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
-	if state.mode != "campaign":
+	if state.mode != "campaign" and not state.get("training", false):
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
 		var note := "Volta após a onda" if state.mode == "campaign" else "Eliminado"

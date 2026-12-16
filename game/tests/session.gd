@@ -57,6 +57,13 @@ func _click(x: float, y: float) -> void:
 	await _draw_frame()
 
 
+func _item_center(id: String) -> Vector2:
+	for item in app.menu.items:
+		if item.id == id:
+			return item.rect.get_center()
+	return Vector2.ZERO
+
+
 func _step(n: int) -> void:
 	for i in n:
 		app._physics_process(Rules.DT)
@@ -78,6 +85,7 @@ func _run() -> void:
 	app.set_process(false)
 	await _draw_frame()
 	await _menus()
+	await _solo_training()
 	await _match()
 	await _camera()
 	await _cursor()
@@ -92,13 +100,24 @@ func _run() -> void:
 
 
 func _menus() -> void:
-	_check(app.mode == "home" and app.menu.focus == "play", "Tela de título")
+	_check(app.mode == "home" and app.menu.focus == "versus", "Tela inicial destaca Versus")
+	await _pad(JOY_BUTTON_DPAD_RIGHT)
+	_check(app.menu.focus == "coop", "Direita destaca Co-op")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
+	_check(app.menu.focus == "settings", "Descer de Co-op leva a Opções na mesma coluna")
 	await _pad(JOY_BUTTON_DPAD_UP)
-	_check(app.menu.focus == "quit", "Navegação circular")
-	await _pad(JOY_BUTTON_DPAD_UP)
+	_check(app.menu.focus == "coop", "Subir de Opções volta para Co-op")
+	await _pad(JOY_BUTTON_DPAD_DOWN)
 	await _pad(JOY_BUTTON_A)
 	_check(app.menu.page == "settings", "Opções pelo controle")
 	_check(app.menu.prefs.layout == "mouse" and app.menu.focus == "pad_layout", "Teclado e mouse por padrão no PC")
+	# 2D directional navigation from Voltar goes straight up to the last row (#4).
+	app.menu._set_focus("back")
+	await _draw_frame()
+	await _tap(KEY_UP)
+	_check(app.menu.focus == "names", "Subir de Voltar em Opções sobe para a última linha")
+	await _tap(KEY_DOWN)
+	_check(app.menu.focus == "back" or app.menu.focus == "test_pad", "Descer retorna ao rodapé")
 	await _click(961, 205)
 	_check(app.menu.prefs.layout == "platform", "Clique na seta esquerda do valor")
 	await _click(1251, 205)
@@ -114,25 +133,61 @@ func _menus() -> void:
 	_check(Preferences.read().layout == "mouse" and Preferences.read().muted, "Preferências persistentes")
 	await _tap(KEY_F10)
 	await _tap(KEY_ESCAPE)
+	_check(app.menu.page == "title" and app.menu.focus == "versus", "Volta ao título focando Versus")
+
+
+func _solo_training() -> void:
 	await _tap(KEY_ENTER)
-	_check(app.menu.page == "setup" and app.menu.focus == "go", "Preparação rápida")
-	await _tap(KEY_UP)
+	_check(app.menu.page == "archers" and app.menu.focus == "p0" and app.menu.config.map == "ice",
+			"Versus abre seleção lateral com Fortaleza de Gelo padrão")
+	_check(app.menu.config.humans == 1 and app.menu.config.bots == 0, "Entrada solo com 1 humano e 0 bots")
+	await _tap(KEY_RIGHT)
+	_check(app.menu.config.characters[0] == "storm", "Alternar arqueiro lateralmente")
+	await _tap(KEY_LEFT)
+	_check(app.menu.config.characters[0] == "mizu", "Retornar para Mizu")
 	await _tap(KEY_ENTER)
-	_check(app.menu.page == "guide", "Guia antes da partida")
+	_check(app.menu.confirmed[0], "Confirmar P1 na coluna")
+	await _tap(KEY_ENTER)
+	_check(app.menu.page == "rules", "Avançar dos arqueiros para Regras da partida")
+	var guide_pos := _item_center("guide")
+	await _click(guide_pos.x, guide_pos.y)
+	_check(app.menu.page == "guide", "Guia a partir de Regras")
 	await _pad(JOY_BUTTON_B)
-	_check(app.menu.page == "setup" and app.menu.focus == "go", "Volta do guia")
-	await _click(648, 606)
-	_check(app.menu.config.humans == 2 and app.menu.config.bots == 0, "Dois humanos no mesmo teclado")
-	await _click(1493, 316)
-	_check(app.menu.config.characters[0] == "storm", "Trocar arqueiro")
-	await _click(1432, 316)
-	_check(app.menu.config.characters[0] == "mizu", "Retornar arqueiro")
+	_check(app.menu.page == "rules" and app.menu.focus == "go", "Volta do guia para Regras")
+	await _tap(KEY_ENTER)
+	_check(app.menu.page == "world" and app.menu.config.map == "ice", "Mapa-múndi foca Fortaleza de Gelo")
+	await _tap(KEY_ENTER)
+	_step(Rules.COUNTDOWN + 60)
+	_check(app.mode == "playing" and app.state.phase == "playing" and app.state.training
+			and app.state.fighters.size() == 1 and app.state.map == "ice",
+			"Treino livre inicia sozinho na Fortaleza de Gelo sem encerrar rodada")
+	# Self-elimination in training automatically respawns P1.
+	app.state.fighters[0].alive = false
+	_step(Rules.RESPAWN + 3)
+	_check(app.state.fighters[0].alive and app.state.phase == "playing", "Treino livre renasce automaticamente")
+	app._home()
+	await _draw_frame()
 
 
 func _match() -> void:
+	await _tap(KEY_ENTER)
+	_check(app.menu.page == "archers", "Abrir seleção para duelo local")
+	var p2_pos := _item_center("toggle_p2")
+	await _click(p2_pos.x, p2_pos.y)
+	_check(app.menu.config.humans == 2 and app.menu.config.bots == 0, "Dois humanos no mesmo teclado")
+	# Confirm both archers via click on badges and advance through rules -> world -> start.
+	for id in ["p0", "p1"]:
+		var r: Rect2 = app.menu.items[app.menu.items.find_custom(func(it): return it.id == id)].rect
+		await _click(r.get_center().x, r.end.y - 10.0)
+	_check(app.menu.confirmed[0] and app.menu.confirmed[1], "Ambos confirmados na seleção lateral")
+	await _tap(KEY_F5)
+	_check(app.menu.page == "rules", "F5 avança para Regras")
+	await _tap(KEY_F5)
+	_check(app.menu.page == "world", "F5 avança para Mapa-múndi")
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 20)
-	_check(app.mode == "playing" and app.state.phase == "playing" and not app.menu.visible, "F5 inicia")
+	_check(app.mode == "playing" and app.state.phase == "playing" and not app.menu.visible and app.state.map == "ice",
+			"F5 inicia partida na Fortaleza de Gelo")
 	await _tap(KEY_C)
 	_step(2)
 	_check(app.hud.view == Transform2D.IDENTITY, "Sofá mantém a arena inteira")
@@ -260,11 +315,17 @@ func _results() -> void:
 func _campaign() -> void:
 	app.menu.config.humans = 1
 	app.menu.config.bots = 1
-	await _tap(KEY_DOWN)
+	await _tap(KEY_RIGHT)
 	await _tap(KEY_ENTER)
-	_check(app.menu.config.mode == "campaign" and app.menu.config.bots == 0, "Campanha sem bots")
+	_check(app.menu.page == "archers" and app.menu.config.mode == "campaign" and app.menu.config.bots == 0,
+			"Co-op abre seleção sem bots")
+	await _tap(KEY_ENTER)
+	await _tap(KEY_F5)
+	_check(app.menu.page == "rules", "Co-op avança para Regras")
 	app.menu._adjust("mode", 1)
 	_check(app.menu.config.hardcore, "Alternar para Hardcore")
+	await _tap(KEY_F5)
+	_check(app.menu.page == "world" and app.menu.config.map == "rift1", "Mapa-múndi do Co-op mostra as Fendas")
 	await _tap(KEY_F5)
 	_step(Rules.COUNTDOWN + 2)
 	_check(app.state.map == "rift1" and app.state.fighters.size() == 1, "Campanha solo")
@@ -288,11 +349,13 @@ func _campaign() -> void:
 func _lan_setup() -> void:
 	app.menu.config.humans = 1
 	app.menu.config.bots = 3
-	await _tap(KEY_DOWN)
-	await _tap(KEY_DOWN)
+	var lan_pos := _item_center("lan")
+	await _click(lan_pos.x, lan_pos.y)
+	_check(app.menu.page == "lan", "Abrir Duelo em rede")
 	await _tap(KEY_ENTER)
-	await _tap(KEY_ENTER)
-	_check(app.menu.host_setup and app.menu.config.humans == 2 and app.menu.config.bots == 0, "Sala com dois humanos")
+	_check(app.menu.page == "archers" and app.menu.host_setup and app.menu.config.humans == 2
+			and app.menu.config.bots == 0 and app.menu.config.map == "ice",
+			"Sala LAN com dois humanos e Fortaleza de Gelo")
 	await _tap(KEY_ESCAPE)
 	_check(app.menu.page == "lan" and app.menu.config.humans == 1 and app.menu.config.bots == 3, "Restaurar a seleção local")
 	await _tap(KEY_DOWN)

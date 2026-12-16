@@ -89,6 +89,8 @@ def save(image: Image.Image, name: str) -> None:
 def portraits() -> None:
 	for hero in HEROES:
 		source = Image.open(SOURCE / f"portrait_{hero}.jpg").convert("RGB")
+		# High-res splash portrait for the side-by-side character selection cards.
+		save(punch(source, 1.06, 1.06), f"px/splash_{hero}.png")
 		x, y, side = FACES[hero]
 		# A gentle median pass cleans painted grain while preserving eyes and contours at 2x.
 		face = punch(source.crop((x, y, x + side, y + side)).filter(ImageFilter.MedianFilter(3)), 1.18, 1.16)
