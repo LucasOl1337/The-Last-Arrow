@@ -22,22 +22,45 @@ const ACCENTS := {
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
 const SHADE := Color(0.02, 0.04, 0.07)
-## A dodge leaves a short trail of fading copies of the archer's own frame: one
-## every TRAIL_EVERY seconds, each fading out over TRAIL_LIFE from TRAIL_ALPHA.
-const TRAIL_EVERY := 0.03
-const TRAIL_LIFE := 0.10
-const TRAIL_ALPHA := 0.35
-## Above all it leaves pixel motes in the player's colour, tinted by the hero, where
-## it passed: SPARK_DENSITY motes per arena unit at full dodge speed, fewer as the
-## dodge slows, so the trail shows the burst and the fade. They stay in place,
-## drift a little and blink out after SPARK_LIFE seconds. A dodge also sprays
-## SPARK_PUFF motes backward at its launch and pops SPARK_POP in a ring when it is
-## cut short by a cancel or a dash jump. None of it depends on the hero's frames.
-const SPARK_DENSITY := 0.34
-const SPARK_LIFE := Vector2(0.35, 0.6)
-const SPARK_PUFF := 16
+## A dodge leaves the "rastro leve" behind the body, in the hero's own colour
+## (DASH_TINTS, one place for every hero):
+## - GHOST_STEPS: flat silhouettes of the archer's frame at those simulation steps,
+##   starting at GHOST_ALPHA and losing GHOST_FADE per 60 fps frame, left where they
+##   were born.
+## - MOTES: strong pixel squares emitted on each of the first 60 fps frames of the
+##   dodge (one entry per frame), MOTE_WHITE_SHARE of them near white, the rest the
+##   lightened hero colour, all with a 1-texel dark edge. They are born behind the
+##   body, drift against the dodge, never fall and blink in their last MOTE_BLINK
+##   frames. Sizes, spread and drift are in sprite texels, so they keep the same
+##   proportion to the archer as in the approved preview.
+## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
+const DASH_TINTS := {
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"),
+}
+const FPS := 60.0
+const GHOST_STEPS := [8, 20]
+const GHOST_ALPHA := 0.3
+const GHOST_FADE := 0.04
+const GHOST_MIN := 0.05
+const MOTES := [7, 7, 7, 7, 7, 5, 5, 5, 5, 5, 3, 3, 3, 3, 3]
+const MOTE_SIZES := [3, 4, 4]
+const MOTE_WHITE := Color8(240, 252, 255)
+const MOTE_WHITE_SHARE := 0.4
+const MOTE_LIFE := Vector2i(18, 36)
+const MOTE_BLINK := 4
+## Birth point: the body centre moved back by this share of the sprite's width
+## (and of its height on the vertical axis), spread MOTE_ALONG texels along the
+## dodge and MOTE_SIDE of the sprite's height across it.
+const MOTE_BACK := 0.3
+const MOTE_ALONG := 8.0
+const MOTE_SIDE := 0.35
+## Drift: this share of the archer's velocity backward, plus up to MOTE_JITTER
+## texels per second on each axis.
+const MOTE_DRAG := 0.08
+const MOTE_JITTER := 15.0
+## Arena units per sprite texel.
+const TEXEL := PixelScreen.UNIT / Art.DENSITY
 const SPARK_POP := 10
-const SPARK_HERO_TINT := 0.3
 
 var _state: Dictionary = {}
 var _clock := 0.0
@@ -45,12 +68,17 @@ var _final_since := -1.0
 # Canvas transform to device pixels and the local length of one sprite texel.
 var _device := Transform2D.IDENTITY
 var _texel := PixelScreen.UNIT
-# Fighter id -> recent dodge copies: feet, frame, flip, angle, pivot height, time.
-var _trails := {}
-# Pixel motes: position, velocity, birth, life, size in texels and colour.
+# Flat silhouettes left by dodges: feet, frame, flip, angle, pivot height, hero, birth.
+var _ghosts: Array = []
+# Rastro leve motes: position, velocity, birth, life in frames, size in texels, colours.
+var _motes: Array = []
+# Small pixel motes of a cut-short dodge: position, velocity, birth, life, size, colour.
 var _sparks: Array = []
-# Fighter id -> the dodge being drawn: last body centre, direction, start time.
+# Fighter id -> the dodge being drawn: start time, last frame emitted, ghosts left,
+# direction and heading.
 var _dodges := {}
+# Texture instance id -> white silhouette of the same atlas, built on first use.
+var _flats := {}
 var _rng := RandomNumberGenerator.new()
 ## Isolated Modo Dev options (used only when rendering the Cavaleiro Negro prototype).
 var dev_opts: Dictionary = {}
@@ -64,7 +92,8 @@ func reset() -> void:
 	_state = {}
 	_clock = 0.0
 	_final_since = -1.0
-	_trails = {}
+	_ghosts = []
+	_motes = []
 	_sparks = []
 	_dodges = {}
 	_rng.seed = 7
@@ -90,14 +119,20 @@ func _draw() -> void:
 		_shadow(f)
 	for e: Dictionary in _state.echoes:
 		_echo(e)
+	var looks: Array = []
 	for f: Dictionary in _state.fighters:
-		_track_dodge(f)
+		var look := _look(f)
+		looks.append(look)
+		_track_dodge(f, look)
+	# The rastro leve stays behind every archer.
+	_draw_ghosts()
+	_draw_motes()
 	_draw_sparks()
-	_draw_trails()
 	for alive: bool in [false, true]:
-		for f: Dictionary in _state.fighters:
-			if f.alive == alive:
-				_fighter(f)
+		for i in _state.fighters.size():
+			var f: Dictionary = _state.fighters[i]
+			if f.alive == alive and not looks[i].is_empty():
+				_fighter(f, looks[i])
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -269,7 +304,8 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 	return seq[clampi(frame, 0, seq.size() - 1)]
 
 
-func _fighter(f: Dictionary) -> void:
+## What a fighter shows this frame: frame, flip, turn and fade. Empty once gone.
+func _look(f: Dictionary) -> Dictionary:
 	var age: float = f.anim
 	if _final_since >= 0.0:
 		age += _clock - _final_since
@@ -277,7 +313,7 @@ func _fighter(f: Dictionary) -> void:
 	# Fallen archers fade in four flat steps.
 	var alpha := 1.0 if f.alive else ceilf((1.0 - smoothstep(0.72, 1.1, age)) * 4.0) / 4.0
 	if alpha <= 0.0:
-		return
+		return {}
 	var t := _elapsed(f, action, age)
 	if action in ["melee", "dash", "shoot", "ult"] and t >= 1.0:
 		action = "idle"
@@ -295,22 +331,29 @@ func _fighter(f: Dictionary) -> void:
 	var clips := _clips_for(id)
 	var frame := _pose(f, action, t, left, clips)
 	var flip: bool = left and not clips.has("idle_left")
+	# A dodge turns the whole frame toward where it goes, so the motion drawn
+	# behind the archer always trails along the path, up, down or diagonal.
+	var angle := dash_angle(f, left) if action == "dash" and f.alive else 0.0
+	if action == "dash" and f.alive and f.vel.length() < 1.0:
+		# Pinned under a ceiling or against a wall, keep the last heading.
+		angle = _dodges.get(f.id, {}).get("angle", angle)
+	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha}
+
+
+func _fighter(f: Dictionary, look: Dictionary) -> void:
+	var action: String = look.action
+	var t: float = look.t
+	var frame: Array = look.frame
+	var flip: bool = look.flip
+	var angle: float = look.angle
+	var id: String = f.hero
 	# Crouch poses are authored at low height with natural proportions — never squash vertically.
 	var squash := 1.0
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
 	var tex: Texture2D = _texture_for(id)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if (id == "knight" and dev_opts.get("style", "pixel") == "25d") else CanvasItem.TEXTURE_FILTER_NEAREST
-	var fade := Color(1, 1, 1, alpha)
-	# A dodge turns the whole frame toward where it goes, so the motion drawn
-	# behind the archer always trails along the path, up, down or diagonal.
-	var angle := dash_angle(f, left) if action == "dash" and f.alive else 0.0
-	if action == "dash" and f.alive:
-		# Pinned under a ceiling or against a wall, keep the last heading.
-		var trail: Array = _trails.get(f.id, [])
-		if f.vel.length() < 1.0 and not trail.is_empty():
-			angle = trail[-1].angle
-		_remember(f, frame, flip, angle)
+	var fade := Color(1, 1, 1, look.alpha)
 	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
 	# player and hero, including new ones. The rim mask stays off: a second edge made
 	# the outline 2 px thick. Players are told apart by the HUD and name tags.
@@ -349,102 +392,164 @@ static func dash_angle(f: Dictionary, left: bool) -> float:
 	return angle
 
 
-func _remember(f: Dictionary, frame: Array, flip: bool, angle: float) -> void:
-	var trail: Array = _trails.get(f.id, [])
-	if not trail.is_empty() and _clock - trail[-1].time < TRAIL_EVERY:
-		return
-	trail.append({"feet": f.pos + Vector2(0, f.half.y), "frame": frame, "flip": flip,
-			"angle": angle, "lift": f.half.y, "time": _clock, "hero": f.hero})
-	_trails[f.id] = trail
+## The hero's own colour for the rastro leve. New heroes add one entry to DASH_TINTS;
+## until then they fall back to their accent.
+static func dash_tint(hero: String) -> Color:
+	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 
-## Fading copies behind dodging archers, oldest first, so the newest sits on top.
-func _draw_trails() -> void:
-	for id: int in _trails.keys():
-		var trail: Array = _trails[id].filter(func(c: Dictionary) -> bool:
-			return _clock >= c.time and _clock - c.time < TRAIL_LIFE)
-		if trail.is_empty():
-			_trails.erase(id)
-			continue
-		_trails[id] = trail
-		# The copy taken this very frame sits under the archer; skip it.
-		for c: Dictionary in trail:
-			var age: float = _clock - c.time
-			if age <= 0.0:
-				continue
-			var tone: Color = ACCENTS[c.hero].lerp(Color.WHITE, 0.35)
-			tone.a = snappedf(TRAIL_ALPHA * (1.0 - age / TRAIL_LIFE), 0.05)
-			for feet: Vector2 in _wraps(c.feet):
-				_sprite(_texture_for(c.hero), c.frame, _snap(feet), c.flip, 1.0, Color.TRANSPARENT,
-						tone, c.angle, c.lift)
-	draw_set_transform(Vector2.ZERO)
+## The lightened hero colour of most motes: each channel halfway to white.
+static func dash_light(hero: String) -> Color:
+	var c := dash_tint(hero)
+	return Color8(mini(255, c.r8 / 2 + 128), mini(255, c.g8 / 2 + 128), mini(255, c.b8 / 2 + 128))
 
 
-## Colour of the motes a fighter leaves: the player's slot colour, tinted by the
-## hero's own accent so two heroes of the same player still differ a little.
-static func spark_color(f: Dictionary) -> Color:
-	return SLOTS[f.id].lerp(ACCENTS.get(f.hero, Color.WHITE), SPARK_HERO_TINT).lightened(0.15)
+## The dark edge around each mote: the hero colour at a quarter.
+static func dash_edge(hero: String) -> Color:
+	var c := dash_tint(hero)
+	return Color8(c.r8 / 4, c.g8 / 4, c.b8 / 4)
 
 
-## Starts, feeds and ends the motes of each fighter's dodge.
-func _track_dodge(f: Dictionary) -> void:
-	var dodging: bool = f.alive and f.action == "dash" and _state.get("phase") != "matchover"
-	var centre: Vector2 = f.pos
-	var tone := spark_color(f)
+## Starts, feeds and ends the rastro leve of each fighter's dodge. Everything is
+## keyed to the dodge's own age, so the same dodge leaves the same trail at any
+## frame rate: a mote batch per 60 fps frame and a silhouette at each GHOST_STEPS.
+func _track_dodge(f: Dictionary, look: Dictionary) -> void:
+	var dodging: bool = f.alive and f.action == "dash" and _state.get("phase") != "matchover" \
+			and not look.is_empty() and look.action == "dash"
 	var seen: Dictionary = _dodges.get(f.id, {})
 	if not dodging:
 		if not seen.is_empty():
 			_dodges.erase(f.id)
 			# Ended well before its time: a cancel or a dash jump cut it short.
 			if f.alive and _clock - seen.start < R.DASH * R.DT - 0.05 and _clock >= seen.start:
-				_pop(seen.last, tone)
+				_pop(seen.centre, dash_light(f.hero))
 		return
+	var age: float = f.anim
+	var start := _clock - age
 	var v: Vector2 = f.vel
-	if seen.is_empty() or _clock < seen.start:
-		var dir := v.normalized() if v.length() > 1.0 else Vector2(f.facing, 0)
-		seen = {"last": centre, "dir": dir, "start": _clock}
-		_puff(centre + Vector2(0, f.half.y * 0.6), dir, tone)
-	var step := Maps.delta(seen.last, centre)
-	if step.length() > 120.0:
-		step = Vector2.ZERO
-	var top: float = R.HEROES.get(f.hero, {}).get("dash", 1000.0) * R.DASH_BURST
-	var pace := clampf(v.length() / top, 0.0, 1.0)
-	var wanted := step.length() * SPARK_DENSITY * (0.35 + 0.65 * pace)
-	var count := int(wanted) + (1 if _rng.randf() < wanted - floorf(wanted) else 0)
-	var side := Vector2(-seen.dir.y, seen.dir.x)
-	for i in count:
-		var at: Vector2 = seen.last + step * _rng.randf() + side * _rng.randf_range(-12.0, 12.0) \
-				+ Vector2(0, _rng.randf_range(-f.half.y * 0.6, f.half.y * 0.5))
-		var drift: Vector2 = -seen.dir * _rng.randf_range(10.0, 45.0) + side * _rng.randf_range(-14.0, 14.0)
-		_spark(at, drift, tone.lerp(Color.WHITE, 0.6) if _rng.randf() < 0.3 else tone,
-				2 if _rng.randf() < 0.45 else 1)
-	seen.last = centre
+	# A younger dodge than the one on record is a new one (or a rewound replay).
+	if seen.is_empty() or _clock < seen.start or age < seen.age - 0.001:
+		seen = {"start": start, "frame": -1, "ghosts": 0, "angle": look.angle,
+				"dir": v.normalized() if v.length() > 1.0 else Vector2(f.facing, 0)}
+	seen.age = age
 	if v.length() > 1.0:
 		seen.dir = v.normalized()
+	seen.angle = look.angle
+	var size := _body(f)
+	var centre: Vector2 = f.pos + Vector2(0, f.half.y - size.y * 0.5).rotated(look.angle)
+	seen.centre = centre
+	var steps := age * R.HZ + 0.001
+	while seen.ghosts < GHOST_STEPS.size() and steps >= GHOST_STEPS[seen.ghosts]:
+		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
+				"angle": look.angle, "lift": f.half.y, "hero": f.hero,
+				"born": _clock - (age - GHOST_STEPS[seen.ghosts] * R.DT)})
+		seen.ghosts += 1
+	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
+	for k in range(seen.frame + 1, now + 1):
+		# Frames missed by a slow display are emitted where the archer was then.
+		var back := (now - k) / FPS
+		_emit(f.hero, centre - v * back, v, seen.dir, size, _clock - maxf(age - k / FPS, 0.0), MOTES[k])
+	seen.frame = maxi(seen.frame, now)
 	_dodges[f.id] = seen
 
 
-func _spark(at: Vector2, velocity: Vector2, tone: Color, size: int, life := -1.0) -> void:
-	if life < 0.0:
-		life = _rng.randf_range(SPARK_LIFE.x, SPARK_LIFE.y)
+## Size in arena units of the hero's standing frame, the body the trail sits behind.
+## The dodge frames are wider only because of the motion drawn into them.
+func _body(f: Dictionary) -> Vector2:
+	var stand: Array = _clips_for(f.hero).idle[0]
+	return Vector2(stand[2], stand[3]) * TEXEL
+
+
+## A batch of motes behind the body, against the motion.
+func _emit(hero: String, centre: Vector2, v: Vector2, dir: Vector2, size: Vector2, born: float,
+		count: int) -> void:
+	# The larger axis of the motion counts whole, as in the approved preview, so a
+	# diagonal moves the birth point back on both axes.
+	var lead := maxf(absf(dir.x), absf(dir.y))
+	var away := dir / lead if lead > 0.0 else Vector2.ZERO
+	var origin := centre - Vector2(away.x * size.x, away.y * size.y) * MOTE_BACK
+	var side := dir.orthogonal()
+	var light := dash_light(hero)
+	var edge := dash_edge(hero)
+	for i in count:
+		var at := origin + dir * _rng.randf_range(-MOTE_ALONG, MOTE_ALONG) * TEXEL \
+				+ side * _rng.randf_range(-MOTE_SIDE, MOTE_SIDE) * size.y
+		var drift := -v * MOTE_DRAG + Vector2(_rng.randf_range(-MOTE_JITTER, MOTE_JITTER),
+				_rng.randf_range(-MOTE_JITTER, MOTE_JITTER)) * TEXEL
+		var life := _rng.randi_range(MOTE_LIFE.x, MOTE_LIFE.y)
+		var white := _rng.randf() < MOTE_WHITE_SHARE
+		_motes.append({"pos": Maps.wrap_pos(at), "vel": drift, "born": born, "life": life,
+				"size": MOTE_SIZES[_rng.randi() % MOTE_SIZES.size()],
+				"tone": MOTE_WHITE if white else light, "edge": edge})
+
+
+## Flat silhouettes in the hero colour, fading in steps of one 60 fps frame.
+func _draw_ghosts() -> void:
+	_ghosts = _ghosts.filter(func(g: Dictionary) -> bool:
+		return _clock >= g.born and _ghost_alpha(g) > GHOST_MIN)
+	for g: Dictionary in _ghosts:
+		var tone := Color(dash_tint(g.hero), _ghost_alpha(g))
+		var tex := _flat(_texture_for(g.hero))
+		for feet: Vector2 in _wraps(g.feet):
+			_sprite(tex, g.frame, _snap(feet), g.flip, 1.0, Color.TRANSPARENT, tone, g.angle, g.lift)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _ghost_alpha(g: Dictionary) -> float:
+	return GHOST_ALPHA - GHOST_FADE * floorf((_clock - g.born) * FPS + 0.001)
+
+
+## Motes drift in a straight line and blink, one frame on and one off, at the end.
+func _draw_motes() -> void:
+	_motes = _motes.filter(func(m: Dictionary) -> bool:
+		return _clock >= m.born and m.life - _mote_frame(m) - 1 > 0)
+	var texel := _texel / Art.DENSITY
+	for m: Dictionary in _motes:
+		var left: int = m.life - _mote_frame(m) - 1
+		if left <= MOTE_BLINK and left % 2 == 1:
+			continue
+		var at: Vector2 = m.pos + m.vel * (_clock - m.born + 1.0 / FPS)
+		var side: float = m.size * texel
+		for p: Vector2 in _wraps(at):
+			var corner := _snap(p)
+			draw_rect(Rect2(corner - Vector2.ONE * texel, Vector2.ONE * (side + 2.0 * texel)), m.edge)
+			draw_rect(Rect2(corner, Vector2.ONE * side), m.tone)
+
+
+func _mote_frame(m: Dictionary) -> int:
+	return int((_clock - m.born) * FPS + 0.001)
+
+
+## A white copy of an atlas with the same shapes, so a modulate paints a flat
+## silhouette. Falls back to the atlas itself where its pixels cannot be read.
+func _flat(tex: Texture2D) -> Texture2D:
+	var key := tex.get_instance_id()
+	if not _flats.has(key):
+		var image := tex.get_image()
+		if image == null or image.is_empty():
+			_flats[key] = tex
+			return tex
+		if image.is_compressed():
+			image.decompress()
+		image.convert(Image.FORMAT_RGBA8)
+		var white := Image.create_empty(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+		white.fill(Color.WHITE)
+		var out := Image.create_empty(image.get_width(), image.get_height(), false, Image.FORMAT_RGBA8)
+		out.blit_rect_mask(white, image, Rect2i(Vector2i.ZERO, image.get_size()), Vector2i.ZERO)
+		_flats[key] = ImageTexture.create_from_image(out)
+	return _flats[key]
+
+
+func _spark(at: Vector2, velocity: Vector2, tone: Color, size: int, life: float) -> void:
 	_sparks.append({"pos": Maps.wrap_pos(at), "vel": velocity, "born": _clock, "life": life,
 			"size": size, "tone": tone})
-
-
-## Motes sprayed backward at the launch, wider and quicker than the trail.
-func _puff(at: Vector2, dir: Vector2, tone: Color) -> void:
-	for i in SPARK_PUFF:
-		var spray := (-dir).rotated(_rng.randf_range(-0.9, 0.9)) * _rng.randf_range(60.0, 170.0)
-		_spark(at, spray, tone.lerp(Color.WHITE, 0.3) if i % 3 == 0 else tone, 2 if i % 4 == 0 else 1,
-				_rng.randf_range(0.2, 0.35))
 
 
 ## A small ring of motes where a dodge was cut short.
 func _pop(at: Vector2, tone: Color) -> void:
 	for i in SPARK_POP:
 		var out := Vector2.RIGHT.rotated(TAU * i / SPARK_POP + _rng.randf_range(-0.2, 0.2))
-		_spark(at, out * _rng.randf_range(90.0, 140.0), tone.lerp(Color.WHITE, 0.55), 1,
-				_rng.randf_range(0.18, 0.28))
+		_spark(at, out * _rng.randf_range(90.0, 140.0), tone, 1, _rng.randf_range(0.18, 0.28))
 
 
 ## Motes slow down quickly, then blink out in their last third.
