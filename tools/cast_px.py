@@ -2,7 +2,8 @@
 """Bake the archers as HD 2x (+20%) pixel art on the 1920x1080 arena canvas.
 
 Reads the large sheets from tools/cast.mjs (game/art/cast + game/render/cast_atlas.gd)
-plus the custom HD source clips from tools/cast_src/ (manifest.json: idle, walk, crouch, wall),
+plus the custom HD source clips from tools/cast_src/ (manifest.json: idle, walk, crouch, wall
+and the dodge per heading imported by tools/cast_dash.py, which replaces the old "dash"),
 and writes game/art/cast_px/<hero>.png and game/art/cast_px/atlas.gd.
 Each sheet holds the colors above a matching 1 px rim mask.
 
