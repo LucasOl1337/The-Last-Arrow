@@ -199,7 +199,17 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool) -> Array:
 			var stats: Dictionary = R.HEROES[id]
 			var split: float = float(stats.impact) / stats.ult
 			var impact: int = IMPACT_FRAME[id]
-			if t < split:
+			if id == "mizu":
+				# Clean blade-lunge poses; the Corte do Eco trail is drawn by effects.gd.
+				key = "melee"
+				var lunge_end: float = float(stats.impact + R.LUNGE) / stats.ult
+				if t < split:
+					frame = 0
+				elif t < lunge_end:
+					frame = 1 if t < split + (lunge_end - split) * 0.55 else 2
+				else:
+					frame = clips.melee.size() - 1
+			elif t < split:
 				frame = int(t / split * impact)
 			else:
 				frame = impact + int((t - split) / (1.0 - split) * (clips.ult.size() - impact))
@@ -267,7 +277,7 @@ func _fighter(f: Dictionary) -> void:
 	for feet: Vector2 in _wraps(f.pos + Vector2(0, f.half.y)):
 		var at := _snap(feet) + wall_shift
 		# Mizu and Storm dash frames already include their motion trails.
-		if action == "ult":
+		if action == "ult" and id != "mizu":
 			_aura(at, f, t, accent)
 		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
@@ -496,7 +506,7 @@ func _echo(e: Dictionary) -> void:
 	var ready: bool = e.delay <= 0.0
 	var ratio := clampf((age - R.ECHO_DELAY * R.DT) / (R.ECHO_TRAVEL * R.DT), 0.0, 1.0)
 	var clips: Dictionary = Art.CLIPS.mizu
-	var frames: Array = clips["ult_left" if left else "ult"] if ready else clips["idle_left" if left else "idle"]
+	var frames: Array = clips["melee_left" if left else "melee"] if ready else clips["idle_left" if left else "idle"]
 	var frame: Array = frames[1 if ratio < 0.5 else 2] if ready else frames[0]
 	# The echo brightens in steps while it waits, then holds.
 	var wait: float = 1.0 - e.delay / (R.ECHO_DELAY * R.DT)
