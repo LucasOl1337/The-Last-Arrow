@@ -14,7 +14,7 @@ Acesse pelas **Regras** ou pela **Pausa**. Selecione o participante, personagem,
 
 **Comparar animações** abre duas escolhas independentes que não alteram a partida. Cima/baixo navega, esquerda/direita ajusta A, B, ação, ritmo ou quadro. Mover o quadro pausa os dois lados na mesma fase. Retome em Ritmo. Ações sem arte são indicadas no painel correspondente.
 
-Durante o combate: R3 avança o mapa, L3 ou Tab alterna os dois últimos destinos, Share/View ou 7 alterna a faixa. 1 a 4 selecionam as fases da Cidade, N e O alternam para os dois acabamentos do salão. No menu, Tab continua navegando. Start ou Esc pausa.
+Durante o combate: R3 avança o mapa, L3 percorre o elenco do jogador e Tab faz o mesmo para P1, Share/View ou 7 alterna a faixa. 1 a 4 selecionam as fases da Cidade, N e O alternam para os dois acabamentos do salão. No menu, Tab continua navegando. Start ou Esc pausa.
 
 ## Mapa-múndi
 

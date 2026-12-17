@@ -670,9 +670,10 @@ func _try_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			return true
 		_dev_pad_held[btn_key] = true
 		var now := Time.get_ticks_msec()
-		if now - int(_dev_pad_last_ms.get(event.button_index, -10000)) < DEV_PAD_DEBOUNCE_MS:
+		var debounce_key := btn_key if event.button_index == JOY_BUTTON_LEFT_STICK else str(event.button_index)
+		if now - int(_dev_pad_last_ms.get(debounce_key, -10000)) < DEV_PAD_DEBOUNCE_MS:
 			return true
-		_dev_pad_last_ms[event.button_index] = now
+		_dev_pad_last_ms[debounce_key] = now
 	return _handle_dev_shortcut(event, key, pad)
 
 
@@ -690,16 +691,14 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", choice)
 				changed = true
 			KEY_TAB:
-				menu.dev_opts = DevMode.swap(menu.dev_opts)
-				changed = true
+				return _next_dev_pick(0)
 
 			KEY_7:
 				menu.dev_opts.show_banner = not menu.dev_opts.get("show_banner", true)
 				changed = true
 	elif pad:
 		if event.button_index == JOY_BUTTON_LEFT_STICK:
-			menu.dev_opts = DevMode.swap(menu.dev_opts)
-			changed = true
+			return _next_dev_pick(maxi(0, players.pad_slot(event.device)))
 		elif event.button_index == JOY_BUTTON_RIGHT_STICK:
 			menu.dev_opts = DevMode.cycle(menu.dev_opts, "map_mode", 1)
 			changed = true
@@ -715,6 +714,22 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 				hud.notify_player(DevMode.MAP_LABELS[menu.dev_opts.map_mode])
 	return changed
 
+
+func _next_dev_pick(slot: int) -> bool:
+	if slot >= active_config.humans:
+		return false
+	var roster := DevMode.DEV_ROSTER
+	var pick: String = roster[(roster.find(menu.dev_opts.picks[slot]) + 1) % roster.size()]
+	var hero := DevMode.base_hero(pick)
+	menu.config.characters[slot] = pick
+	menu.dev_opts.picks[slot] = pick
+	active_config.characters[slot] = hero
+	arena.switch_dev_hero(slot, hero)
+	replay.reset()
+	_apply_dev_visuals()
+	hud.notify_player(DevMode.label(pick))
+	audio.play("navigate")
+	return true
 
 func _advance_replay(dt: float) -> void:
 	var frame := replay.advance(dt)

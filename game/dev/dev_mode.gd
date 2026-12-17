@@ -73,8 +73,8 @@ static func for_slot(opts: Dictionary, slot: int) -> Dictionary:
 
 static func hints(pad: bool) -> String:
 	if pad:
-		return "[R3] Próximo mapa · [L3] Mapa A/B · [Share/View] Faixa · [Start] Pausa"
-	return "[1–4] Eclipse · [N/O] Gelo · [Tab] Mapa A/B · [7] Faixa · [Esc] Pausa"
+		return "[L3] Próximo personagem · [R3] Próximo mapa · [Share/View] Faixa · [Start] Pausa"
+	return "[1–4] Eclipse · [N/O] Gelo · [Tab] Próximo personagem · [7] Faixa · [Esc] Pausa"
 
 
 

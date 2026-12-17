@@ -210,6 +210,21 @@ func _crumble() -> void:
 				"pos": (Vector2(cell) + Vector2(0.5, 0.5)) * Maps.TILE})
 
 
+func switch_dev_hero(slot: int, hero: String) -> void:
+	var f: Dictionary = state.fighters[slot]
+	if f.hero == hero:
+		return
+	f.hero = hero
+	f.berserk = 0.0
+	f.berserk_lock = 0.0
+	f.berserk_armor = 0
+	_runtime[slot] = Motion.fresh()
+	if f.alive:
+		f.action = "idle"
+		f.anim = 0.0
+		f.charging = false
+		f.ult_cd = 0.0
+
 func _spawn(f: Dictionary, feet: Vector2) -> void:
 	var center := feet - Vector2(0, R.HALF.y)
 	var facing := 1 if center.x < Maps.WIDTH * 0.5 else -1
