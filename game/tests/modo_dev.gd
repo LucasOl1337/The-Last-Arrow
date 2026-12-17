@@ -52,7 +52,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16"] and DevMode.knight_density(opts) == 2.0, "Acabamentos do Cavaleiro e duas corridas da Orla")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16", "grifo"] and DevMode.knight_density(opts) == 2.0, "Grifo fecha o ciclo sem deslocar os outros desenhos")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -306,6 +306,10 @@ func _test_modo_dev_flow() -> void:
 	await process_frame
 	_check(app.menu.page == "rules" and app.menu.dev_mode, "Avança para as regras do Dev")
 	_check(app.menu.config.map == "eclipse_1", "Dev inicia nas Muralhas")
+	app.menu._adjust("dev_knight", -1)
+	_check(app.menu.dev_opts.knight_pipeline == "grifo" and app.menu.config.characters[0] == "knight", "Esquerda em Ferro seleciona Grifo sem trocar de personagem")
+	_check(DevMode.portrait(app.menu.dev_opts) == load("res://dev/ui/grifo.png"), "Retrato próprio do Grifo")
+	app.menu._adjust("dev_knight", 1)
 	app.menu._adjust("dev_map", 1)
 	_check(app.menu.config.map == "eclipse_3", "Regras alteram a geometria de entrada para Rosácea")
 	app.menu._activate("compare")
@@ -375,7 +379,11 @@ func _test_modo_dev_flow() -> void:
 	press.button_index = JOY_BUTTON_BACK
 	app._handle_dev_shortcut(press, false, true)
 	app._handle_dev_shortcut(press, false, true)
-	_check(app.menu.dev_opts.knight_pipeline == "ferro", "Share percorre as duas Orlas e retorna a Ferro")
+	_check(app.hud.knight_name == "Grifo" and app.state == before, "Share passa da Orla articulada para Grifo sem alterar a partida")
+	_check(app.cast._clips_for("knight") == DevMode.GRIFO, "Grifo usa o próprio atlas no combate")
+	_check(app.cast._texture_for("knight", "shoot") == load("res://dev/cast/knight_grifo.png"), "Disparo usa a folha do Grifo")
+	app._handle_dev_shortcut(press, false, true)
+	_check(app.menu.dev_opts.knight_pipeline == "ferro", "Share retorna de Grifo a Ferro")
 	var phase_keys := [KEY_1, KEY_2, KEY_3, KEY_4]
 	for i in phase_keys.size():
 		key.keycode = phase_keys[i]

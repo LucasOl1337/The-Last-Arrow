@@ -8,21 +8,25 @@ No título, entre em **Modo Dev**, confirme o Cavaleiro Negro e avance para **Op
 - O personagem responde sem atravessar o cenário. Os controles destacados seguem o esquema escolhido em Opções, inclusive os gatilhos. Experimente os dois analógicos, agachar, pular, mirar, soltar o disparo, esquivar, golpear e usar o poder. **Círculo/B** demonstra o golpe. **Options/Menu (Start)** volta sem desfazer a confirmação.
 - No PC, o guia demonstra as teclas de P1 e a mira do mouse nos esquemas que a utilizam. **Tab** alterna entre demonstração e tabela de comandos de P1, P2 e controle. **Esc** volta. O diagnóstico de dispositivos e vibração continua em **Opções → Testar controles**.
 
+## Grifo · variante do Cavaleiro
+
+Confirme o Cavaleiro e, em **Opções Dev → Cavaleiro**, pressione **esquerda** uma vez a partir de **Ferro Negro** para selecionar **Grifo**. O elmo dourado em forma de ave, a armadura azul-petróleo e a besta de antebraço mudam o visual, mas o alcance, os controles e a Fúria continuam os do Cavaleiro. Você também pode escolher Grifo na pausa ou usar **Share/View** ou **6** na arena.
+
 ## Orla · teste de corrida
 
-Confirme o Cavaleiro e, em **Opções Dev → Cavaleiro**, use esquerda a partir de Ferro para **Orla · Articulada** (16 poses), ou mais uma vez para **Orla · Ilustrada** (6). Na arena e na pausa, **5** entra direto no teste. Com Orla ativa, **L3**, **Tab** ou **5** troca as duas corridas sem interromper a passada. **Share/View** ou **6** percorre todos os desenhos. O comparador mostra as duas Orlas ao lado de Mizu e Ferro. O repouso é comum; as outras ações usam o desenho de Ferro Negro. A física é a do Cavaleiro.
+Em **Opções Dev → Cavaleiro**, pressione **esquerda** duas vezes a partir de Ferro para **Orla · Articulada** (16 poses), ou mais uma vez para **Orla · Ilustrada** (6). Na arena e na pausa, **5** entra direto no teste. Com Orla ativa, **L3**, **Tab** ou **5** troca as duas corridas sem interromper a passada. **Share/View** ou **6** percorre todos os desenhos. O comparador mostra as duas Orlas ao lado de Mizu e Ferro. O repouso é comum; as outras ações usam o desenho de Ferro Negro. A física é a do Cavaleiro.
 
 ## Comparar animações
 
 Use **cima/baixo** para escolher Ação, Ritmo, Quadro, Usar ou Voltar. Ajuste com **esquerda/direita**. Ritmo alterna entre normal, metade, um quarto e quadro a quadro. Alterar Quadro pausa a reprodução; volte a Ritmo para retomá-la.
 
-Compare **Mizu**, **Cavaleiro**, **Breu** (tinta e hachuras) e **Ônix** (placas articuladas) na mesma fase do movimento. **Ferro Negro** e **Cinza Lunar** são duas skins do Cavaleiro e ocupam a mesma coluna. Em **Usar**, escolha qual desenho vai para a arena. A moldura dourada e o contador de quadros acompanham essa escolha. Os três desenhos têm animações próprias e compartilham os mesmos atributos. Compare a esquiva no chão e no ar, o golpe aéreo e a transformação de Fúria.
+Compare **Mizu**, **Cavaleiro**, **Breu** (tinta e hachuras) e **Ônix** (placas articuladas) na mesma fase do movimento. **Ferro Negro** e **Cinza Lunar** ocupam a mesma coluna. Em **Usar**, escolha o desenho que vai para a arena. Ao selecionar **Grifo**, ele aparece no lugar de **Ônix**. A moldura dourada e o contador de quadros acompanham essa escolha. Os desenhos do Cavaleiro compartilham os mesmos atributos. Compare a esquiva no chão e no ar, o golpe aéreo e a transformação de Fúria.
 
-Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo segue o tempo do Cavaleiro. Quando os clipes têm comprimentos diferentes, os quadros de Mizu são amostrados pela fase. Para o pouso, a referência é o agachamento de Mizu; para as ações da Fúria, os movimentos básicos correspondentes, exceto a varredura, que usa o especial de Mizu.
+Mizu serve de referência visual e não entra no ciclo de acabamentos. O ciclo segue o tempo do Cavaleiro. Quando os clipes têm comprimentos diferentes, os quadros de Mizu são amostrados pela fase. Para o pouso, a referência é o agachamento de Mizu; para as ações da Fúria, os movimentos básicos correspondentes, exceto a varredura, que usa o especial de Mizu.
 
 | Na arena | Controle | Teclado |
 |---|---|---|
-| Ferro Negro → Breu → Ônix → Cinza Lunar → Orla ilustrada → Orla articulada | Share/View (com Cavaleiro) | 6 |
+| Ferro Negro → Breu → Ônix → Cinza Lunar → Orla ilustrada → Orla articulada → Grifo | Share/View (com Cavaleiro) | 6 |
 | Arqueiros Isa (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi, Ferrugem) | Share/View (com Arqueiro Isa) ou Opções Dev | 8 |
 | Trocar mapa | R3, em ciclo | 1–4 (Cidade), N (Nano), O (oficial) |
 | A/B da última categoria alterada (com Orla: troca a corrida) | L3 | Tab |

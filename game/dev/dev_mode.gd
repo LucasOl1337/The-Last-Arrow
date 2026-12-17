@@ -14,9 +14,9 @@ const MAP_LABELS := {
 	"atual": "Mapa oficial",
 }
 const ORLA := ["orla6", "orla16"]
-const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"] + ORLA
+const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"] + ORLA + ["grifo"]
 const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar",
-	"orla6": "Orla · Ilustrada", "orla16": "Orla · Articulada"}
+	"orla6": "Orla · Ilustrada", "orla16": "Orla · Articulada", "grifo": "Grifo"}
 const ISA_ARCHERS := ["brasa", "musgo", "sol", "ameixa", "coral", "cinza", "ambar", "veneno", "rubi", "ferrugem"]
 const ISA_LABELS := {
 	"brasa": "Brasa", "musgo": "Musgo", "sol": "Sol", "ameixa": "Ameixa", "coral": "Coral",
@@ -31,6 +31,7 @@ const ISA_TINTS := {
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
+const GRIFO := preload("res://dev/cast/grifo_atlas.gd").CLIPS
 const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
 const HINT_PAD := "[R3] Mapa  ·  [L3] A/B  ·  [Share/View] Skin/Arqueiro  ·  [Start] Pausa"
@@ -135,6 +136,7 @@ static func knight_clips(opts: Dictionary) -> Dictionary:
 	match knight_key(opts):
 		"breu": return BREU
 		"onix": return ONIX
+		"grifo": return GRIFO
 		"orla6", "orla16": return _orla_set(knight_key(opts))
 		_: return ATLAS
 
