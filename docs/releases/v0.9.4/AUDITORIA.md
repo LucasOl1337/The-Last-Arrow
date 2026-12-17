@@ -47,5 +47,11 @@
 ## Migrations, Deploy e Infraestrutura
 
 - **Migrations de banco:** não aplicável (jogo desktop offline/LAN sem banco remoto).
-- **Deploy web/servidor:** não aplicável (distribuição desktop via GitHub Releases + instalação local Linux via `tools/instalar-linux.sh`).
-- **Rollback:** `git checkout v0.9.4~1` (ou baixar artefato anterior) e rodar `tools/build-linux.sh && tools/instalar-linux.sh`.
+- **Deploy web/servidor:** não aplicável (distribuição desktop via GitHub Releases + instalação local Linux via `tools/instalar-linux.sh`, sem janela de indisponibilidade e sem fechar instância aberta).
+- **Revisão publicada e prova:** tag `v0.9.4` (`25e5f62`) publicada em `https://github.com/LucasOl1337/The-Last-Arrow/releases/tag/v0.9.4`; `TheLastArrow-0.9.4-linux-x86_64.tar.gz` conferido por SHA256 (`2d492807a52a6b40c077090e054e44400db002108af1fdde23b76ad67efc48d2`) no GitHub e localmente; versão `0.9.4` embutida em `game/project.godot` / `TheLastArrow.pck`; primeiro uso real confirmado pelo Lucas no executável instalado em 17/12/2026 (19:32–19:35 BRT).
+- **Consumidores verificados na máquina:** atalho Linux/Combo `~/.local/share/applications/io.github.LucasOl1337.TheLastArrow.desktop` atualizado para `/home/lho/Projects/The-Last-Arrow/jogar`; timer `nonno-tla-20261218.timer` (lembrete de direção criativa) não afetado; nenhum cron ou outro consumidor externo quebrado.
+- **Divisão de escopo (`/si-release`):**
+  - **Produto:** `/home/lho/Projects/The-Last-Arrow` (`v0.9.4` em `25e5f62`, seguido de `AGENTS.md` e `docs/acervo.md` na `main`).
+  - **Satélites:** `/home/lho/Projects/LucasOl-Skills` (`Omarchy/skills/projetos/jogos/tla-criar-sfx/{SKILL.md,agents/openai.yaml}` publicado em branch dedicada `feat/tla-criar-sfx-17dez` + symlinks em `~/.agents/skills`, `~/.gemini/skills`, `~/.claude/skills`, `~/.codex/skills`).
+  - **Alheio (preservado sem alteração):** worktree `dev/impacto-fatal-6415` (`5059979`), arquivos não rastreados paralelos (`game/dev/cast/guts_*`, `game/dev/impact/`, `game/dev/ui/guts_*`, `game/tests/dev_impact.gd`, `tools/guts_*`) e WIP de outras frentes em `LucasOl-Skills`.
+- **Rollback exato:** `git checkout d691375 && bash tools/build-linux.sh && bash tools/instalar-linux.sh` (ou baixar o artefato anterior no GitHub Releases).
