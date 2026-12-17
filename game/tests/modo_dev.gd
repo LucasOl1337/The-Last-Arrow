@@ -34,8 +34,8 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem isa")
-	_check("knight" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER, "Cavaleiro Negro e Arqueiros Isa disponíveis no Modo Dev")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, isa nem sol")
+	_check("knight" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER and "sol" in DevMode.DEV_ROSTER, "Cavaleiro Negro, Arqueiros Isa e Sol disponíveis no Modo Dev")
 	var m: Dictionary = R.HEROES.mizu
 	var s: Dictionary = R.HEROES.storm
 	var k: Dictionary = R.HEROES.knight
@@ -113,6 +113,37 @@ func _test_dev_assets_present() -> void:
 		_check(Main.Cast._pose(fi, "idle", 0.0, false, iclips) == iclips.idle[0], "Pose idle Isa: " + archer)
 		_check(Main.Cast._pose(fi, "aim", 0.0, false, iclips) == iclips.aim[0], "Pose aim Isa: " + archer)
 		_check(Main.Cast._pose(fi, "dash", 0.0, false, iclips) == iclips.dash[0], "Pose dash Isa: " + archer)
+	# Sol (Eclipse Dourado · Rosto Focado) isolado em game/dev/sol/ com 11 clipes básicos.
+	var sol_tex := DevMode.sol_texture()
+	var sol_clips := DevMode.sol_clips()
+	var sol_port := DevMode.sol_portrait()
+	_check(sol_tex != null and sol_tex.get_width() >= 256 and sol_tex.get_height() >= 256, "Atlas do Sol carregado")
+	_check(sol_port != null and sol_port.get_size() == Vector2(384, 225), "Retrato do Sol 384×225")
+	_check(Main.Cast.ACCENTS.get("sol") == Color("f2c94c") and Main.Cast.DASH_TINTS.get("sol") == Color("f2c94c"), "Acento e rastro dourados do Sol")
+	var sol_expected := {
+		"idle": 4, "walk": 6, "jump": 3, "fall": 2, "crouch": 2, "wall": 2,
+		"aim": 4, "shoot": 4, "dash": 4, "melee": 4, "death": 4,
+	}
+	for clip_name: String in sol_expected:
+		_check(sol_clips.has(clip_name) and sol_clips[clip_name].size() == sol_expected[clip_name], "Clipe Sol %s (%d quadros)" % [clip_name, sol_expected[clip_name]])
+		for fr: Array in sol_clips[clip_name]:
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= sol_tex.get_width() and fr[1] + fr[3] <= sol_tex.get_height() / 2, "Recorte Sol/%s dentro da metade superior" % clip_name)
+	var fs := {"hero": "sol", "aim": Vector2.RIGHT, "vel": Vector2(455.0, 0.0), "facing": 1, "grounded": true}
+	_check(Main.Cast._pose(fs, "idle", 0.0, false, sol_clips) == sol_clips.idle[0], "Sol idle[0]")
+	_check(Main.Cast._pose(fs, "idle", 0.4, false, sol_clips) == sol_clips.idle[2], "Sol idle anima")
+	_check(Main.Cast._pose(fs, "run", 0.0, false, sol_clips) == sol_clips.walk[0], "Sol run usa walk[0]")
+	_check(Main.Cast._pose(fs, "run", 0.15, false, sol_clips) in sol_clips.walk, "Sol run anima walk")
+	_check(Main.Cast._pose(fs, "jump", 0.0, false, sol_clips) == sol_clips.jump[0], "Sol jump[0]")
+	_check(Main.Cast._pose(fs, "fall", 0.0, false, sol_clips) == sol_clips.fall[0], "Sol fall[0]")
+	_check(Main.Cast._pose(fs, "crouch", 0.0, false, sol_clips) == sol_clips.crouch[0], "Sol crouch[0]")
+	_check(Main.Cast._pose(fs, "wall", 0.0, false, sol_clips) == sol_clips.wall[0], "Sol wall[0]")
+	_check(Main.Cast._pose(fs, "aim", 0.0, false, sol_clips) == sol_clips.aim[0], "Sol aim[0]")
+	_check(Main.Cast._pose(fs, "aim", 0.5, false, sol_clips) == sol_clips.aim[3], "Sol aim termina no quadro 3")
+	_check(Main.Cast._pose(fs, "shoot", 0.5, false, sol_clips) == sol_clips.shoot[2], "Sol shoot anima")
+	_check(Main.Cast._pose(fs, "dash", 0.5, false, sol_clips) == sol_clips.dash[2], "Sol dash anima")
+	_check(Main.Cast._pose(fs, "melee", 0.5, false, sol_clips) == sol_clips.melee[2], "Sol melee anima")
+	_check(Main.Cast._pose(fs, "death", 0.9, false, sol_clips) == sol_clips.death[3], "Sol death termina no chão")
+	_check(Main.Cast._pose(fs, "ult", 0.5, false, sol_clips) in sol_clips.aim, "Sol ult faz fallback limpo para aim")
 
 
 func _test_eclipse_rotation() -> void:
@@ -371,7 +402,7 @@ func _test_modo_dev_flow() -> void:
 	app._home()
 	await process_frame
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
-	_check("knight" not in app.menu.config.characters and "isa" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check("knight" not in app.menu.config.characters and "isa" not in app.menu.config.characters and "sol" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

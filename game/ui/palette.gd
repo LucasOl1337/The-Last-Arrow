@@ -33,6 +33,7 @@ const HERO := {
 	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Absorve um acerto. Fúria por 3 s e mais 1 s sem disparos.", Color("ff5566")],
 	"isa": ["Brasa", "Protótipo Isa", "10 novos arqueiros em teste no Modo Dev (tecla 8 ou Opções Dev).", Color("ff5a36")],
 	"regente": ["Regente", "Máscara Dourada", "Ser avançado sem mãos: o arco flutua e atira pela rede. Protótipo no Modo Dev.", Color("38b6ff")],
+	"sol": ["Sol", "Eclipse Dourado", "Arqueiro solar com animações básicas completas no Modo Dev (poderes em breve).", Color("f2c94c")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
@@ -324,6 +325,9 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts :
 	elif hero == "regente":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		draw_texture_rect_region(DevMode.regente_portrait(), Rect2(at.round(), sz), Rect2(120, 0, 192, 192), tint)
+	elif hero == "sol":
+		var sz := Vector2(16, 16) if small else Vector2(26, 26)
+		draw_texture_rect_region(DevMode.sol_portrait(), Rect2(at.round(), sz), Rect2(108, 12, 168, 168), tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

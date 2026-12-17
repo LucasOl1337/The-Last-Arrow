@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+"""Bake Sol (Eclipse Dourado · Rosto Focado) full basic animations into game/dev/sol/.
+
+Reads the 9 animation sprite sheets + portrait from:
+    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-animacoes/
+
+Pipeline:
+1. Removes the solid magenta (#FF00FF) backdrop cleanly via border flood-fill,
+   enclosed pure-magenta hole clearing, 2-pass adjacent fringe stripping, and
+   warm golden despill on any remaining pink backdrop-bleed on glowing solar energy.
+2. Extracts frames via 2D connected components (handling horizontal X-projection
+   overlaps between adjacent bows/scarves/feet cleanly, and automatically severing
+   narrow 2D bridges such as an arrow tip touching the next frame's elbow).
+3. Normalizes every sheet to Mizu's 2x HD pixel-art standing height
+   (TARGET_IDLE_H = 111 px) using per-sheet standing reference frames so crouch,
+   dash, death, and raised-bow poses keep true body proportions.
+4. Packs game/dev/sol/cast.png (top half RGBA + bottom half 1 px white rim mask),
+   writes game/dev/sol/atlas.gd, and saves the 384x225 portrait to
+   game/dev/sol/ui/sol.png.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-animacoes")
+OUT = ROOT / "game" / "dev" / "sol"
+UI_OUT = OUT / "ui"
+
+# Target standing height in sprite texels (2x HD pixel art, matching Mizu/Isa/Regente).
+TARGET_IDLE_H = 111
+PADDING = 4
+
+# Sheet specification:
+# (filename, total_frames, [(clip_name, start_idx, end_idx_exclusive), ...], scale_rule)
+SHEETS = [
+    ("sheet_idle.png", 4, [("idle", 0, 4)], ("median", TARGET_IDLE_H)),
+    ("sheet_walk.png", 6, [("walk", 0, 6)], ("max", (0, 1, 2, 3, 4, 5), TARGET_IDLE_H - 3)),
+    ("sheet_jump_fall.png", 5, [("jump", 0, 3), ("fall", 3, 5)], ("max", (0, 2, 4), TARGET_IDLE_H)),
+    ("sheet_crouch_wall.png", 4, [("crouch", 0, 2), ("wall", 2, 4)], ("frame", 2, TARGET_IDLE_H)),
+    ("sheet_aim.png", 4, [("aim", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
+    ("sheet_shoot.png", 4, [("shoot", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
+    ("sheet_dash.png", 4, [("dash", 0, 4)], ("frame", 0, 88)),
+    ("sheet_melee.png", 4, [("melee", 0, 4)], ("frame", 3, TARGET_IDLE_H - 4)),
+    ("sheet_death.png", 4, [("death", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
+]
+
+CLIP_ORDER = [
+    "idle",
+    "walk",
+    "jump",
+    "fall",
+    "crouch",
+    "wall",
+    "aim",
+    "shoot",
+    "dash",
+    "melee",
+    "death",
+]
+
+
+def is_magenta(r: np.ndarray, g: np.ndarray, b: np.ndarray, strict: bool = True) -> np.ndarray:
+    if strict:
+        return ((r - g) > 65) & ((b - g) > 65) & (np.abs(r - b) < 95) & (g < 140)
+    return ((r - g) > 35) & ((b - g) > 35) & (np.abs(r - b) < 110) & (g < 175)
+
+
+def remove_backdrop(rgb: np.ndarray) -> np.ndarray:
+    """Flood-fill exterior magenta, clear enclosed magenta pockets, strip fringe, despill pink glow."""
+    h, w, _ = rgb.shape
+    arr = rgb.astype(np.int32)
+    r, g, b = arr[..., 0], arr[..., 1], arr[..., 2]
+    cand = is_magenta(r, g, b, strict=True)
+
+    bg = np.zeros((h, w), dtype=bool)
+    q: collections.deque[tuple[int, int]] = collections.deque()
+
+    for x in range(w):
+        if cand[0, x] and not bg[0, x]:
+            bg[0, x] = True
+            q.append((0, x))
+        if cand[h - 1, x] and not bg[h - 1, x]:
+            bg[h - 1, x] = True
+            q.append((h - 1, x))
+    for y in range(h):
+        if cand[y, 0] and not bg[y, 0]:
+            bg[y, 0] = True
+            q.append((y, 0))
+        if cand[y, w - 1] and not bg[y, w - 1]:
+            bg[y, w - 1] = True
+            q.append((y, w - 1))
+
+    while q:
+        cy, cx = q.popleft()
+        for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+            if 0 <= ny < h and 0 <= nx < w and not bg[ny, nx] and cand[ny, nx]:
+                bg[ny, nx] = True
+                q.append((ny, nx))
+
+    # Clear enclosed magenta pockets (inside bow curves, between bowstring and body, between legs).
+    pure_magenta = (r > 205) & (b > 205) & (g < 85)
+    bg |= pure_magenta
+
+    # Clear 2 passes of soft magenta fringe strictly adjacent to cleared background.
+    fringe_cand = is_magenta(r, g, b, strict=False)
+    for _ in range(2):
+        adj = np.zeros_like(bg)
+        adj[1:, :] |= bg[:-1, :]
+        adj[:-1, :] |= bg[1:, :]
+        adj[:, 1:] |= bg[:, :-1]
+        adj[:, :-1] |= bg[:, 1:]
+        bg |= adj & fringe_cand
+
+    clean_rgb = rgb.copy()
+    # Despill any remaining pink/magenta backdrop bleed on glowing solar energy (bow/arrow glow).
+    # Sol's palette has zero blue/magenta (warm gold, ivory, sand, bronze, terracotta, obsidian).
+    pink_spill = (~bg) & (r > 155) & (b > g + 12) & (r > g + 20)
+    if pink_spill.any():
+        pr = arr[pink_spill, 0]
+        pg = arr[pink_spill, 1]
+        # Remap magenta-tainted glow smoothly into warm golden solar light.
+        new_g = np.clip((pr * 0.82 + pg * 0.18).astype(np.int32), pg, 250)
+        new_b = np.clip((pg * 0.42).astype(np.int32), 20, 125)
+        clean_rgb[pink_spill, 1] = new_g.astype(np.uint8)
+        clean_rgb[pink_spill, 2] = new_b.astype(np.uint8)
+
+    alpha = np.where(bg, 0, 255).astype(np.uint8)
+    out = np.dstack([clean_rgb, alpha])
+    out[bg, :3] = 0
+    return out
+
+
+def _label_components(mask: np.ndarray) -> tuple[np.ndarray, list[dict]]:
+    """Fast 8-connected component labeling using numpy-assisted BFS."""
+    h, w = mask.shape
+    labels = np.zeros((h, w), dtype=np.int32)
+    comps: list[dict] = []
+    cur = 0
+    ys, xs = np.where(mask)
+    for y0, x0 in zip(ys.tolist(), xs.tolist()):
+        if labels[y0, x0] != 0:
+            continue
+        cur += 1
+        q = collections.deque([(y0, x0)])
+        labels[y0, x0] = cur
+        min_x = max_x = x0
+        min_y = max_y = y0
+        sum_x = 0
+        sum_y = 0
+        area = 0
+        while q:
+            cy, cx = q.popleft()
+            area += 1
+            sum_x += cx
+            sum_y += cy
+            if cx < min_x:
+                min_x = cx
+            if cx > max_x:
+                max_x = cx
+            if cy < min_y:
+                min_y = cy
+            if cy > max_y:
+                max_y = cy
+            y_lo = cy - 1 if cy > 0 else 0
+            y_hi = cy + 1 if cy + 1 < h else h - 1
+            x_lo = cx - 1 if cx > 0 else 0
+            x_hi = cx + 1 if cx + 1 < w else w - 1
+            for ny in range(y_lo, y_hi + 1):
+                for nx in range(x_lo, x_hi + 1):
+                    if mask[ny, nx] and labels[ny, nx] == 0:
+                        labels[ny, nx] = cur
+                        q.append((ny, nx))
+        comps.append({
+            "id": cur,
+            "area": area,
+            "bbox": (min_x, min_y, max_x + 1, max_y + 1),
+            "cx": sum_x / float(area),
+            "cy": sum_y / float(area),
+        })
+    return labels, comps
+
+
+def _split_merged_body(
+    rgba: np.ndarray, mask: np.ndarray, num_parts: int
+) -> list[np.ndarray]:
+    """Sever a 2D-touching multi-frame blob (e.g. arrow tip touching next elbow) at its narrowest bridges."""
+    ys, xs = np.where(mask)
+    x_min, x_max = int(xs.min()), int(xs.max()) + 1
+    span = x_max - x_min
+    slot = span / float(num_parts)
+    col_counts = mask.sum(axis=0)
+
+    cuts = [x_min]
+    for i in range(1, num_parts):
+        expected = x_min + slot * i
+        lo = max(cuts[-1] + 24, int(round(expected - slot * 0.15)))
+        hi = min(x_max - 24, int(round(expected + slot * 0.15)))
+        window = col_counts[lo:hi]
+        min_val = int(window.min())
+        idxs = np.where(window == min_val)[0]
+        cut = lo + int(idxs[len(idxs) // 2])
+        cuts.append(cut)
+    cuts.append(x_max)
+
+    parts: list[np.ndarray] = []
+    for i in range(num_parts):
+        part = np.zeros_like(mask)
+        part[:, cuts[i] : cuts[i + 1]] = mask[:, cuts[i] : cuts[i + 1]]
+        parts.append(part)
+    return parts
+
+
+def split_frames(rgba: np.ndarray, count: int, name: str) -> list[np.ndarray]:
+    """Extract exactly `count` frames via 2D connected components (no X-overlap bow clipping)."""
+    mask = rgba[..., 3] > 0
+    labels, comps = _label_components(mask)
+    assert comps, f"{name}: no opaque pixels"
+
+    # Identify major body blobs (at least 18% of the largest component's area).
+    max_area = max(c["area"] for c in comps)
+    major = [c for c in comps if c["area"] >= max_area * 0.18]
+    major.sort(key=lambda c: c["cx"])
+
+    body_masks: list[np.ndarray] = []
+    if len(major) == count:
+        body_masks = [labels == c["id"] for c in major]
+    elif len(major) < count:
+        # One or more adjacent frames physically touch (e.g. arrow tip touching elbow).
+        # Determine how many frames are merged inside each wide blob.
+        min_w = min(c["bbox"][2] - c["bbox"][0] for c in major)
+        splits_needed = count - len(major)
+        # Allocate extra splits to the widest blobs proportionally.
+        parts_per = [1] * len(major)
+        for _ in range(splits_needed):
+            idx = max(
+                range(len(major)),
+                key=lambda i: (major[i]["bbox"][2] - major[i]["bbox"][0]) / float(parts_per[i]),
+            )
+            parts_per[idx] += 1
+        for c, n_parts in zip(major, parts_per):
+            bm = labels == c["id"]
+            if n_parts == 1:
+                body_masks.append(bm)
+            else:
+                body_masks.extend(_split_merged_body(rgba, bm, n_parts))
+    else:
+        # More major components than expected (e.g. a detached large bow/slash arc).
+        # Take the `count` largest by area sorted left-to-right; remaining attach by 2D distance below.
+        major = sorted(comps, key=lambda c: -c["area"])[:count]
+        major.sort(key=lambda c: c["cx"])
+        body_masks = [labels == c["id"] for c in major]
+
+    assert len(body_masks) == count, f"{name}: expected {count} bodies, got {len(body_masks)}"
+
+    # Assign all leftover small islands (detached bowstrings, sparks, floating motes)
+    # to the closest main body in 2D Euclidean distance.
+    used_mask = np.zeros_like(mask)
+    for bm in body_masks:
+        used_mask |= bm
+    leftover = mask & ~used_mask
+
+    # Precompute subsampled boundary points of each body for fast exact 2D distance.
+    body_pts: list[np.ndarray] = []
+    for bm in body_masks:
+        bys, bxs = np.where(bm)
+        step = max(1, len(bys) // 400)
+        body_pts.append(np.stack([bxs[::step], bys[::step]], axis=1).astype(np.float32))
+
+    if leftover.any():
+        _, small_comps = _label_components(leftover)
+        small_labels, _ = _label_components(leftover)
+        for sc in small_comps:
+            if sc["area"] <= 2:
+                # Ignore 1-2 px stray dust specks far from sprites.
+                pass
+            pt = np.array([sc["cx"], sc["cy"]], dtype=np.float32)
+            dists = [float(np.min(np.sum((pts - pt) ** 2, axis=1))) for pts in body_pts]
+            nearest = int(np.argmin(dists))
+            # Only attach specks reasonably close to the character (< 95 px away).
+            if dists[nearest] <= 95.0 * 95.0:
+                body_masks[nearest] |= small_labels == sc["id"]
+
+    # Sort final body masks left-to-right by X centroid and crop each tightly.
+    body_masks.sort(key=lambda bm: float(np.mean(np.where(bm)[1])))
+    frames: list[np.ndarray] = []
+    for idx, bm in enumerate(body_masks):
+        ys, xs = np.where(bm)
+        assert len(ys) > 0, f"{name}: empty frame #{idx}"
+        y0, y1 = int(ys.min()), int(ys.max()) + 1
+        x0, x1 = int(xs.min()), int(xs.max()) + 1
+        crop = rgba[y0:y1, x0:x1].copy()
+        crop[~bm[y0:y1, x0:x1]] = 0
+        frames.append(crop)
+    return frames
+
+
+def compute_sheet_scale(raw_frames: list[np.ndarray], rule: tuple, idle_scale: float) -> float:
+    kind = rule[0]
+    heights = [f.shape[0] for f in raw_frames]
+    if kind == "median":
+        return rule[1] / float(np.median(heights))
+    if kind == "frame":
+        return rule[2] / float(heights[rule[1]])
+    if kind == "max":
+        return rule[2] / float(max(heights[i] for i in rule[1]))
+    if kind == "idle_ratio":
+        return idle_scale
+    raise ValueError(f"Unknown scale rule: {rule}")
+
+
+def scale_pose(crop: np.ndarray, scale: float) -> Image.Image:
+    h, w, _ = crop.shape
+    nw = max(1, round(w * scale))
+    nh = max(1, round(h * scale))
+    im = Image.fromarray(crop, "RGBA").resize((nw, nh), Image.BOX)
+    arr = np.asarray(im).copy()
+    mask = arr[..., 3] >= 128
+    arr[..., 3] = np.where(mask, 255, 0)
+    arr[~mask, :3] = 0
+    ys, xs = np.where(arr[..., 3] > 0)
+    if len(ys) > 0:
+        arr = arr[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+    return Image.fromarray(arr, "RGBA")
+
+
+def find_pivot(im: Image.Image, clip_name: str) -> tuple[int, int]:
+    """Compute soles pivot (x, bottom_y) keeping character anchored cleanly on platforms."""
+    arr = np.asarray(im)
+    ys, xs = np.where(arr[..., 3] > 0)
+    bottom = int(ys.max())
+    py = bottom + 1
+    if clip_name == "dash":
+        px = int(round(float(np.median(xs))))
+        return px, py
+    foot_band = xs[ys >= bottom - max(2, int(im.height * 0.14))]
+    px = int(round((int(foot_band.min()) + int(foot_band.max())) * 0.5))
+    return px, py
+
+
+def build_rim_mask(sheet: Image.Image) -> Image.Image:
+    """1 px white outline mask in the lower half of the atlas (cast.gd convention)."""
+    arr = np.asarray(sheet)
+    opaque = arr[..., 3] > 0
+    dilated = opaque.copy()
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        shifted = np.zeros_like(opaque)
+        sy0, sy1 = max(0, dy), opaque.shape[0] + min(0, dy)
+        sx0, sx1 = max(0, dx), opaque.shape[1] + min(0, dx)
+        shifted[sy0:sy1, sx0:sx1] = opaque[sy0 - dy : sy1 - dy, sx0 - dx : sx1 - dx]
+        dilated |= shifted
+    rim = dilated & ~opaque
+    out = np.zeros_like(arr)
+    out[rim] = (255, 255, 255, 255)
+    return Image.fromarray(out, "RGBA")
+
+
+def bake_portrait(src_path: Path, dst_path: Path) -> None:
+    """Crop/resize the 16:9 Sol portrait cleanly to 384x225 (crisp pixel art)."""
+    target_w, target_h = 384, 225
+    im = Image.open(src_path).convert("RGBA")
+    sw, sh = im.size
+    target_aspect = target_w / float(target_h)
+    src_aspect = sw / float(sh)
+    if src_aspect > target_aspect:
+        new_w = int(round(sh * target_aspect))
+        x0 = (sw - new_w) // 2
+        im = im.crop((x0, 0, x0 + new_w, sh))
+    elif src_aspect < target_aspect:
+        new_h = int(round(sw / target_aspect))
+        y0 = max(0, int(round((sh - new_h) * 0.25)))
+        im = im.crop((0, y0, sw, y0 + new_h))
+    out = im.resize((target_w, target_h), Image.BOX)
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(dst_path, optimize=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--src",
+        type=Path,
+        default=DEFAULT_SRC,
+        help="Directory with the 9 sheets + retrato_sol.png",
+    )
+    args = parser.parse_args()
+    src_dir: Path = args.src
+
+    missing = [fn for fn, _, _, _ in SHEETS if not (src_dir / fn).exists()]
+    if not (src_dir / "retrato_sol.png").exists():
+        missing.append("retrato_sol.png")
+    if missing:
+        raise SystemExit(f"Arquivos ausentes em {src_dir}: {', '.join(missing)}")
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    UI_OUT.mkdir(parents=True, exist_ok=True)
+
+    baked_clips: dict[str, list[tuple[Image.Image, tuple[int, int]]]] = {}
+    idle_scale = 1.0
+
+    for filename, count, ranges, scale_rule in SHEETS:
+        rgb = np.asarray(Image.open(src_dir / filename).convert("RGB"))
+        rgba = remove_backdrop(rgb)
+        raw_frames = split_frames(rgba, count, filename)
+        scale = compute_sheet_scale(raw_frames, scale_rule, idle_scale)
+        if filename == "sheet_idle.png":
+            idle_scale = scale
+
+        raw_hs = [f.shape[0] for f in raw_frames]
+        print(f"{filename:22s} count={count} raw_h={raw_hs} scale={scale:.4f}")
+        for clip_name, start, end in ranges:
+            entries: list[tuple[Image.Image, tuple[int, int]]] = []
+            for raw in raw_frames[start:end]:
+                im = scale_pose(raw, scale)
+                piv = find_pivot(im, clip_name)
+                entries.append((im, piv))
+            baked_clips[clip_name] = entries
+            sizes = [(im.width, im.height) for im, _ in entries]
+            print(f"  -> {clip_name:8s}: {len(entries)} frames {sizes}")
+
+    max_row_w = 0
+    total_h = PADDING
+    row_dims: dict[str, tuple[int, int]] = {}
+    for clip_name in CLIP_ORDER:
+        entries = baked_clips[clip_name]
+        rw = PADDING + sum(im.width + PADDING for im, _ in entries)
+        rh = max(im.height for im, _ in entries)
+        row_dims[clip_name] = (rw, rh)
+        max_row_w = max(max_row_w, rw)
+        total_h += rh + PADDING
+
+    top_half = Image.new("RGBA", (max_row_w, total_h), (0, 0, 0, 0))
+    atlas_clips: dict[str, list[list[int]]] = {}
+    y = PADDING
+    for clip_name in CLIP_ORDER:
+        x = PADDING
+        atlas_clips[clip_name] = []
+        for im, (px, py) in baked_clips[clip_name]:
+            top_half.paste(im, (x, y))
+            atlas_clips[clip_name].append([x, y, im.width, im.height, px, py])
+            x += im.width + PADDING
+        y += row_dims[clip_name][1] + PADDING
+
+    rim_half = build_rim_mask(top_half)
+    atlas_img = Image.new("RGBA", (max_row_w, total_h * 2), (0, 0, 0, 0))
+    atlas_img.paste(top_half, (0, 0))
+    atlas_img.paste(rim_half, (0, total_h))
+    atlas_img.save(OUT / "cast.png", optimize=True)
+
+    bake_portrait(src_dir / "retrato_sol.png", UI_OUT / "sol.png")
+
+    lines = [
+        "extends RefCounted",
+        "",
+        "## Baked by tools/sol_cast.py from Sol (Eclipse Dourado · Rosto Focado) animation sheets.",
+        "## Frame format: [x, y, width, height, pivot_x, pivot_y] at 2x HD pixel art density.",
+        "const CLIPS := {",
+    ]
+    for clip_name in CLIP_ORDER:
+        lines.append(f'\t"{clip_name}": {atlas_clips[clip_name]},')
+    lines.append("}")
+    lines.append("")
+    (OUT / "atlas.gd").write_text("\n".join(lines), encoding="utf-8")
+
+    total_frames = sum(len(v) for v in atlas_clips.values())
+    print(
+        f"Baked Sol ({len(CLIP_ORDER)} clips, {total_frames} frames) into "
+        f"{OUT / 'cast.png'} ({atlas_img.size}), {OUT / 'atlas.gd'}, and {UI_OUT / 'sol.png'}."
+    )
+
+
+if __name__ == "__main__":
+    main()
