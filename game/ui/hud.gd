@@ -19,7 +19,7 @@ const WING := [
 const STAGES := 5
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "drill":"Broca", "stomp":"Pisada", "melee":"Corpo a corpo",
-	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga",
+	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "vyra":"Tempestade de Jade",
 	"curtain":"Cortina",
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]

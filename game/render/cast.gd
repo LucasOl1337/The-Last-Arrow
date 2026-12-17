@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "isa": 0}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "vyra": 2, "isa": 0}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,7 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "isa": Color("ff5a36"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "vyra": Color("52eba4"), "isa": Color("ff5a36"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -41,7 +41,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
-	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "isa": Color("ff5a36"),
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "vyra": Color("38df96"), "isa": Color("ff5a36"),
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
@@ -235,6 +235,8 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 func _clips_for(id: String) -> Dictionary:
 	if id == "knight":
 		return DevMode.knight_clips(dev_opts)
+	if id == "vyra":
+		return DevMode.vyra_clips()
 	if id == "isa":
 		return DevMode.isa_clips(dev_opts)
 	return Art.CLIPS[id]
@@ -243,6 +245,8 @@ func _clips_for(id: String) -> Dictionary:
 func _texture_for(id: String, action: String) -> Texture2D:
 	if id == "knight":
 		return DevMode.knight_texture(dev_opts, action)
+	if id == "vyra":
+		return DevMode.vyra_texture()
 	if id == "isa":
 		return DevMode.isa_texture()
 	return TEXTURES[id]

@@ -34,8 +34,8 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem isa")
-	_check("knight" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER, "Cavaleiro Negro e Arqueiros Isa disponíveis no Modo Dev")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, vyra nem isa")
+	_check("knight" in DevMode.DEV_ROSTER and "vyra" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER, "Cavaleiro Negro, Vyra e Arqueiros Isa disponíveis no Modo Dev")
 	var m: Dictionary = R.HEROES.mizu
 	var s: Dictionary = R.HEROES.storm
 	var k: Dictionary = R.HEROES.knight
@@ -105,6 +105,20 @@ func _test_dev_assets_present() -> void:
 				var scale: float = rect.size.x / frame[2]
 				anchors.append(rect.position + Vector2(frame[4], frame[5]) * scale)
 			_check(anchors[0].is_equal_approx(anchors[1]), pipe + ": mesma âncora no ar e no chão")
+	# Vyra (Caçadora de Jade) fica isolada em game/dev/vyra/ com kit completo HD 2x.
+	var vyra_tex := DevMode.vyra_texture()
+	var vclips := DevMode.vyra_clips()
+	var vport := DevMode.vyra_portrait()
+	_check(vyra_tex != null and vyra_tex.get_width() >= 512, "Atlas da Vyra carregado")
+	_check(vport != null and vport.get_size() == Vector2(384, 384), "Retrato splash da Vyra em 384x384")
+	for vkey in ["idle", "walk", "running", "crouch", "crouch_walk", "jump", "fall", "wall", "dash", "dash_up", "dash_diag_up", "dash_diag_down", "dash_down", "melee", "air_melee", "ult", "death", "aim", "aim_high", "aim_up", "aim_low", "aim_down", "shoot", "shoot_high", "shoot_up", "shoot_low", "shoot_down"]:
+		_check(vclips.has(vkey) and vclips[vkey].size() >= 2, "Clipe Vyra: " + vkey)
+		for fr in vclips[vkey]:
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= vyra_tex.get_width() and fr[1] + fr[3] <= vyra_tex.get_height() / 2, "Recorte Vyra: " + vkey)
+	var fv := {"hero": "vyra", "aim": Vector2.RIGHT, "vel": Vector2.ZERO, "grounded": true}
+	for act in ["idle", "run", "jump", "fall", "crouch", "wall", "dash", "melee", "aim", "shoot", "ult", "death"]:
+		var pose := Main.Cast._pose(fv, act, 0.25, false, vclips)
+		_check(pose.size() == 6, "Pose Vyra: " + act)
 	# Os 10 protótipos de arqueiros da Isa ficam isolados em game/dev/isa/.
 	var isa_tex := DevMode.isa_texture()
 	_check(isa_tex != null and isa_tex.get_width() >= 256 and DevMode.ISA_ARCHERS.size() == 10, "Atlas dos 10 arqueiros da Isa carregado")

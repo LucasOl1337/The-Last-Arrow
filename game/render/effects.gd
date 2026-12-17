@@ -1354,6 +1354,31 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			var bolt_seed := floori(age * 22.0) if motion else 1
 			for shift in _wrap(p, size + 24.0):
 				var q := p + shift
+				if kind == "vyra":
+					# Jade Tempest detonation: emerald crescent rays + mint shards bursting outward.
+					var j_edge := Color("08261c")
+					var j_mid := Color("38df96")
+					var j_hi := Color("b8ffe0")
+					if flash:
+						_spark(q, j_mid, 18, Color.WHITE)
+						for diag in [Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, -1)]:
+							_beam(q - diag * size * 0.52, q + diag * size * 0.52, 3, Color.WHITE)
+					var blades := 10 if motion else 6
+					for j in blades:
+						var ba := j * TAU / float(blades) + t * 0.85
+						var bd := Vector2.from_angle(ba)
+						var bn := bd.orthogonal()
+						var reach := size * (0.32 + 0.68 * k)
+						var tip := q + bd * reach
+						var base := q + bd * (14.0 + 18.0 * t)
+						var mid := base.lerp(tip, 0.55) + bn * (18.0 * fade)
+						var pts := PackedVector2Array([base, mid, tip])
+						draw_polyline(pts, j_edge, 7.0 if fade > 0.45 else 4.5, false)
+						draw_polyline(pts, _tone(j_mid, fade), 4.0 if fade > 0.45 else 2.5, false)
+						if fade > 0.3:
+							draw_polyline(pts, Color.WHITE if j % 2 == 0 else j_hi, 1.8, false)
+							_spark(tip, j_hi, 4 if fade > 0.55 else 2, Color.WHITE)
+					continue
 				if kind == "storm":
 					# Thunder Tempest detonation: vertical sky bolts + branching radial lightning + storm chevrons (ZERO circles!).
 					var c_edge := Color("0a1530")

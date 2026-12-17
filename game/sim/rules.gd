@@ -181,6 +181,13 @@ const HEROES := {
 		"shot": 18, "melee": 22, "melee_cd": 0.34, "reach": 78.0,
 		"ult": 34, "impact": 14, "radius": 135.0, "range": 0.0,
 	},
+	## Isolated Modo Dev hero (Vyra — Caçadora de Jade): agile emerald ranger with
+	## rapid recurve shots, jade crescent slashes, and Tempestade de Jade burst ult.
+	"vyra": {
+		"run": 455.0, "jump": 1180.0, "gravity": 3850.0, "dash": 1110.0, "inherit": 0.90,
+		"shot": 17, "melee": 20, "melee_cd": 0.30, "reach": 84.0,
+		"ult": 38, "impact": 18, "radius": 145.0, "range": 0.0,
+	},
 }
 
 

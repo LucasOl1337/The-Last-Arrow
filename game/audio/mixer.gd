@@ -588,10 +588,12 @@ func record(events: Array, state: Dictionary) -> void:
 			"ult":
 				if hero == "knight":
 					play("storm_ult", 0.82, 1.0)
+				elif hero == "vyra":
+					play("storm_ult", 1.12, 0.5)
 				else:
 					play("storm_ult" if hero == "storm" else "mizu_ult")
 			"explosion":
-				if e.kind != "storm":
+				if e.kind not in ["storm", "vyra"]:
 					play(e.type, 1.05, -2.0)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)
