@@ -42,6 +42,7 @@ func frames(id: String) -> Array:
 		"knight":
 			clips = DevMode.knight_clips(DevMode.for_pick(id))
 		"vyra": clips = DevMode.vyra_clips()
+		"regente": clips = DevMode.regente_clips()
 		_: clips = Cast.Art.CLIPS[id]
 	return clips.get(clip, [])
 
@@ -49,6 +50,7 @@ func _texture(id: String) -> Texture2D:
 	match DevMode.base_hero(id):
 		"knight": return DevMode.knight_texture(DevMode.for_pick(id), clip)
 		"vyra": return DevMode.vyra_texture()
+		"regente": return DevMode.regente_texture()
 		_: return Cast.TEXTURES[id]
 
 func _density(id: String) -> float:

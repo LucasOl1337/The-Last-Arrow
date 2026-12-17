@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu"]
+const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
@@ -42,6 +42,8 @@ const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const GUTS := preload("res://dev/cast/guts_atlas.gd").CLIPS
 const KAISA := preload("res://dev/cast/kaisa_atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
+const RegenteAtlas: GDScript = preload("res://dev/regente/atlas.gd")
+const REGENTE_CLIPS := preload("res://dev/regente/atlas.gd").CLIPS
 static var _images := {}
 
 static func base_hero(id: String) -> String:
@@ -50,7 +52,7 @@ static func base_hero(id: String) -> String:
 	return id
 
 static func label(id: String) -> String:
-	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "vyra":"Vyra"}.get(id, id))
+	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "vyra":"Vyra", "regente":"Regente"}.get(id, id))
 
 static func sfx_label(kit_id: String) -> String:
 	return SFX_LABELS.get(kit_id, SFX_LABELS["atual"])
@@ -158,6 +160,18 @@ static func vyra_clips() -> Dictionary:
 
 static func vyra_portrait() -> Texture2D:
 	return _image("res://dev/vyra/splash.png")
+
+
+static func regente_texture() -> Texture2D:
+	return RegenteAtlas.texture()
+
+
+static func regente_clips() -> Dictionary:
+	return REGENTE_CLIPS
+
+
+static func regente_portrait() -> Texture2D:
+	return RegenteAtlas.portrait_texture()
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:

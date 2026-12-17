@@ -266,7 +266,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = (226.0 if f.hero == "storm" else 290.0) + preferred
+		var stance: float = {"storm": 226.0, "mizu": 290.0}.get(f.hero, 260.0) + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))

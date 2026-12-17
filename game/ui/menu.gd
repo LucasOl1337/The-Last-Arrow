@@ -96,6 +96,7 @@ var _test_picks := []
 var _test_map := ""
 var _test_sfx := "atual"
 var _test_banner := false
+var _test_impact := false
 var _before_dev: Dictionary = {}
 
 
@@ -769,8 +770,8 @@ func _archers() -> void:
 		var opts := DevMode.for_pick(pick)
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else SPLASH[hero])
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else Rect2(0, 12, 384, 225)
+		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else (DevMode.regente_portrait() if hero == "regente" else SPLASH[hero]))
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "regente" else Rect2(0, 12, 384, 225))
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -1293,18 +1294,19 @@ func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) 
 
 
 func _tests() -> void:
-	_heading("Testes rápidos", "Troque personagem, mapa ou kit de efeitos sonoros em tempo real.")
+	_heading("Testes rápidos", "Troque personagem, mapa, kit de SFX ou o protótipo Impacto em tempo real.")
 	var who := ("P%d" if _test_slot < config.humans else "BOT %d") % (_test_slot + 1)
-	_row("test_slot", "Participante", who, Rect2(80, 56, 320, 19), 174)
-	_row("test_pick", "Personagem", DevMode.label(_test_picks[_test_slot]), Rect2(80, 78, 320, 19), 174)
-	_row("test_map", "Mapa", DevMode.MAP_LABELS[_test_map], Rect2(80, 100, 320, 19), 174)
-	_row("test_sfx", "Kit de SFX", DevMode.sfx_label(_test_sfx), Rect2(80, 122, 320, 19), 174)
-	_row("test_banner", "Faixa de atalhos", "Sim" if _test_banner else "Não", Rect2(80, 144, 320, 19), 174)
-	_button("compare", "Comparar animações", Rect2(80, 169, 156, 20))
-	_button("sfx_lab", "Laboratório de SFX", Rect2(244, 169, 156, 20))
-	write(DevMode.hints(using_pad), 240, 204, HINT, 1, CENTER)
+	_row("test_slot", "Participante", who, Rect2(80, 54, 320, 17), 174)
+	_row("test_pick", "Personagem", DevMode.label(_test_picks[_test_slot]), Rect2(80, 73, 320, 17), 174)
+	_row("test_map", "Mapa", DevMode.MAP_LABELS[_test_map], Rect2(80, 92, 320, 17), 174)
+	_row("test_sfx", "Kit de SFX", DevMode.sfx_label(_test_sfx), Rect2(80, 111, 320, 17), 174)
+	_row("test_banner", "Faixa de atalhos", "Sim" if _test_banner else "Não", Rect2(80, 130, 320, 17), 174)
+	_row("test_impact", "Protótipo Impacto", "Ligado" if _test_impact else "Desligado", Rect2(80, 149, 320, 17), 174)
+	_button("compare", "Comparar animações", Rect2(80, 172, 156, 19))
+	_button("sfx_lab", "Laboratório de SFX", Rect2(244, 172, 156, 19))
+	write(DevMode.hints(using_pad) + ("" if using_pad else " · [6] Impacto"), 240, 206, HINT, 1, CENTER)
 	if _restart_test():
-		write("Mudar de classe reinicia a partida e zera os pontos.", 240, 219, GOLD, 1, CENTER)
+		write("Mudar de classe reinicia a partida e zera os pontos.", 240, 221, GOLD, 1, CENTER)
 	_button("back", "Voltar", Rect2(80, 233, 95, 20))
 	_button("apply_test", "Reiniciar partida" if _restart_test() else "Aplicar", Rect2(204, 233, 196, 20), true)
 
@@ -1590,6 +1592,7 @@ func _adjust(id: String, direction: int) -> void:
 				dev_opts = DevMode.select(dev_opts, "sfx_kit", _test_sfx)
 				command.emit("dev_sfx")
 			"test_banner": _test_banner = not _test_banner
+			"test_impact": _test_impact = not _test_impact
 	elif page == "rules":
 		match id:
 			"mode":
@@ -1692,6 +1695,7 @@ func _activate(id: String) -> void:
 			_test_map = dev_opts.map_mode
 			_test_sfx = dev_opts.get("sfx_kit", "atual")
 			_test_banner = dev_opts.show_banner
+			_test_impact = bool(dev_opts.get("impact_proto", false))
 			open("tests")
 		"apply_test":
 			var restart := _restart_test()
@@ -1699,6 +1703,7 @@ func _activate(id: String) -> void:
 			dev_opts = DevMode.select(dev_opts, "map_mode", _test_map)
 			dev_opts = DevMode.select(dev_opts, "sfx_kit", _test_sfx)
 			dev_opts.show_banner = _test_banner
+			dev_opts.impact_proto = _test_impact
 			dev_opts.picks = config.characters.duplicate()
 			command.emit("dev_sfx")
 			_back()
@@ -1802,7 +1807,7 @@ func _key(action: String) -> void:
 				_activate(focus)
 			return
 	if page in ["compare", "tests"] and action in ["up", "down"]:
-		var order := ["cmp_a", "cmp_b", "clip", "speed", "step", "back"] if page == "compare" else ["test_slot", "test_pick", "test_map", "test_sfx", "test_banner", "compare", "sfx_lab", "apply_test", "back"]
+		var order := ["cmp_a", "cmp_b", "clip", "speed", "step", "back"] if page == "compare" else ["test_slot", "test_pick", "test_map", "test_sfx", "test_banner", "test_impact", "compare", "sfx_lab", "apply_test", "back"]
 		_set_focus(_cycle(order, focus, 1 if action == "down" else -1))
 		return
 	if page == "world" and dev_mode and action in ["left", "right"]:

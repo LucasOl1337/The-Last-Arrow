@@ -36,7 +36,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem vyra")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev enxuto com 7 personagens aprovados (incluindo Kai'Sa)")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev enxuto com 8 personagens aprovados (incluindo Kai'Sa e Regente)")
 	for id in DevMode.KNIGHT_PIPELINES:
 		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
 	var m: Dictionary = R.HEROES.mizu
