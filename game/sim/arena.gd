@@ -107,10 +107,13 @@ func _round() -> void:
 
 ## Manual navigation redeals the current round, not the match. Reset the
 ## clock too: the new starts must not be inside a closing curtain.
-func switch_dev_level(id: String) -> bool:
-	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.level:
+func switch_dev_level(id: String, allow_fortress := false) -> bool:
+	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.map:
 		return false
-	if (id != "ice_hall" and id not in Maps.ECLIPSE and id not in Maps.DEV_MAPS) or (state.map != "ice_hall" and state.map not in Maps.ECLIPSE and state.map not in Maps.DEV_MAPS):
+	var allowed := Maps.ECLIPSE + Maps.DEV_MAPS + ["ice_hall"]
+	if allow_fortress:
+		allowed.append("ice")
+	if id not in allowed or state.map not in allowed:
 		return false
 	state.map = id
 	events.clear()

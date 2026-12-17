@@ -45,27 +45,30 @@ func _initialize() -> void:
 	app.menu._confirm_archer(0)
 	app.menu._activate("go")
 	await _shot("03-duelo")
+	app.menu._activate("tests")
 	app.menu._activate("compare")
-	app.menu._speed = app.menu.REVIEW_SPEED.size() - 1
-	app.menu._phase = .375
+	var cmp := app.menu.comparison
+	cmp.speed = cmp.SPEEDS.size() - 1
+	cmp.phase = .375
 	app.menu.queue_redraw()
 	await _shot("04-corrida")
 	var timing := {}
-	for i in app.menu.REVIEW_CLIPS.size():
-		app.menu._clip = i
-		var key: String = app.menu.REVIEW_CLIPS[i][0]
-		var n := app.menu._review_count()
-		timing[key] = [n, Main.Cast.knight_duration(key), app.menu.REVIEW_CLIPS[i][1]]
+	for key in cmp.ACTIONS:
+		cmp.clip = key
+		var n := cmp.count()
+		timing[key] = [n, Main.Cast.knight_duration(key), cmp.ACTIONS[key]]
 		for j in n:
-			app.menu._phase = float(j) / n
+			cmp.phase = float(j) / n
 			app.menu.queue_redraw()
 			await _shot("motion/%s-%02d" % [key,j])
-			assert(floori(app.menu._phase * n) == j)
+			assert(cmp.index(n) == j)
 	var manifest := FileAccess.open(out.path_join("timing.json"), FileAccess.WRITE)
 	manifest.store_string(JSON.stringify(timing))
 	manifest.close()
 	app.menu._back()
+	app.menu._back()
 	app.menu.config.bots = 0
+	app.menu._activate("go")
 	app.menu._activate("go")
 	for i in Main.Rules.COUNTDOWN + 5:
 		app.arena.step([{}])

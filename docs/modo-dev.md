@@ -1,43 +1,26 @@
-# Modo Dev — comparação de arte
+# Modo Dev
 
-No título, entre em **Modo Dev**, confirme o Cavaleiro Negro e avance para **Opções Dev → Comparar animações**. Com um jogador e sem bots, a partida é um treino livre. Também é possível abrir o comparador na pausa. Ao voltar, a partida continua pausada.
+**Modo Dev → Escolha seu arqueiro → Regras → Mapa-múndi → Começar.** É o fluxo do Versus local. Com um jogador e nenhum bot, o jogo abre o treino livre. Os protótipos não aparecem no Versus oficial, Co-op ou LAN.
 
-## Como jogar
+## Elenco
 
-- No título, **Como jogar** abre uma demonstração com Mizu. Depois de confirmar um personagem na seleção local, **Triângulo/Y** demonstra o personagem daquele controle. Antes de confirmar, o botão continua adicionando um bot nos modos que permitem bots.
-- O personagem responde sem atravessar o cenário. Os controles destacados seguem o esquema escolhido em Opções, inclusive os gatilhos. Experimente os dois analógicos, agachar, pular, mirar, soltar o disparo, esquivar, golpear e usar o poder. **Círculo/B** demonstra o golpe. **Options/Menu (Start)** volta sem desfazer a confirmação.
-- No PC, o guia demonstra as teclas de P1 e a mira do mouse nos esquemas que a utilizam. **Tab** alterna entre demonstração e tabela de comandos de P1, P2 e controle. **Esc** volta. O diagnóstico de dispositivos e vibração continua em **Opções → Testar controles**.
+Cada coluna escolhe um personagem diretamente com esquerda/direita. Mizu, Storm Dragon, Grifo, Vyra, Ferro Negro, Breu, Ônix, Cinza Lunar, Orla · 6, Orla · 16, Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi e Ferrugem têm entradas individuais. É possível usar Grifo e Ônix ou Brasa e Musgo ao mesmo tempo. Os cartões têm artes independentes, mas personagens da mesma classe compartilham física e golpes. Orla tem repouso e corrida próprios e usa Ferro nas demais ações da partida.
 
-## Grifo · variante do Cavaleiro
+O menu guarda IDs visuais e o renderizador consulta `dev_opts.picks` por participante. Só a classe base entra na simulação. Para regenerar os dez arqueiros da Isa use `python3 -I tools/isa_cast.py`.
 
-Confirme o Cavaleiro e, em **Opções Dev → Cavaleiro**, pressione **esquerda** uma vez a partir de **Ferro Negro** para selecionar **Grifo**. O elmo dourado em forma de ave, a armadura azul-petróleo e a besta de antebraço mudam o visual, mas o alcance, os controles e a Fúria continuam os do Cavaleiro. Você também pode escolher Grifo na pausa ou usar **Share/View** ou **6** na arena.
+## Testes rápidos
 
-## Orla · teste de corrida
+Acesse pelas **Regras** ou pela **Pausa**. Selecione o participante, personagem, mapa e faixa de atalhos. **Voltar** descarta o rascunho. **Aplicar** mantém a pontuação para trocas dentro da classe. Na pausa, uma mudança de classe pede **Reiniciar partida** e zera o placar.
 
-Em **Opções Dev → Cavaleiro**, pressione **esquerda** duas vezes a partir de Ferro para **Orla · Articulada** (16 poses), ou mais uma vez para **Orla · Ilustrada** (6). Na arena e na pausa, **5** entra direto no teste. Com Orla ativa, **L3**, **Tab** ou **5** troca as duas corridas sem interromper a passada. **Share/View** ou **6** percorre todos os desenhos. O comparador mostra as duas Orlas ao lado de Mizu e Ferro. O repouso é comum; as outras ações usam o desenho de Ferro Negro. A física é a do Cavaleiro.
+**Comparar animações** abre duas escolhas independentes que não alteram a partida. Cima/baixo navega, esquerda/direita ajusta A, B, ação, ritmo ou quadro. Mover o quadro pausa os dois lados na mesma fase. Retome em Ritmo. Ações sem arte são indicadas no painel correspondente.
 
-## Comparar animações
+Durante o combate: R3 avança o mapa, L3 ou Tab alterna os dois últimos destinos, Share/View ou 7 alterna a faixa. 1 a 4 selecionam as fases da Cidade, N e O alternam para os dois acabamentos do salão. No menu, Tab continua navegando. Start ou Esc pausa.
 
-Use **cima/baixo** para escolher Ação, Ritmo, Quadro, Usar ou Voltar. Ajuste com **esquerda/direita**. Ritmo alterna entre normal, metade, um quarto e quadro a quadro. Alterar Quadro pausa a reprodução; volte a Ritmo para retomá-la.
+## Mapa-múndi
 
-Compare **Mizu**, **Cavaleiro**, **Breu** (tinta e hachuras) e **Ônix** (placas articuladas) na mesma fase do movimento. **Ferro Negro** e **Cinza Lunar** ocupam a mesma coluna. Em **Usar**, escolha o desenho que vai para a arena. Ao selecionar **Grifo**, ele aparece no lugar de **Ônix**. A moldura dourada e o contador de quadros acompanham essa escolha. Os desenhos do Cavaleiro compartilham os mesmos atributos. Compare a esquiva no chão e no ar, o golpe aéreo e a transformação de Fúria.
+Use esquerda/direita para escolher entre 13 destinos, inclusive a Fortaleza de Gelo do Versus com os sete salões. `--dev --dev-play --dev-map=ice` abre esse treino diretamente.
 
-Mizu serve de referência visual e não entra no ciclo de acabamentos. O ciclo segue o tempo do Cavaleiro. Quando os clipes têm comprimentos diferentes, os quadros de Mizu são amostrados pela fase. Para o pouso, a referência é o agachamento de Mizu; para as ações da Fúria, os movimentos básicos correspondentes, exceto a varredura, que usa o especial de Mizu.
-
-| Na arena | Controle | Teclado |
-|---|---|---|
-| Ferro Negro → Breu → Ônix → Cinza Lunar → Orla ilustrada → Orla articulada → Grifo | Share/View (com Cavaleiro) | 6 |
-| Arqueiros Isa (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi, Ferrugem) | Share/View (com Arqueiro Isa) ou Opções Dev | 8 |
-| Trocar mapa | R3, em ciclo | 1–4 (Cidade), N (Nano), O (oficial) |
-| A/B da última categoria alterada (com Orla: troca a corrida) | L3 | Tab |
-| Pausar | Start | Esc |
-| Mostrar/ocultar a faixa | — | 7 |
-
-## Arqueiros protótipos da Isa
-
-Os 10 arqueiros originais criados pela Isa (**Brasa**, **Musgo**, **Sol**, **Ameixa**, **Coral**, **Cinza**, **Âmbar**, **Veneno**, **Rubi** e **Ferrugem**) ficam isolados em `game/dev/isa/` e aparecem como o 4º lutador na seleção do **Modo Dev**, com cor própria de rastro de dash e retrato. Troque entre os 10 em **Opções Dev → Arqueiro Isa**, na **Pausa**, com a tecla **8** ou com **Share/View** quando estiver jogando com o Arqueiro Isa. Para re-assar as folhas a partir de `tools/isa_src/`, rode `python3 -I tools/isa_cast.py`.
-
-**Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quarta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Nano Banana 3 original** e **Mapa oficial** no Salão Congelado não altera a partida.
+**Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quarta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Gelo · Nano Banana** e **Salão de Gelo** no Salão Congelado não altera a partida.
 
 Nas passarelas finas, dê dois toques para baixo, soltando entre eles, para descer. Um só toque agacha. No HUD, o raio em zigue-zague e a palavra **RAIO** indicam que o próximo disparo atravessa paredes.
 
@@ -46,7 +29,7 @@ Nas passarelas finas, dê dois toques para baixo, soltando entre eles, para desc
 3. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
 4. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
 
-Seis mapas em teste seguem a Cidade no seletor (R3, **Opções Dev → Mapa inicial**, **Pausa → Mapa atual** ou `--dev-map=<id>`; sem tecla própria no teclado). Em duelo com dois ou mais participantes eles giram entre si a cada rodada, como as fases da Cidade; no treino a troca é livre. A geometria já é a de playtest — plataformas sólidas reforçadas, simetria exata e inícios sobre pedra — mas a pintura ainda é emprestada de arenas existentes até ganharem arte própria:
+Seis mapas em teste seguem a Cidade no seletor (R3, **Mapa-múndi**, **Testes rápidos → Mapa** ou `--dev-map=<id>`; sem tecla própria no teclado). Em duelo com dois ou mais participantes eles giram entre si a cada rodada, como as fases da Cidade; no treino a troca é livre. A geometria já é a de playtest — plataformas sólidas reforçadas, simetria exata e inícios sobre pedra — mas a pintura ainda é emprestada de arenas existentes até ganharem arte própria:
 
 1. **Porto das Lanternas** (`porto_das_lanternas`) — mastros e cais de pedra, vergas finas e caixotes quebráveis sobre o píer.
 2. **Biblioteca Invertida** (`biblioteca_invertida`) — estantes inclusive no teto, galerias finas e a pilha de livros quebrável no centro baixo.
@@ -69,4 +52,4 @@ A partir da raiz do projeto, com Pillow e NumPy:
 - `python3 -I tools/eclipse_city.py` usa as grades de `game/sim/maps.gd` para gerar o plano sólido, as passarelas e as peças quebráveis na ordem da máscara de colisão. Aceita os números das fases como argumentos. `sky.gd` e `air.gdshader` usam o relógio da arena para o movimento dos fundos.
 - `python3 -I tools/tide_title.py` redesenha as pinceladas, os links, o selo Dev e a sombra inferior da ilustração.
 - Depois de importar no Godot, use `tools/test-session.sh` e `godot --headless --path game --script res://tests/modo_dev.gd` (com dados de usuário temporários). `tools/build-linux.sh` exporta, testa e instala na pasta usada por `jogar`. Teste também os recursos carregados dinamicamente com `godot --headless --main-pack "$PWD/build/linux/TheLastArrow.pck" --script "$PWD/game/tests/modo_dev.gd"`.
-- `tools/dev-shots.gd` captura o menu, 16 movimentos, cinco fases, as duas referências e uma amostra em 4K. Execute na fila de uma bancada, com `TLA_PROOFS` apontando para uma pasta nova e `XDG_DATA_HOME` temporário. `timing.json` relaciona nome, quantidade de amostras e duração de cada ação.
+- `tools/dev-shots.gd` captura o menu, os movimentos do comparador, todos os destinos e uma amostra em 4K. Execute na fila de uma bancada, com `TLA_PROOFS` apontando para uma pasta nova e `XDG_DATA_HOME` temporário. `timing.json` relaciona nome, quantidade de amostras e duração de cada ação.

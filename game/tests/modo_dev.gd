@@ -36,7 +36,11 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, vyra nem isa")
-	_check("knight" in DevMode.DEV_ROSTER and "vyra" in DevMode.DEV_ROSTER and "isa" in DevMode.DEV_ROSTER, "Cavaleiro Negro, Vyra e Arqueiros Isa disponíveis no Modo Dev")
+	_check(DevMode.DEV_ROSTER.size() == 20 and "knight" not in DevMode.DEV_ROSTER and "isa" not in DevMode.DEV_ROSTER, "Sem categorias genéricas")
+	for id in DevMode.KNIGHT_PIPELINES:
+		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
+	for id in DevMode.ISA_ARCHERS:
+		_check("isa_" + id in DevMode.DEV_ROSTER and DevMode.base_hero("isa_" + id) == "isa", id)
 	var m: Dictionary = R.HEROES.mizu
 	var s: Dictionary = R.HEROES.storm
 	var k: Dictionary = R.HEROES.knight
@@ -52,7 +56,7 @@ func _test_dev_assets_present() -> void:
 	_check(Main.PixelScreen.world_resolution(Vector2i(3840, 1080), true) == Main.PixelScreen.OUTPUT, "Sem 4K forçado em janela baixa")
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
-	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
+	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual", "ice"], "Ordem do seletor local sem Incêndio")
 	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16", "grifo"] and DevMode.knight_density(opts) == 2.0, "Grifo fecha o ciclo sem deslocar os outros desenhos")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
@@ -71,13 +75,18 @@ func _test_dev_assets_present() -> void:
 			_check(clips.has(req) and clips[req].size() >= 4, "Clipe %s em %s" % [req, pipe])
 			for frame in clips[req]:
 				_check(frame.size() == 6 and frame[0] >= 0 and frame[1] >= 0 and frame[2] > 0 and frame[3] > 0 and frame[0] + frame[2] <= tex.get_width() and frame[1] + frame[3] <= tex.get_height(), "Recorte %s/%s" % [pipe, req])
-		for review: Array in Main.Menu.REVIEW_CLIPS:
-			var key: String = review[0]
-			var reference := Main.Menu._reference_clip(key)
-			_check(Main.Cast.Art.CLIPS.mizu.has(reference), "Referência de Mizu existe: " + key)
-			for frame: Array in clips[key]:
-				var rect := Main.Menu._review_rect(key, frame, opts, 72)
-				_check(Rect2(18, 61, 108, 89).encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
+		var review := Main.Menu.Comparison.new()
+		review.open(pipe, "mizu")
+		for key in review.ACTIONS:
+			review.clip = key
+			var frames := review.frames(pipe)
+			if frames.is_empty():
+				continue
+			var density := DevMode.knight_density(opts, key)
+			var bounds := Main.Menu.Comparison._bounds(frames, density)
+			for frame: Array in frames:
+				var rect := Rect2(-frame[4] / density, -frame[5] / density, frame[2] / density, frame[3] / density)
+				_check(bounds.encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
 		var steps := 6 if pipe == "orla6" else (16 if pipe == "orla16" else 8)
 		_check(clips.walk.size() == steps and clips.ult_walk.size() == steps, "Passada: " + pipe)
 		if pipe in DevMode.ORLA:
@@ -99,13 +108,7 @@ func _test_dev_assets_present() -> void:
 					for j in seq.size():
 						var pose := Main.Cast._pose(f, action, (j + .5) / seq.size(), false, clips)
 						_check(pose == seq[j], "%s: adaptação %s/%d" % [pipe, key, j])
-			var anchors := []
-			for key in [prefix + "melee", prefix + "air_melee"]:
-				var frame: Array = clips[key][0]
-				var rect := Main.Menu._review_rect(key, frame, opts, 72)
-				var scale: float = rect.size.x / frame[2]
-				anchors.append(rect.position + Vector2(frame[4], frame[5]) * scale)
-			_check(anchors[0].is_equal_approx(anchors[1]), pipe + ": mesma âncora no ar e no chão")
+
 	# Vyra (Caçadora de Jade) fica isolada em game/dev/vyra/ com kit completo HD 2x.
 	var vyra_tex := DevMode.vyra_texture()
 	var vclips := DevMode.vyra_clips()
@@ -335,48 +338,34 @@ func _test_modo_dev_flow() -> void:
 	app.menu._activate("dev")
 	await process_frame
 	_check(app.menu.dev_mode and app.menu.page == "archers", "Modo Dev abre seleção isolada")
-	_check(app.menu.config.characters[0] == "knight", "P1 inicia no Cavaleiro Negro no Modo Dev")
-	# Confirm P1 and advance to Dev options -> start match
+	var seen := []
+	for i in DevMode.DEV_ROSTER.size():
+		seen.append(app.menu.config.characters[0])
+		app.menu._adjust("p0", 1)
+	for id in DevMode.DEV_ROSTER:
+		_check(id in seen, "Cartão individual: " + id)
+	_check(app.menu.config.characters[0] == "grifo", "Volta ao Grifo")
 	app.menu._confirm_archer(0)
 	app.menu._activate("go")
 	await process_frame
 	_check(app.menu.page == "rules" and app.menu.dev_mode, "Avança para as regras do Dev")
-	_check(app.menu.config.map == "eclipse_1", "Dev inicia nas Muralhas")
-	app.menu._adjust("dev_knight", -1)
-	_check(app.menu.dev_opts.knight_pipeline == "grifo" and app.menu.config.characters[0] == "knight", "Esquerda em Ferro seleciona Grifo sem trocar de personagem")
-	_check(DevMode.portrait(app.menu.dev_opts) == load("res://dev/ui/grifo.png"), "Retrato próprio do Grifo")
-	app.menu._adjust("dev_knight", 1)
-	app.menu._adjust("dev_map", 1)
-	_check(app.menu.config.map == "eclipse_3", "Regras alteram a geometria de entrada para Rosácea")
+	app.menu._activate("tests")
 	app.menu._activate("compare")
-	_check(app.menu.page == "compare", "Abre comparação antes de jogar")
-	app.menu._process(Main.Cast.knight_duration("walk") / 2.0)
-	_check(is_equal_approx(app.menu._phase, .5), "Ritmo normal igual ao da arena")
-	app.menu._adjust("speed", 1)
-	app.menu._process(Main.Cast.knight_duration("walk") / 2.0)
-	_check(is_equal_approx(app.menu._phase, .75), "Metade do ritmo")
-	app.menu._phase = 0.0
+	var cmp := app.menu.comparison
+	_check(cmp.a == "grifo" and cmp.b == "storm", "A/B abre nos participantes")
+	app.menu._key("down")
+	_check(app.menu.focus == "cmp_b", "Navega entre os lados")
+	app.menu._adjust("cmp_b", 1)
 	app.menu._adjust("step", -1)
-	app.menu._process(.3)
-	_check(app.menu._phase == 7.0/8 and app.menu._speed == 3, "Retrocede e congela o último quadro")
-	for clip: Array in Main.Menu.REVIEW_CLIPS:
-		app.menu._phase = 0.0
-		var count := app.menu._review_count()
-		for i in count:
-			app.menu._adjust("step", 1)
-			_check(floori(app.menu._phase * count) == (i + 1) % count, "Passo e retorno: " + clip[0])
-		app.menu._adjust("clip", 1)
-	for key in ["breu", "onix", "cinza"]:
-		app.menu._adjust("pick", 1)
-		_check(app.menu.dev_opts.knight_pipeline == key, "Seleção visual: " + key)
-		app.menu._clip = 1
-		_check(app.menu._review_count() == DevMode.knight_clips(app.menu.dev_opts).jump.size(), "Contador do atlas ativo")
+	_check(cmp.speed == 3 and cmp.index(cmp.count()) == cmp.count() - 1, "Passo negativo congela no último quadro")
 	app.menu._back()
-	_check(app.menu.page == "rules" and app.menu.dev_opts.knight_pipeline == "cinza" and app.menu.config.map == "eclipse_3", "Mantém acabamento e fase")
-	var key := InputEventKey.new()
-	key.pressed = true
-	key.keycode = KEY_1
-	app._input(key)
+	app.menu._back()
+	_check(app.menu.page == "rules" and app.menu.config.characters[1] == "storm", "Comparação não muda a escalação")
+	app.menu._activate("go")
+	_check(app.menu.page == "world", "Regras levam ao mapa-múndi")
+	for i in DevMode.MAP_MODES.size():
+		_check(app.menu.config.map == DevMode.level_id(DevMode.MAP_MODES[i]), "Mapa %d" % i)
+		app.menu._key("right")
 	app.menu._activate("go")
 	await process_frame
 	_check(app.mode == "playing" and app.dev_active and app.state.training, "Inicia treino livre no Modo Dev")
@@ -395,64 +384,50 @@ func _test_modo_dev_flow() -> void:
 	app._input(r3_up)
 	app._input(r3_down) # mechanical bounce within debounce window
 	app._input(r3_up)
-	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.knight_pipeline == "cinza", "R3 com repique avança exatamente 1 mapa (sem pular fases)")
-	var press := InputEventJoypadButton.new()
-	press.pressed = true
-	press.button_index = JOY_BUTTON_LEFT_STICK
-	app._handle_dev_shortcut(press, false, true)
-	_check(app.state.level == "eclipse_1", "L3 volta à geometria anterior")
-	app._handle_dev_shortcut(press, false, true)
-	var before := app.state.duplicate(true)
-	press.button_index = JOY_BUTTON_BACK
-	app._handle_dev_shortcut(press, false, true)
-	_check("2/4" in app.hud.dev_banner and "Rosácea" in app.hud.dev_banner and "Orla · Ilustrada" in app.hud.dev_banner, "HUD identifica a fase e a primeira Orla")
-	press.button_index = JOY_BUTTON_LEFT_STICK
-	app._handle_dev_shortcut(press, false, true)
-	_check(app.menu.dev_opts.knight_pipeline == "orla16" and app.state == before, "L3 alterna a corrida sem mudar a simulação")
-	key.keycode = KEY_5
-	app._input(key)
-	_check(app.menu.dev_opts.knight_pipeline == "orla6" and app.state == before, "5 alterna para a corrida ilustrada")
-	press.button_index = JOY_BUTTON_BACK
-	app._handle_dev_shortcut(press, false, true)
-	app._handle_dev_shortcut(press, false, true)
-	_check(app.hud.knight_name == "Grifo" and app.state == before, "Share passa da Orla articulada para Grifo sem alterar a partida")
-	_check(app.cast._clips_for("knight") == DevMode.GRIFO, "Grifo usa o próprio atlas no combate")
-	_check(app.cast._texture_for("knight", "shoot") == load("res://dev/cast/knight_grifo.png"), "Disparo usa a folha do Grifo")
-	app._handle_dev_shortcut(press, false, true)
-	_check(app.menu.dev_opts.knight_pipeline == "ferro", "Share retorna de Grifo a Ferro")
-	var phase_keys := [KEY_1, KEY_2, KEY_3, KEY_4]
-	for i in phase_keys.size():
-		key.keycode = phase_keys[i]
-		app._input(key)
-		_check(app.state.level == Maps.ECLIPSE[i] and app.level.arena_id == app.state.level and app.level.blocks == app.state.platforms, "Tecla de fase %d" % (i + 1))
-	key.keycode = KEY_N
-	app._input(key)
-	_check(app.state.level == "ice_hall" and app.menu.dev_opts.map_mode == "nanobanana", "N abre a referência")
-	app.state.fighters[0].vel = Vector2(35, -250)
-	before = app.state.duplicate(true)
-	for code in [KEY_O, KEY_TAB, KEY_6, KEY_8, KEY_7, KEY_7]:
-		key.keycode = code
-		app._input(key)
-		_check(app.state == before, "Troca puramente visual não toca na partida: %d" % code)
-	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "breu" and app.menu.dev_opts.isa_archer == "musgo", "Tab alterna o mapa, 6 o cavaleiro e 8 o arqueiro da Isa")
+	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.picks[0] == "grifo", "R3 com repique avança exatamente 1 mapa")
 	app._pause()
-	app.menu._adjust("dev_map", -1)
-	_check(app.state.level == "cemiterio_de_navios" and app.level.arena_id == "cemiterio_de_navios" and app.menu.visible, "Pausa atualiza a arena sem retomar o jogo")
-	key.keycode = KEY_5
-	app._input(key)
-	app.menu._activate("compare")
-	_check(app.menu._review_count() == 6, "Comparador abre na corrida ilustrada")
-	app.menu._adjust("pick", 1)
-	_check(app.menu._review_count() == 16 and app.cast.dev_opts.knight_pipeline == "orla16", "Comparador aplica a articulada à arena")
-	app.menu._adjust("step", -1)
-	_check(app.menu._phase == 15.0 / 16, "Último quadro articulado")
+	app.menu._activate("tests")
+	app.menu._adjust("test_pick", 1)
+	app.menu._adjust("test_map", 1)
 	app.menu._back()
-	_check(app.menu.page == "pause" and app.menu.visible, "A lupa não retoma a partida por conta própria")
+	_check(app.state.level == "eclipse_3" and app.menu.config.characters[0] == "grifo", "Cancelar descarta testes")
+	app.menu._activate("tests")
+	app.menu._adjust("test_pick", 2)
+	app.menu._adjust("test_map", 1)
+	app.menu._activate("apply_test")
+	_check(app.menu.visible and app.state.level == "eclipse_4" and app.cast.dev_opts.picks[0] == "ferro", "Troca rápida na pausa")
+	app.menu._activate("tests")
+	app.menu._adjust("test_pick", -1)
+	app.menu._activate("apply_test")
+	_check(not app.menu.visible and app.state.fighters[0].hero == "vyra", "Troca de classe reinicia com Vyra")
+	app._home()
+	app.menu._activate("dev")
+	app.menu.config.bots = 3
+	app.menu.config.characters = ["grifo", "onix", "isa_brasa", "isa_musgo"]
+	app.menu._confirm_archer(0)
+	app.menu._activate("go")
+	app.menu._activate("go")
+	app.menu._key("left")
+	app.menu._activate("go")
+	_check(app.active_config.characters == ["knight", "knight", "isa", "isa"], "Simulação usa as classes")
+	for i in 4:
+		var f: Dictionary = app.state.fighters[i]
+		_check(app.hud._hero_label(f) == ["Grifo", "Ônix", "Brasa", "Musgo"][i], "HUD por assento")
+		if i < 2:
+			_check(app.cast._look(f).texture == DevMode.knight_texture(DevMode.for_pick(app.menu.config.characters[i])), "Folha própria por jogador")
+	for tick in 350:
+		app.arena.step([{}])
+	app._consume(app.arena.events)
+	_check(app.state.map == "ice" and app.menu.dev_opts.map_mode == "ice", "Salão sorteado mantém Fortaleza")
+	app._handle_dev_shortcut(r3_down, false, true)
+	_check(app.state.map == "eclipse_1", "Da Fortaleza para Eclipse")
 	app._home()
 	app.menu._activate("dev")
 	app.menu._confirm_archer(0)
 	app.menu._activate("go")
 	app.menu._adjust("bots", 1)
+	app.menu.dev_opts.show_banner = true
+	app.menu._activate("go")
 	app.menu._activate("go")
 	_check(not app.state.training and app.state.level == "eclipse_1", "Novo duelo volta às Muralhas")
 	app.arena._round()
@@ -463,7 +438,7 @@ func _test_modo_dev_flow() -> void:
 	app._home()
 	await process_frame
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
-	_check("knight" not in app.menu.config.characters and "isa" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check(app.menu.config.characters == Main.Menu.DEFAULT_MATCH.characters and app.hud.dev_opts.is_empty(), "Elenco oficial intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

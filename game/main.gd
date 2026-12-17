@@ -123,9 +123,9 @@ func _ready() -> void:
 			if arg.begins_with("--dev-map=") and arg.substr(10) in DevMode.MAP_MODES:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", arg.substr(10))
 			elif arg.begins_with("--dev-pipe=") and arg.substr(11) in DevMode.KNIGHT_PIPELINES:
-				menu.dev_opts = DevMode.select(menu.dev_opts, "knight_pipeline", arg.substr(11))
+				menu.config.characters[0] = arg.substr(11)
 			elif arg.begins_with("--dev-isa=") and arg.substr(10) in DevMode.ISA_ARCHERS:
-				menu.dev_opts = DevMode.select(menu.dev_opts, "isa_archer", arg.substr(10))
+				menu.config.characters[0] = "isa_" + arg.substr(10)
 		if "--dev-play" in args:
 			var options := menu.config.duplicate(true)
 			options.seed = 42
@@ -284,9 +284,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if menu.visible:
 		var was_pad := menu.using_pad
-		var dev_setup := menu.dev_mode and menu.page in ["rules", "pause"]
-		if not dev_setup or not _try_dev_shortcut(event, key, pad):
-			menu.handle_event(event)
+		menu.handle_event(event)
 		if was_pad != menu.using_pad:
 			_update_mouse()
 		return
@@ -388,6 +386,7 @@ func _home() -> void:
 	_demo = false
 	level.set_dev_override([], false)
 	cast.dev_opts = {}
+	hud.dev_opts = {}
 	hud.dev_banner = ""
 	hud.dev_hints = ""
 	_remote_origin = {}
@@ -410,6 +409,8 @@ func _start(options: Dictionary) -> void:
 	dev_active = menu.dev_mode and role == LOCAL
 	if dev_active:
 		active_config.map = DevMode.level_id(menu.dev_opts.map_mode)
+		menu.dev_opts.picks = menu.config.characters.duplicate()
+		active_config.characters = menu.dev_opts.picks.map(DevMode.base_hero)
 	_fit_world()
 	arena.setup(active_config)
 	state = arena.state
@@ -549,8 +550,8 @@ func _physics_process(_dt: float) -> void:
 func _consume(events: Array) -> void:
 	# Arena advances the cycle at the round boundary. Reflect that deal in
 	# the selector before applying visuals; it must not restart the round.
-	if dev_active and state.level != active_config.map:
-		menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", state.level)
+	if dev_active and state.map != active_config.map:
+		menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", state.map)
 		_apply_dev_visuals()
 	replay.record(state, events)
 	if state.mode == "campaign" and state.phase == "roundover" and not events.is_empty():
@@ -617,6 +618,7 @@ func _apply_dev_visuals() -> void:
 	if not dev_active:
 		level.set_dev_override([], false)
 		cast.dev_opts = {}
+		hud.dev_opts = {}
 		hud.dev_banner = ""
 		hud.dev_hints = ""
 		return
@@ -624,7 +626,7 @@ func _apply_dev_visuals() -> void:
 	var id := DevMode.level_id(opts.map_mode)
 	var changed: bool = active_config.map != id
 	if changed:
-		if arena.switch_dev_level(id):
+		if arena.switch_dev_level(id, true):
 			# Manual jumps have no round boundary to separate replay frames.
 			replay.reset()
 			players.reset()
@@ -639,16 +641,14 @@ func _apply_dev_visuals() -> void:
 		level.set_dev_override(DevMode.map_layers(opts), true)
 	else:
 		level.set_dev_override([], false)
-	var costume_changed := DevMode.knight_key(cast.dev_opts) != DevMode.knight_key(opts) \
-			or DevMode.isa_key(cast.dev_opts) != DevMode.isa_key(opts)
+	var costume_changed: bool = cast.dev_opts.get("picks", []) != opts.picks
 	if costume_changed:
-		cast.reset() # No previous cast member's afterimages in an A/B swap.
-	cast.dev_opts = opts.duplicate()
-	hud.knight_name = DevMode.KNIGHT_LABELS[DevMode.knight_key(opts)]
-	hud.isa_name = DevMode.isa_label(opts)
+		cast.reset()
+	cast.dev_opts = opts.duplicate(true)
+	hud.dev_opts = cast.dev_opts
 	if opts.show_banner:
-		hud.dev_banner = "MODO DEV  ·  " + DevMode.arena_name(opts.map_mode) + "  ·  " + DevMode.summary(opts)
-		hud.dev_hints = DevMode.hints(opts, menu.using_pad)
+		hud.dev_banner = "MODO DEV  ·  " + DevMode.MAP_LABELS[opts.map_mode]
+		hud.dev_hints = DevMode.hints(menu.using_pad)
 	else:
 		hud.dev_banner = ""
 		hud.dev_hints = ""
@@ -692,16 +692,7 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			KEY_TAB:
 				menu.dev_opts = DevMode.swap(menu.dev_opts)
 				changed = true
-			KEY_5:
-				var pipe := DevMode.knight_key(menu.dev_opts)
-				menu.dev_opts = DevMode.swap(menu.dev_opts) if pipe in DevMode.ORLA else DevMode.select(menu.dev_opts, "knight_pipeline", DevMode.ORLA[0])
-				changed = true
-			KEY_6:
-				menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)
-				changed = true
-			KEY_8:
-				menu.dev_opts = DevMode.cycle(menu.dev_opts, "isa_archer", 1)
-				changed = true
+
 			KEY_7:
 				menu.dev_opts.show_banner = not menu.dev_opts.get("show_banner", true)
 				changed = true
@@ -713,28 +704,15 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			menu.dev_opts = DevMode.cycle(menu.dev_opts, "map_mode", 1)
 			changed = true
 		elif event.button_index == JOY_BUTTON_BACK:
-			var has_isa := false
-			var has_knight := false
-			for f: Dictionary in state.get("fighters", []):
-				if f.hero == "isa":
-					has_isa = true
-				elif f.hero == "knight":
-					has_knight = true
-			var field := "isa_archer" if has_isa and not has_knight else "knight_pipeline"
-			menu.dev_opts = DevMode.cycle(menu.dev_opts, field, 1)
+			menu.dev_opts.show_banner = not menu.dev_opts.show_banner
 			changed = true
 	if changed:
-		if menu.visible:
-			if pad:
-				menu.use_pad(event.device)
-			else:
-				menu.using_pad = false
-			menu.queue_redraw()
+
 		audio.play("navigate")
 		if dev_active:
 			_apply_dev_visuals()
-			if not menu.dev_opts.get("show_banner", true):
-				hud.notify_player(DevMode.summary(menu.dev_opts))
+			if not menu.dev_opts.show_banner:
+				hud.notify_player(DevMode.MAP_LABELS[menu.dev_opts.map_mode])
 	return changed
 
 

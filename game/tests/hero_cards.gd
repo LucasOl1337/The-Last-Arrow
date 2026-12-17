@@ -13,9 +13,9 @@ func _init() -> void:
 		for hero: String in roster:
 			var bars := Menu._hero_bars(hero, roster)
 			peak = peak.max(bars)
-			var a: Dictionary = Rules.HEROES[hero]
+			var a: Dictionary = Rules.HEROES[DevMode.base_hero(hero)]
 			for rival: String in roster:
-				var b: Dictionary = Rules.HEROES[rival]
+				var b: Dictionary = Rules.HEROES[DevMode.base_hero(rival)]
 				var relative := bars / Menu._hero_bars(rival, roster)
 				var expected := Vector4(a.run / b.run, a.dash / b.dash, a.reach / b.reach, float(b.shot) / a.shot)
 				if not relative.is_equal_approx(expected):
