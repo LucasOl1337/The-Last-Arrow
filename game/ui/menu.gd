@@ -1266,6 +1266,8 @@ func _compare_knights() -> void:
 	var lineup := ["mizu", "cinza" if dev_opts.knight_pipeline == "cinza" else "ferro", "breu", "onix"]
 	if orla:
 		lineup = ["mizu", "ferro"] + DevMode.ORLA
+	elif dev_opts.knight_pipeline == "grifo":
+		lineup[3] = "grifo"
 	for i in lineup.size():
 		var key: String = lineup[i]
 		var opts := {"knight_pipeline": key}
