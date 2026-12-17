@@ -36,7 +36,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, vyra nem isa")
-	_check(DevMode.DEV_ROSTER.size() == 20 and "knight" not in DevMode.DEV_ROSTER and "isa" not in DevMode.DEV_ROSTER, "Sem categorias genéricas")
+	_check(DevMode.DEV_ROSTER.size() == 21 and "knight" not in DevMode.DEV_ROSTER and "isa" not in DevMode.DEV_ROSTER, "Sem categorias genéricas")
 	for id in DevMode.KNIGHT_PIPELINES:
 		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
 	for id in DevMode.ISA_ARCHERS:
@@ -57,7 +57,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual", "ice"], "Ordem do seletor local sem Incêndio")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16", "grifo"] and DevMode.knight_density(opts) == 2.0, "Grifo fecha o ciclo sem deslocar os outros desenhos")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16", "grifo", "guts"] and DevMode.knight_density(opts) == 2.0 and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0, "Guts e Grifo fecham o ciclo sem deslocar os outros desenhos")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":

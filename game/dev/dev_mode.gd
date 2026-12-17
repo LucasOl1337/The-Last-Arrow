@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "grifo", "vyra", "ferro", "breu", "onix", "cinza", "orla6", "orla16",
+const DEV_ROSTER := ["mizu", "storm", "guts", "grifo", "vyra", "ferro", "breu", "onix", "cinza", "orla6", "orla16",
 	"isa_brasa", "isa_musgo", "isa_sol", "isa_ameixa", "isa_coral", "isa_cinza", "isa_ambar", "isa_veneno", "isa_rubi", "isa_ferrugem"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual", "ice"]
@@ -21,9 +21,9 @@ const MAP_LABELS := {
 	"ice": "Fortaleza de Gelo",
 }
 const ORLA := ["orla6", "orla16"]
-const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"] + ORLA + ["grifo"]
+const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"] + ORLA + ["grifo", "guts"]
 const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar",
-	"orla6": "Orla · Ilustrada", "orla16": "Orla · Articulada", "grifo": "Grifo"}
+	"orla6": "Orla · Ilustrada", "orla16": "Orla · Articulada", "grifo": "Grifo", "guts": "Guts"}
 const ISA_ARCHERS := ["brasa", "musgo", "sol", "ameixa", "coral", "cinza", "ambar", "veneno", "rubi", "ferrugem"]
 const ISA_LABELS := {
 	"brasa": "Brasa", "musgo": "Musgo", "sol": "Sol", "ameixa": "Ameixa", "coral": "Coral",
@@ -39,6 +39,7 @@ const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
 const GRIFO := preload("res://dev/cast/grifo_atlas.gd").CLIPS
+const GUTS := preload("res://dev/cast/guts_atlas.gd").CLIPS
 const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
 static var _images := {}
@@ -164,7 +165,8 @@ static func knight_texture(opts: Dictionary, clip := "walk") -> Texture2D:
 
 
 static func knight_density(opts: Dictionary, clip := "walk") -> float:
-	if knight_key(opts) in ORLA and orla_pose(clip):
+	var key := knight_key(opts)
+	if key == "guts" or (key in ORLA and orla_pose(clip)):
 		return 4.0
 	return 2.0
 
@@ -174,6 +176,7 @@ static func knight_clips(opts: Dictionary) -> Dictionary:
 		"breu": return BREU
 		"onix": return ONIX
 		"grifo": return GRIFO
+		"guts": return GUTS
 		"orla6", "orla16": return _orla_set(knight_key(opts))
 		_: return ATLAS
 
