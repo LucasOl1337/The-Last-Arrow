@@ -6,6 +6,8 @@
 
 A base é um duelo de arena fácil de começar, preciso e rápido de repetir. A alma tem mais peso nas decisões criativas: reconhecer o estilo do arqueiro, ler uma ameaça, provocar uma resposta e virar uma luta com uma escolha bem executada. Quem perdeu deve entender o que aconteceu e enxergar uma alternativa para a revanche. A sombra da Mizu é a referência interna: o primeiro corte instala uma ameaça; o momento e a direção do segundo contam a jogada. Buscar linguagem própria de imagem e som.
 
+**Próxima conversa com Lucas e Nonno:** [retomar a sessão de 17/12/2026 — cinco sentimentos e perguntas em aberto](sessoes/2026-12-17.md). Começar por uma lembrança de partida. Voltar a essa pauta após o teste de impacto e antes de escolher cada próxima frente: o que o jogador já sente e o que ainda falta?
+
 ## O que queremos trazer de League of Legends e Counter-Strike
 
 Lucas apontou os dois como seus jogos favoritos. **League continua sendo a referência principal de identidade e expressão. Counter-Strike acrescenta a leitura do adversário de uma rodada para outra.** As ideias abaixo são hipóteses para os testes da fila, não novas frentes de execução.
