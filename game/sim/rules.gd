@@ -176,6 +176,12 @@ const HEROES := {
 	},
 	## Isolated Modo Dev prototype slot for Isa's 10 new pixel-art archers
 	## (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Ambar, Veneno, Rubi, Ferrugem).
+	## Isolated Modo Dev hero (Regente): mascara dourada, arco flutuante sem maos.
+	"regente": {
+		"run": 440.0, "jump": 1160.0, "gravity": 3900.0, "dash": 1060.0, "inherit": 0.85,
+		"shot": 19, "melee": 24, "melee_cd": 0.36, "reach": 82.0,
+		"ult": 36, "impact": 14, "radius": 140.0, "range": 0.0,
+	},
 	"isa": {
 		"run": 455.0, "jump": 1155.0, "gravity": 3850.0, "dash": 1090.0, "inherit": 0.90,
 		"shot": 18, "melee": 22, "melee_cd": 0.34, "reach": 78.0,

@@ -2,7 +2,7 @@ extends RefCounted
 
 ## Only the laboratory loads these texture sets. The axes are independent:
 ## comparing a map never swaps the player's artwork (and vice versa).
-const DEV_ROSTER := ["mizu", "storm", "knight", "isa"]
+const DEV_ROSTER := ["mizu", "storm", "knight", "isa", "regente"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"]
 const MAP_LABELS := {
@@ -31,6 +31,8 @@ const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
 const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
+const RegenteAtlas: GDScript = preload("res://dev/regente/atlas.gd")
+const REGENTE_CLIPS := preload("res://dev/regente/atlas.gd").CLIPS
 const HINT_PAD := "[R3] Mapa  ·  [L3] A/B  ·  [Share/View] Skin/Arqueiro  ·  [Start] Pausa"
 const HINT_KEYS := "[1–5] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [8] Isa  ·  [7] Faixa  ·  [Esc] Pausa"
 static var _images := {}
@@ -125,6 +127,18 @@ static func isa_clips(opts: Dictionary) -> Dictionary:
 
 static func isa_portrait(opts: Dictionary) -> Texture2D:
 	return _image("res://dev/isa/ui/%s.png" % isa_key(opts))
+
+
+static func regente_texture() -> Texture2D:
+	return RegenteAtlas.texture()
+
+
+static func regente_clips() -> Dictionary:
+	return REGENTE_CLIPS
+
+
+static func regente_portrait() -> Texture2D:
+	return RegenteAtlas.portrait_texture()
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:
