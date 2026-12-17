@@ -96,6 +96,8 @@ func _round() -> void:
 		_campaign.stage()
 	elif state.round > 1 and not state.training and state.map in Maps.ECLIPSE:
 		state.map = Maps.next_eclipse(state.map)
+	elif state.round > 1 and not state.training and state.map in Maps.DEV_MAPS:
+		state.map = Maps.next_dev_map(state.map)
 	_reset_field()
 	if _campaign:
 		_wave()
@@ -108,7 +110,7 @@ func _round() -> void:
 func switch_dev_level(id: String) -> bool:
 	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.level:
 		return false
-	if (id != "ice_hall" and id not in Maps.ECLIPSE) or (state.map != "ice_hall" and state.map not in Maps.ECLIPSE):
+	if (id != "ice_hall" and id not in Maps.ECLIPSE and id not in Maps.DEV_MAPS) or (state.map != "ice_hall" and state.map not in Maps.ECLIPSE and state.map not in Maps.DEV_MAPS):
 		return false
 	state.map = id
 	events.clear()

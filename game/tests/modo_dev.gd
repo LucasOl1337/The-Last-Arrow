@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_roster_isolation()
 	_test_dev_assets_present()
 	_test_eclipse_rotation()
+	_test_dev_maps_rotation()
 	_test_eclipse_switch()
 	_test_first_contact()
 	_test_knight_berserk_and_armor()
@@ -51,7 +52,7 @@ func _test_dev_assets_present() -> void:
 	_check(Main.PixelScreen.world_resolution(Vector2i(3840, 1080), true) == Main.PixelScreen.OUTPUT, "Sem 4K forçado em janela baixa")
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
-	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
+	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
 	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16", "grifo"] and DevMode.knight_density(opts) == 2.0, "Grifo fecha o ciclo sem deslocar os outros desenhos")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
@@ -161,6 +162,41 @@ func _test_eclipse_rotation() -> void:
 		for _tick in R.ROUND_OVER:
 			sim.step([])
 	_check(sim.state.level == "eclipse_1" and sim.state.fighters[0].score == Maps.ECLIPSE.size(), "Recomeça o ciclo sem zerar o placar")
+
+
+## The six playtest arenas rotate among themselves, stay out of the official
+## lists, are mirror-symmetric and start every archer on stone.
+func _test_dev_maps_rotation() -> void:
+	var sim := Arena.new()
+	sim.setup({"humans": 4, "bots": 0, "map": Maps.DEV_MAPS[0], "target": 7})
+	for id: String in Maps.DEV_MAPS:
+		var grid := Maps.new(id)
+		var rows: Array = Maps.LAYOUTS[id]
+		_check(rows.size() == 18 and rows.all(func(row: String) -> bool: return row.length() == 32), id + ": 32×18")
+		_check(id not in Maps.LEVELS and id not in Maps.ARENAS, id + ": fora das listas oficiais")
+		_check(grid.fragile.size() <= 31 and grid.starts.size() == 4, id + ": máscara e quatro inícios")
+		var symmetric := true
+		for row: String in rows:
+			for x in 32:
+				symmetric = symmetric and row[x] == row[31 - x]
+		_check(symmetric, id + ": simetria esquerda-direita")
+		_check(sim.state.level == id and sim.state.map == id and sim.state.platforms == grid.blocks, id + ": rodada em ordem")
+		var occupied := []
+		for f: Dictionary in sim.state.fighters:
+			var foot: Vector2 = f.pos + Vector2.DOWN * f.half.y
+			_check(foot not in occupied and grid.kind(foot) == Maps.STONE and not grid.blocked(f.pos, f.half), id + ": início seguro")
+			occupied.append(foot)
+		for _tick in R.COUNTDOWN:
+			sim.step([])
+		for i in range(1, 4):
+			sim.state.fighters[i].alive = false
+		sim.step([])
+		_check(sim.state.phase == "roundover" and sim.state.level == id, id + ": aguarda o placar")
+		for _tick in R.ROUND_OVER:
+			sim.step([])
+	_check(sim.state.level == Maps.DEV_MAPS[0] and sim.state.fighters[0].score == 6, "Recomeça o ciclo dos mapas em teste")
+	_check(sim.switch_dev_level("eclipse_1"), "Troca dos mapas em teste para a Cidade do Eclipse")
+	_check(sim.switch_dev_level("minas_de_vidro"), "Troca da Cidade do Eclipse para os mapas em teste")
 
 
 func _test_eclipse_switch() -> void:
@@ -401,7 +437,7 @@ func _test_modo_dev_flow() -> void:
 	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "breu" and app.menu.dev_opts.isa_archer == "musgo", "Tab alterna o mapa, 6 o cavaleiro e 8 o arqueiro da Isa")
 	app._pause()
 	app.menu._adjust("dev_map", -1)
-	_check(app.state.level == "eclipse_5" and app.level.arena_id == "eclipse_5" and app.menu.visible, "Pausa atualiza a arena sem retomar o jogo")
+	_check(app.state.level == "cemiterio_de_navios" and app.level.arena_id == "cemiterio_de_navios" and app.menu.visible, "Pausa atualiza a arena sem retomar o jogo")
 	key.keycode = KEY_5
 	app._input(key)
 	app.menu._activate("compare")

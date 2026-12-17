@@ -4,12 +4,18 @@ extends RefCounted
 ## comparing a map never swaps the player's artwork (and vice versa).
 const DEV_ROSTER := ["mizu", "storm", "knight", "vyra", "isa"]
 const Maps := preload("res://sim/maps.gd")
-const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"]
+const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual"]
 const MAP_LABELS := {
 	"eclipse_1": "Fase 1/4 · Muralhas",
 	"eclipse_3": "Fase 2/4 · Rosácea",
 	"eclipse_4": "Fase 3/4 · Abismo",
 	"eclipse_5": "Fase 4/4 · Eclipse",
+	"porto_das_lanternas": "Porto das Lanternas",
+	"biblioteca_invertida": "Biblioteca Invertida",
+	"deserto_de_sal": "Deserto de Sal",
+	"torre_do_relogio": "Torre do Relógio",
+	"minas_de_vidro": "Minas de Vidro",
+	"cemiterio_de_navios": "Cemitério de Navios",
 	"nanobanana": "Nano Banana 3 · Original",
 	"atual": "Mapa oficial",
 }
@@ -64,19 +70,22 @@ static func unload() -> void:
 ## Only the two ice hall finishes share collision geometry. Landscape draws
 ## every Eclipse stage directly from its layout ID and broken-cell mask.
 static func level_id(mode: String) -> String:
-	return mode if mode in Maps.ECLIPSE else "ice_hall"
+	return mode if mode in Maps.ECLIPSE or mode in Maps.DEV_MAPS else "ice_hall"
 
 
 static func arena_name(mode: String) -> String:
-	return "Cidade do Eclipse" if mode in Maps.ECLIPSE else "Fortaleza de Gelo"
+	if mode in Maps.ECLIPSE:
+		return "Cidade do Eclipse"
+	return "Mapas em teste" if mode in Maps.DEV_MAPS else "Fortaleza de Gelo"
 
 
 static func progression(mode: String, training: bool) -> String:
-	if mode not in Maps.ECLIPSE:
+	if mode not in Maps.ECLIPSE and mode not in Maps.DEV_MAPS:
 		return "Treino livre · Salão congelado" if training else "Duelo · Salão congelado fixo"
 	if training:
 		return "Treino livre · Escolha qualquer fase"
-	return "Duelo · Próxima rodada: " + MAP_LABELS[Maps.next_eclipse(mode)]
+	var next := Maps.next_eclipse(mode) if mode in Maps.ECLIPSE else Maps.next_dev_map(mode)
+	return "Duelo · Próxima rodada: " + MAP_LABELS[next]
 
 
 static func map_layers(opts: Dictionary) -> Array:

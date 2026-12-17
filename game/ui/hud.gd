@@ -158,7 +158,7 @@ func _draw() -> void:
 			_tag(f)
 	if replay >= 0:
 		return
-	var eclipse: bool = state.get("level", "") in DevMode.Maps.ECLIPSE
+	var eclipse: bool = state.get("level", "") in DevMode.Maps.ECLIPSE or state.get("level", "") in DevMode.Maps.DEV_MAPS
 	if state.mode == "campaign":
 		_campaign()
 	elif state.phase == "countdown":
@@ -177,7 +177,7 @@ func _draw() -> void:
 	elif state.phase == "roundover":
 		_round()
 		if eclipse:
-			var next := DevMode.Maps.next_eclipse(state.level)
+			var next := DevMode.Maps.next_eclipse(state.level) if state.level in DevMode.Maps.ECLIPSE else DevMode.Maps.next_dev_map(state.level)
 			write("Próxima: " + DevMode.MAP_LABELS[next], 240, 201, GOLD, 1, CENTER, INK)
 	elif state.phase == "playing":
 		if not dev_banner.is_empty():
