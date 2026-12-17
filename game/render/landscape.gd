@@ -35,7 +35,12 @@ const ATLASES := {
 	"falls": preload("res://art/tex/falls.png"),
 	"roots": preload("res://art/tex/roots.png"),
 }
-const THEMES := {"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall"}
+const THEMES := {"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall",
+	# Dev playtest arenas borrow a baked theme until they get painted art;
+	# collision always comes from sim/maps.gd, never from the backdrop.
+	"porto_das_lanternas": "falls", "biblioteca_invertida": "totem",
+	"deserto_de_sal": "ice_wall", "torre_do_relogio": "totem",
+	"minas_de_vidro": "ice_mine", "cemiterio_de_navios": "falls"}
 const T := 30
 ## Wrapped pixels around the world, so camera shake never shows an edge.
 const MARGIN := 6

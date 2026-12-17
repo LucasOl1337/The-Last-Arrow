@@ -20,7 +20,7 @@ Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo
 |---|---|---|
 | Ferro Negro → Breu → Ônix → Cinza Lunar | Share/View (com Cavaleiro) | 6 |
 | Arqueiros Isa (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi, Ferrugem) | Share/View (com Arqueiro Isa) ou Opções Dev | 8 |
-| Trocar mapa | R3, em ciclo | 1–5 (Cidade), N (Nano), O (oficial) |
+| Trocar mapa | R3, em ciclo (Cidade → mapas em teste → Nano → oficial) | 1–5 (Cidade), N (Nano), O (oficial); mapas em teste em Opções Dev/Pausa ou `--dev-map=<id>` |
 | A/B da última categoria alterada | L3 | Tab |
 | Pausar | Start | Esc |
 | Mostrar/ocultar a faixa | — | 7 |
@@ -38,6 +38,15 @@ Nas passarelas finas, dê dois toques para baixo, soltando entre eles, para desc
 3. **Rosácea** — suba pelas varandas finas, atravessáveis por baixo.
 4. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
 5. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
+
+Seis mapas em teste seguem a Cidade no seletor (R3, **Opções Dev → Mapa inicial**, **Pausa → Mapa atual** ou `--dev-map=<id>`; sem tecla própria no teclado). Em duelo com dois ou mais participantes eles giram entre si a cada rodada, como as fases da Cidade; no treino a troca é livre. A geometria já é a de playtest — plataformas sólidas reforçadas, simetria exata e inícios sobre pedra — mas a pintura ainda é emprestada de arenas existentes até ganharem arte própria:
+
+1. **Porto das Lanternas** (`porto_das_lanternas`) — mastros e cais de pedra, vergas finas e caixotes quebráveis sobre o píer.
+2. **Biblioteca Invertida** (`biblioteca_invertida`) — estantes inclusive no teto, galerias finas e a pilha de livros quebrável no centro baixo.
+3. **Deserto de Sal** (`deserto_de_sal`) — crosta escorregadia e rachada sobre rocha de sal; os inícios pisam em pedra.
+4. **Torre do Relógio** (`torre_do_relogio`) — ponteiros finos, contrapesos quebráveis e a engrenagem central embaixo.
+5. **Minas de Vidro** (`minas_de_vidro`) — vidro escorregadio entre rocha escura e cristais quebráveis, sem vão vazio no fundo.
+6. **Cemitério de Navios** (`cemiterio_de_navios`) — cascos e mastros de pedra, cordas finas, barris quebráveis e píeres largos.
 
 A arena Dev renderiza em 3840×2160 quando a saída comporta essa resolução. As plataformas são compostas em 4K; as pinturas distantes têm resolução menor. A interface e o jogo oficial continuam em 1920×1080.
 
