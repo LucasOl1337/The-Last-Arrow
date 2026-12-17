@@ -6,6 +6,32 @@
 
 A base é um duelo de arena fácil de começar, preciso e rápido de repetir. A alma tem mais peso nas decisões criativas: reconhecer o estilo do arqueiro, ler uma ameaça, provocar uma resposta e virar uma luta com uma escolha bem executada. Quem perdeu deve entender o que aconteceu e enxergar uma alternativa para a revanche. A sombra da Mizu é a referência interna: o primeiro corte instala uma ameaça; o momento e a direção do segundo contam a jogada. Buscar linguagem própria de imagem e som.
 
+## O que queremos trazer de League of Legends e Counter-Strike
+
+Lucas apontou os dois como seus jogos favoritos. **League continua sendo a referência principal de identidade e expressão. Counter-Strike acrescenta a leitura do adversário de uma rodada para outra.** As ideias abaixo são hipóteses para os testes da fila, não novas frentes de execução.
+
+### League · Quero ter um main, não só escolher o mais forte
+
+- **Apego ao personagem (frentes 3 e 6).** Conseguir dizer “jogo de Mizu porque gosto de fazer o outro se comprometer primeiro”. Mostrar essa promessa na seleção e deixar o jogador descobri-la na arena. Dois bons jogadores de Mizu podem ser reconhecíveis: um usa o eco para pressionar; o outro guarda o segundo corte para punir a fuga.
+- **Domínio com resposta (frentes 2 e 3).** Para cada poder, descrever o uso que o iniciante entende, a escolha que o veterano ainda está explorando e o sinal que permite ao rival responder. A sombra armada informa **de onde** vem o perigo. **Quando e em que direção** cortar continua sendo escolha de quem joga. Não antecipar tudo na interface nem esconder o que torna a defesa possível.
+- **Prazer de criar a jogada junto (frentes 7 e 8).** Em uma sessão de Co-op, procurar o lance em que alguém diz “eu atraio, você finaliza”. Ver se os dois reconhecem a contribuição de quem criou a abertura, mesmo que só o outro acerte o tiro. Antes de pensar em sistemas de assistência, observar se essa parceria já acontece.
+
+### Counter-Strike · Quero mais uma rodada contra essa pessoa
+
+- **Confiança no fundamento (frentes 1 e 2).** Distinguir pelo som o disparo, a captura e o acerto. Em tela compartilhada, uma captura audível informa aos dois que a posse da flecha mudou. O rival não deve precisar desviar os olhos para o placar para entender a troca. Testar também sem áudio.
+- **Conhecimento do mapa (frente 5).** Uma flecha cravada pode transformar uma plataforma em território disputado. Quem está sem munição quer chegar lá; quem guarda o ângulo pode prever a aproximação. Antes de acrescentar obstáculos, procurar uma segunda rota ou uma finta que permita quebrar essa previsão. Uma boa arena rende decisões diferentes no mesmo lugar.
+- **Tensão e adaptação (frente 4).** O placar dá peso à rodada, e um hábito observado dá ao outro jogador uma hipótese para a próxima. Valorizar a virada com poucos recursos sem dar bônus a quem está perdendo. A economia que importa aqui já está na arena: cada flecha disparada pode virar munição do outro. Não pressupor loja, dinheiro entre rodadas, itens de poder ou ranqueada.
+
+### Onde as referências se encontram · O duelo em três leituras
+
+Exemplo imaginado para testar no sofá, não um lance observado na gravação. Repetir uma arena e manter os mesmos arqueiros por algumas rodadas:
+
+1. Mizu deixa a sombra perto de uma flecha cravada. O rival corre para recuperá-la e cai no segundo corte.
+2. Na próxima oportunidade, o rival finge que vai pegar a flecha, recua e faz Mizu gastar o corte cedo. Agora pode buscar munição.
+3. Mizu reconhece a finta, segura o corte e usa o tempo ganho para recolher a flecha antes do rival. **Desta vez, a melhor jogada foi não apertar o botão.**
+
+A regra não mudou. O que mudou foi o que cada um sabia sobre o outro. Esse é o tipo de história que queremos ouvir depois da partida. Perguntar separadamente a Lucas e Isa: **“O que você percebeu que o outro fazia? O que mudou por causa disso? O que tentaria na revanche?”** Anotar um lance concreto e a resposta dos dois. Se só o vencedor entendeu, revisar a leitura da ameaça; se ambos entenderam, mas o perdedor não tinha alternativa viável, investigar a possibilidade de resposta antes de acrescentar mais efeitos.
+
 ## 1 · Impacto do combate — em prototipagem
 
 **Pergunta:** acertar uma única flecha já dá prazer? Se só a finalização especial estiver boa, ainda falta o principal. O objetivo é tornar o lance legível na TV sem interromper a próxima decisão.
