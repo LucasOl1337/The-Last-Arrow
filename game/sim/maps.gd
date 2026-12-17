@@ -111,8 +111,8 @@ const LAYOUTS := {
 		"..####....................####..",
 		"................................",
 	],
-	# Cidade do Eclipse (local Dev only). Muralhas: breach the gates below
-	# or cross the exposed parapet between the two watchtowers.
+	# Cidade do Eclipse (official arena: Muralhas, Rosácea, Abismo, Eclipse).
+	# Muralhas: breach the gates below or cross the exposed parapet between the two watchtowers.
 	"eclipse_1": [
 		"................................",
 		"................................",
@@ -622,17 +622,20 @@ const KINDS := {"#": STONE, "=": ICE, "x": CRACK, "b": BREAKABLE, "-": ONEWAY}
 const ARENAS := {
 	"moss": ["moss"], "totem": ["totem"], "canopy": ["canopy"], "falls": ["falls"], "roots": ["roots"],
 	"ice": ["ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm"],
+	"eclipse": ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5"],
 }
-## Local Dev rotation only. These IDs never enter the network index below.
+## Cidade do Eclipse layouts, in order. Dealt by ARENAS.eclipse in Versus/LAN
+## and stepped sequentially when selected individually in Modo Dev.
 const ECLIPSE := ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5"]
 ## Six further local Dev arenas approved for playtesting, in selector order.
-## Like ECLIPSE they never enter ARENAS or the network LEVELS index.
+## They never enter ARENAS or the network LEVELS index.
 const DEV_MAPS := ["porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal",
 		"torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios"]
 ## Every layout with a fixed index, so the network can name the current one.
 const LEVELS := ["moss", "totem", "canopy", "falls", "roots",
 		"ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm",
-		"rift1", "rift2", "rift3", "rift4", "rift5"]
+		"rift1", "rift2", "rift3", "rift4", "rift5",
+		"eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5"]
 
 var level := ""
 var cells := PackedByteArray()

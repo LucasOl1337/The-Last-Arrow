@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "guts", "vyra", "ferro", "breu"]
+const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
@@ -19,27 +19,28 @@ const MAP_LABELS := {
 	"atual": "Salão de Gelo",
 	"ice": "Fortaleza de Gelo",
 }
-const KNIGHT_PIPELINES := ["ferro", "breu", "guts"]
-const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "guts": "Guts"}
-const SFX_KITS := ["atual", "camadas_lol", "foley_puro", "ionia_musical", "flow_cinema"]
+const KNIGHT_PIPELINES := ["ferro", "breu", "guts", "kaisa"]
+const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "guts": "Guts", "kaisa": "Kai'Sa"}
+const SFX_KITS := ["atual", "lol_yasuo", "lol_agua", "lol_sombra", "lol_arcade"]
 const SFX_LABELS := {
 	"atual": "Atual (Original)",
-	"camadas_lol": "Téc. 1 · Camadas LoL",
-	"foley_puro": "Téc. 2 · Foley Direto",
-	"ionia_musical": "Téc. 3 · Híbrido Ionia",
-	"flow_cinema": "Téc. 4 · Flow + Estúdio",
+	"lol_yasuo": "LoL · Lâmina & Vento",
+	"lol_agua": "LoL · Maré & Aço",
+	"lol_sombra": "LoL · Sombra & Precisão",
+	"lol_arcade": "LoL · Impacto Pesado",
 }
 const SFX_DESCRIPTIONS := {
 	"atual": "Referência original do jogo para comparação direta A/B.",
-	"camadas_lol": "3 camadas Riot/LoL (ataque + corpo + água) via ElevenLabs + EQ anti-fadiga.",
-	"foley_puro": "Foley orgânico em passe único (ElevenLabs Sound v2 curado por escuta).",
-	"ionia_musical": "Foley + micro-stems musicais japoneses (koto/shakuhachi via ElevenLabs Music).",
-	"flow_cinema": "Stems acústicos do Google Flow Music (Lyria 4) + núcleos ElevenLabs de impacto.",
+	"lol_yasuo": "Estilo Yasuo/Yone: katana pesada, vento estéreo e bass-drop na Ultimate.",
+	"lol_agua": "Estilo Nami/Nilah: corte hidro-pressurizado e onda colossal na Ultimate.",
+	"lol_sombra": "Estilo Zed/Akali: aço sombrio seco, sub-grave tenso e precisão esports.",
+	"lol_arcade": "Punch visceral máximo: sub-thump cinético e clareza brutal no PvP 4p.",
 }
 
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const GUTS := preload("res://dev/cast/guts_atlas.gd").CLIPS
+const KAISA := preload("res://dev/cast/kaisa_atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
 static var _images := {}
 
@@ -138,6 +139,7 @@ static func knight_clips(opts: Dictionary) -> Dictionary:
 	match knight_key(opts):
 		"breu": return BREU
 		"guts": return GUTS
+		"kaisa": return KAISA
 		_: return ATLAS
 
 

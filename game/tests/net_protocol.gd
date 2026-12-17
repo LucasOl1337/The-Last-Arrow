@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_render_frames(["mizu", "storm"], "roots", "headhunter", 86)
 	_render_frames(["storm", "storm"], "falls", "last", 52)
 	_render_frames(["mizu", "mizu"], "moss", "versus", 42)
+	_render_frames(["mizu", "storm"], "eclipse", "versus", 77)
 	print("Protocolo LAN: %d verificações, %d falhas." % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -32,6 +33,8 @@ func _validation() -> void:
 	var room := Protocol.config({"seed": 0xffffffff, "map": "canopy"})
 	var start := wire.encode(Protocol.START, 1, room)
 	_check(wire.decode(start).config == room, "Configuração sem perda de precisão")
+	var eclipse_room := Protocol.config({"seed": 17, "map": "eclipse"})
+	_check(wire.decode(wire.encode(Protocol.START, 2, eclipse_room)).config == eclipse_room, "Cidade do Eclipse aceita em LAN")
 	_check(Protocol.config({"characters": ["tsuki", "storm"]}).is_empty(), "Personagem removido recusado")
 	for pair: Array in [["storm", "mizu"], ["storm", "storm"], ["mizu", "mizu"]]:
 		var duel := Protocol.config({"characters": pair})

@@ -3,6 +3,7 @@ extends SceneTree
 ## Local flow through the production input path. Use tools/test-session.sh
 ## for an isolated preferences folder.
 const Main := preload("res://main.gd")
+const Maps := preload("res://sim/maps.gd")
 const Rules := preload("res://sim/rules.gd")
 const Preferences := preload("res://ui/preferences.gd")
 var app: Main
@@ -171,6 +172,23 @@ func _solo_training() -> void:
 	_check(app.menu.page == "rules" and app.menu.focus == "go", "Volta do guia para Regras")
 	await _tap(KEY_ENTER)
 	_check(app.menu.page == "world" and app.menu.config.map == "ice", "Mapa-múndi foca Fortaleza de Gelo")
+	await _tap(KEY_RIGHT)
+	_check(app.menu.page == "world" and app.menu.config.map == "eclipse", "Seta alterna Mapa-múndi para Cidade do Eclipse")
+	await _tap(KEY_ENTER)
+	_step(Rules.COUNTDOWN + 60)
+	_check(app.mode == "playing" and app.state.phase == "playing" and app.state.training
+			and app.state.fighters.size() == 1 and app.state.map == "eclipse"
+			and app.state.level in Maps.ECLIPSE,
+			"Treino livre inicia na Cidade do Eclipse oficial com uma das 4 fases")
+	app._home()
+	await _draw_frame()
+	await _tap(KEY_ENTER)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_ENTER)
+	_check(app.menu.page == "world" and app.menu.config.map == "eclipse", "Retorno preserva Cidade do Eclipse")
+	await _tap(KEY_LEFT)
+	_check(app.menu.page == "world" and app.menu.config.map == "ice", "Seta retorna para Fortaleza de Gelo")
 	await _tap(KEY_ENTER)
 	_step(Rules.COUNTDOWN + 60)
 	_check(app.mode == "playing" and app.state.phase == "playing" and app.state.training

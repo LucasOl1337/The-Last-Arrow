@@ -36,7 +36,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem vyra")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "guts", "vyra", "ferro", "breu"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev enxuto com 6 personagens aprovados")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev enxuto com 7 personagens aprovados (incluindo Kai'Sa)")
 	for id in DevMode.KNIGHT_PIPELINES:
 		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
 	var m: Dictionary = R.HEROES.mizu
@@ -55,7 +55,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual", "ice"], "Ordem do seletor local sem Incêndio")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "guts"] and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0, "Cavaleiros mantidos no Modo Dev: Ferro Negro, Breu e Guts")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "guts", "kaisa"] and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0 and DevMode.knight_density({"knight_pipeline": "kaisa"}) == 4.0, "Pipelines 4x mantidos no Modo Dev: Ferro Negro, Breu, Guts e Kai'Sa")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -124,7 +124,7 @@ func _test_eclipse_rotation() -> void:
 		var grid := Maps.new(id)
 		var rows: Array = Maps.LAYOUTS[id]
 		_check(rows.size() == 18 and rows.all(func(row: String) -> bool: return row.length() == 32), id + ": 32×18")
-		_check(id not in Maps.LEVELS and id not in Maps.ARENAS, id + ": fora das listas oficiais")
+		_check(id in Maps.LEVELS and id in Maps.ARENAS.eclipse, id + ": promovido para a arena oficial Cidade do Eclipse")
 		_check(grid.fragile.size() <= 31 and grid.starts.size() == 4, id + ": máscara e quatro inícios")
 		_check(sim.state.level == id and sim.state.map == id and sim.state.platforms == grid.blocks, id + ": rodada em ordem")
 		var occupied := []
@@ -404,18 +404,18 @@ func _test_modo_dev_flow() -> void:
 	back_btn.button_index = JOY_BUTTON_BACK
 	back_btn.pressed = true
 	app._handle_dev_shortcut(back_btn, false, true)
-	_check(app.menu.dev_opts.sfx_kit == "camadas_lol" and app.audio.dev_sfx_kit() == "camadas_lol", "View/Share troca para Kit 1 Camadas LoL ao vivo")
-	_check("Camadas LoL" in app.hud.message, "Toast HUD mostra o kit SFX ativo")
+	_check(app.menu.dev_opts.sfx_kit == "lol_yasuo" and app.audio.dev_sfx_kit() == "lol_yasuo", "View/Share troca para Kit 1 LoL Lâmina & Vento ao vivo")
+	_check("Lâmina & Vento" in app.hud.message, "Toast HUD mostra o kit SFX ativo")
 	var k8 := InputEventKey.new()
 	k8.keycode = KEY_8
 	k8.pressed = true
 	app._handle_dev_shortcut(k8, true, false)
-	_check(app.menu.dev_opts.sfx_kit == "foley_puro" and app.audio.dev_sfx_kit() == "foley_puro", "Tecla 8 avança para Kit 2 Foley Direto")
+	_check(app.menu.dev_opts.sfx_kit == "lol_agua" and app.audio.dev_sfx_kit() == "lol_agua", "Tecla 8 avança para Kit 2 LoL Maré & Aço")
 	app._pause()
 	app.menu._activate("sfx_lab")
 	_check(app.menu.page == "sfx_lab", "Pausa Dev abre Laboratório de SFX diretamente")
 	app.menu._adjust("sfx_kit", 1)
-	_check(app.menu.dev_opts.sfx_kit == "ionia_musical" and app.audio.dev_sfx_kit() == "ionia_musical", "Laboratório de SFX troca para Téc. 3 Híbrido Ionia")
+	_check(app.menu.dev_opts.sfx_kit == "lol_sombra" and app.audio.dev_sfx_kit() == "lol_sombra", "Laboratório de SFX troca para LoL Sombra & Precisão")
 	app.menu._activate("cue_mizu_ult")
 	_check(app.menu.sfx_lab.last_cue == "mizu_ult" and app.menu.sfx_lab.plays == 1, "Botão de cue dispara preview no Laboratório de SFX")
 	app.menu._back()

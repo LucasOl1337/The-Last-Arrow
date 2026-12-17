@@ -65,10 +65,17 @@ var _dev_pad_held := {}
 var _dev_pad_last_ms := {}
 
 
+func _wants_uhd() -> bool:
+	if dev_active:
+		return true
+	var map_id: String = active_config.get("map", "")
+	return map_id == "eclipse" or map_id in DevMode.Maps.ECLIPSE
+
+
 func _fit_world() -> void:
 	# Keep the same 1600×900 coordinate space, including when switching monitors.
 	var output: Vector2i = get_viewport().size
-	var target := PixelScreen.world_resolution(output, dev_active)
+	var target := PixelScreen.world_resolution(output, _wants_uhd())
 	if _world.size != target:
 		_world.size = target
 
@@ -388,6 +395,7 @@ func _home() -> void:
 	if dev_active:
 		DevMode.unload()
 	dev_active = false
+	active_config = {}
 	_dev_pad_held.clear()
 	_dev_pad_last_ms.clear()
 	_fit_world()

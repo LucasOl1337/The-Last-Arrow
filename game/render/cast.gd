@@ -476,9 +476,12 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			# when an arrow consumes the charge; the mantle lasts through fury.
 			if f.get("berserk_armor", 0) > 0:
 				var center := _snap(feet - Vector2(0, f.half.y + 11.0))
+				var is_kaisa := DevMode.knight_key(look.opts) == "kaisa"
+				var outer := Color("e040fb", bpulse) if is_kaisa else Color("ff6040", bpulse)
+				var inner := Color("ffd6ff", bpulse) if is_kaisa else Color("ffdb98", bpulse)
 				for side in [0.0, PI]:
-					draw_arc(center, 57, side - .66, side + .66, 18, Color("ff6040", bpulse), 3.0, true)
-					draw_arc(center, 54, side - .58, side + .58, 18, Color("ffdb98", bpulse), 1.5, true)
+					draw_arc(center, 57, side - .66, side + .66, 18, outer, 3.0, true)
+					draw_arc(center, 54, side - .58, side + .58, 18, inner, 1.5, true)
 		if f.alive and f.invuln > 0.0 and _state.phase == "countdown":
 			# The effects layer animates these rings once the match starts.
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
@@ -541,7 +544,9 @@ func _dash_heading(f: Dictionary, action: String) -> Vector2:
 
 ## The hero's own colour for the rastro leve. New heroes add one entry to DASH_TINTS;
 ## until then they fall back to their accent.
-static func dash_tint(hero: String, _opts := {}) -> Color:
+static func dash_tint(hero: String, opts := {}) -> Color:
+	if hero == "knight" and DevMode.knight_key(opts) == "kaisa":
+		return Color("e040fb")
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 

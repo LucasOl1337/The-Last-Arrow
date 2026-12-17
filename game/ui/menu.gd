@@ -26,6 +26,15 @@ const PAGE_FOCUS := {
 }
 ## Landmarks on the full-screen 480×270 logical world map (1920×1080 art/ui/px/world_map.png).
 const ICE_NODE := Vector2(284, 72)
+const ECLIPSE_NODE := Vector2(82, 132)
+const WORLD_NODES := {
+	"ice": ICE_NODE,
+	"eclipse": ECLIPSE_NODE,
+}
+const WORLD_INFO := {
+	"ice": "7 salões congelados",
+	"eclipse": "4 fases · Muralhas, Rosácea, Abismo e Eclipse",
+}
 const COOP_ROUTE := [
 	Vector2(112, 156), Vector2(189, 148), Vector2(276, 174), Vector2(382, 150), Vector2(284, 72),
 ]
@@ -431,7 +440,8 @@ func open(next: String, hint := "") -> void:
 		host_setup = true
 		confirmed.fill(false)
 	if next in ["archers", "rules", "world"] and config.mode != "campaign" and not dev_mode:
-		config.map = ACTIVE_MAPS[0]
+		if config.map not in ACTIVE_MAPS:
+			config.map = ACTIVE_MAPS[0]
 	page = next
 	focus = PAGE_FOCUS[next]
 	if next == "settings" and (using_pad or combo):
@@ -488,9 +498,13 @@ func _draw() -> void:
 			fill(0, 249, GRID.x, 21, Color("061418"))
 	else:
 		var theme: String = Campaign.THEMES.get(config.map, config.map)
-		if not BACKDROPS.has(theme):
-			theme = "ice"
-		art(BACKDROPS[theme], Vector2.ZERO, Color(.5, .6, .57))
+		if theme == "eclipse" or theme in DevMode.Maps.ECLIPSE:
+			draw_texture_rect(DevMode.eclipse_asset("res://dev/maps/eclipse/eclipse_5_bg.webp"),
+					Rect2(Vector2.ZERO, Vector2(GRID)), false, Color(.56, .52, .62))
+		else:
+			if not BACKDROPS.has(theme):
+				theme = "ice"
+			art(BACKDROPS[theme], Vector2.ZERO, Color(.5, .6, .57))
 		fill(0, 0, GRID.x, GRID.y, Color("061418b4"))
 	match page:
 		"archers": _archers()
@@ -821,7 +835,7 @@ func _archers() -> void:
 				var who := _confirmed_slots()[0] + 1
 				strip_text = "Treino livre · P%d pronto · Outros controles são opcionais — avance já" % who
 			else:
-				var arena := DevMode.arena_name(dev_opts.map_mode) if dev_mode else "Fortaleza de Gelo"
+				var arena: String = DevMode.arena_name(dev_opts.map_mode) if dev_mode else MAPS.get(config.map, "Fortaleza de Gelo")
 				strip_text = "Treino livre · 1 jogador sem bots · Avance para treinar na " + arena
 			strip_color = HINT
 		elif _can_advance_archers() and not _all_confirmed():
@@ -994,12 +1008,13 @@ func _world() -> void:
 			fill(sx, sy, 1, 1, Color("e6fbff", a))
 	var pulse := sin(_clock * 4.2) * 1.4 if prefs.motion else 0.0
 	# Compact floating TowerFall-style header plaque in the calm top-left ocean.
-	var mode_sub := "Co-op · As Cinco Fendas" if coop else ("Duelo em rede · Fortaleza de Gelo" if host_setup else ("Treino livre · Fortaleza de Gelo" if solo else "Versus · Fortaleza de Gelo"))
+	var arena_title: String = MAPS.get(config.map, MAPS["ice"])
+	var mode_sub := "Co-op · As Cinco Fendas" if coop else (("Duelo em rede · " if host_setup else ("Treino livre · " if solo else "Versus · ")) + arena_title)
 	if dev_mode:
 		mode_sub = DevMode.arena_name(dev_opts.map_mode)
 	if coop and config.hardcore:
 		mode_sub += " · Hardcore"
-	var plaque_w := clampf(maxf(142.0, _tv_width(mode_sub) + 22.0), 142.0, 206.0)
+	var plaque_w := clampf(maxf(142.0, _tv_width(mode_sub) + 22.0), 142.0, 224.0)
 	var plaque := Rect2(14, 11, plaque_w, 30)
 	box(plaque.grow(1), Color("030d12a8"), Color(GOLD, .42), 2)
 	box(plaque, Color("06171fd8"), Color(GOLD, .78), 1, Color(GOLD, .28))
@@ -1035,21 +1050,43 @@ func _world() -> void:
 			box(Rect2(84, 217, 312, 16), Color("061820eb"), EDGE)
 			write(DevMode.progression(dev_opts.map_mode, solo), 240, 229, HINT, 1, CENTER)
 	else:
-		# Versus & LAN: Fortaleza de Gelo highlighted directly on the northern citadel.
-		_draw_world_ice_beacon(ICE_NODE, pulse)
-		var tag_w := 124.0
-		var tag_r := Rect2(ICE_NODE.x - tag_w * .5, ICE_NODE.y + 19, tag_w, 15)
+		# Versus & LAN: Fortaleza de Gelo and Cidade do Eclipse on the world map.
+		if config.map not in ACTIVE_MAPS:
+			config.map = ACTIVE_MAPS[0]
+		# Draw inactive destinations first, then the active animated beacon on top.
+		for map_id: String in ACTIVE_MAPS:
+			if map_id == config.map:
+				continue
+			var pos: Vector2 = WORLD_NODES.get(map_id, ICE_NODE)
+			_draw_world_inactive_node(pos, map_id)
+			var dim_name: String = MAPS[map_id].to_upper()
+			var dim_w := clampf(_tv_width(dim_name) + 18.0, 96.0, 140.0)
+			var dim_x := clampf(pos.x - dim_w * .5, 10.0, 470.0 - dim_w)
+			var dim_r := Rect2(dim_x, pos.y + 15, dim_w, 14)
+			box(dim_r, Color("06151cd0"), Color(EDGE, .65))
+			write(dim_name, dim_r.get_center().x, dim_r.position.y + 10, MUTED, 1, CENTER, CLEAR, INK)
+		var sel_node: Vector2 = WORLD_NODES.get(config.map, ICE_NODE)
+		if config.map == "eclipse":
+			_draw_world_eclipse_beacon(sel_node, pulse)
+		else:
+			_draw_world_ice_beacon(sel_node, pulse)
+		var sel_name: String = MAPS[config.map].to_upper()
+		var tag_w := clampf(_tv_width(sel_name) + 26.0, 124.0, 152.0)
+		var tag_x := clampf(sel_node.x - tag_w * .5, 10.0, 470.0 - tag_w)
+		var tag_r := Rect2(tag_x, sel_node.y + 19, tag_w, 15)
 		box(tag_r.grow(1), Color("030b0da8"), Color(GOLD, .45))
 		box(tag_r, Color("061820eb"), GOLD, 1, Color(GOLD, .3))
 		gem(Vector2(tag_r.position.x + 6, tag_r.get_center().y), 1, GOLD)
 		gem(Vector2(tag_r.end.x - 7, tag_r.get_center().y), 1, GOLD)
-		write("FORTALEZA DE GELO", tag_r.get_center().x, tag_r.position.y + 11, PALE, 1, CENTER, CLEAR, INK)
-		# Compact floating bottom destination pill.
-		var card := Rect2(84, 238, 224, 20)
-		box(card.grow(1), Color("030b0da4"), Color(GOLD, .35))
-		box(card, Color("06171fe2"), Color(GOLD, .68))
-		write("Fortaleza de Gelo", card.position.x + 8, card.position.y + 14, GOLD, 1, LEFT, CLEAR, INK)
-		write("7 salões congelados", card.end.x - 8, card.position.y + 14, TEXT, 1, RIGHT, CLEAR, INK)
+		write(sel_name, tag_r.get_center().x, tag_r.position.y + 11, PALE, 1, CENTER, CLEAR, INK)
+		if not status and not _distribution.get("missing", 0):
+			var desc: String = WORLD_INFO.get(config.map, "")
+			if desc:
+				var pill_w := clampf(_tv_width(desc) + 24.0, 140.0, 340.0)
+				box(Rect2(240.0 - pill_w * .5, 217, pill_w, 16), Color("061820eb"), Color(GOLD, .45))
+				write(desc, 240, 229, HINT, 1, CENTER)
+		var map_idx := maxi(0, ACTIVE_MAPS.find(config.map))
+		_row("map", "Arena %d/%d" % [map_idx + 1, ACTIVE_MAPS.size()], MAPS[config.map], Rect2(84, 238, 224, 20), 146)
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
 	var info: String = status if status else (str(_distribution.get("text", "")) if needs > 0 else "")
 	if info:
@@ -1084,6 +1121,46 @@ func _draw_world_ice_beacon(center: Vector2, pulse: float) -> void:
 	draw_colored_polygon(outer, Color("030b0de8"))
 	draw_colored_polygon(inner, GOLD)
 	draw_colored_polygon(gleam, PALE)
+	px_space()
+
+
+## Crisp 1080p animated eclipse beacon highlighting Cidade do Eclipse on the world map.
+func _draw_world_eclipse_beacon(center: Vector2, pulse: float) -> void:
+	var s := float(TV_DENSITY)
+	var p := center * s
+	var pr := pulse * s
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (PX / s))
+	draw_circle(p, 76.0 + pr, Color("c47cff28"), true)
+	draw_circle(p, 58.0 + pr, Color("ff9e5e26"), true)
+	draw_arc(p, 58.0 + pr, 0.0, TAU, 64, Color("030b0de0"), 11.0, true)
+	draw_arc(p, 58.0 + pr, 0.0, TAU, 64, GOLD, 5.5, true)
+	draw_circle(p, 35.0, Color("140a1ae0"), true)
+	draw_arc(p, 38.0, 0.0, TAU, 48, Color("ff9e5e"), 4.5, true)
+	draw_arc(p, 44.0, 0.0, TAU, 48, Color("ffd78390"), 2.0, true)
+	for angle: float in [0.0, PI * .5, PI, PI * 1.5]:
+		var dir := Vector2.from_angle(angle)
+		draw_line(p + dir * (48.0 + pr), p + dir * (66.0 + pr), Color("030b0de0"), 8.0, true)
+		draw_line(p + dir * (49.0 + pr), p + dir * (65.0 + pr), PALE, 3.5, true)
+	var tip := p + Vector2(0.0, -76.0 - pr)
+	var outer := PackedVector2Array([tip + Vector2(0, -18), tip + Vector2(14, 0), tip + Vector2(0, 18), tip + Vector2(-14, 0)])
+	var inner := PackedVector2Array([tip + Vector2(0, -13), tip + Vector2(10, 0), tip + Vector2(0, 13), tip + Vector2(-10, 0)])
+	var gleam := PackedVector2Array([tip + Vector2(0, -7), tip + Vector2(5, 0), tip + Vector2(0, 7), tip + Vector2(-5, 0)])
+	draw_colored_polygon(outer, Color("030b0de8"))
+	draw_colored_polygon(inner, GOLD)
+	draw_colored_polygon(gleam, PALE)
+	px_space()
+
+
+## Subtle dormant medallion for an unselected official Versus/LAN arena on the world map.
+func _draw_world_inactive_node(center: Vector2, map_id: String) -> void:
+	var s := float(TV_DENSITY)
+	var p := center * s
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (PX / s))
+	var ring := Color("ffae6e") if map_id == "eclipse" else Color("84f0ff")
+	draw_circle(p, 40.0, Color("030b0dc8"), true)
+	draw_arc(p, 35.0, 0.0, TAU, 48, Color(ring, .72), 4.0, true)
+	draw_circle(p, 24.0, Color("140a1ad8") if map_id == "eclipse" else Color("0a232cd8"), true)
+	draw_arc(p, 24.0, 0.0, TAU, 36, Color(PALE, .55), 2.0, true)
 	px_space()
 
 
@@ -1492,6 +1569,9 @@ func _adjust(id: String, direction: int) -> void:
 		if config.mode == "campaign":
 			config.stage = 1 + posmod(config.stage - 1 + direction, _unlocked(config.hardcore))
 			config.map = "rift%d" % config.stage
+	elif page == "world" and id == "map":
+		config.map = _cycle(ACTIVE_MAPS, config.map, direction)
+		status = ""
 	elif page == "compare":
 		comparison.adjust(id, direction)
 	elif page == "sfx_lab" and id == "sfx_kit":
@@ -1731,6 +1811,9 @@ func _key(action: String) -> void:
 	if page == "world" and config.mode == "campaign" and action in ["left", "right"]:
 		_adjust("stage", -1 if action == "left" else 1)
 		return
+	if page == "world" and not dev_mode and config.mode != "campaign" and action in ["left", "right"]:
+		_adjust("map", -1 if action == "left" else 1)
+		return
 	if action in ["up", "down"]:
 		_navigate(action)
 		return
@@ -1851,6 +1934,18 @@ func handle_event(e: InputEvent) -> void:
 					else:
 						_activate(item.id)
 			return
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and page == "world" and not dev_mode and config.mode != "campaign":
+			var ui_pos: Vector2 = e.position / PX
+			for map_id: String in ACTIVE_MAPS:
+				var node: Vector2 = WORLD_NODES.get(map_id, ICE_NODE)
+				var hit_tag := Rect2(clampf(node.x - 76.0, 10.0, 318.0), node.y + 12.0, 152.0, 26.0)
+				if ui_pos.distance_to(node) <= 24.0 or hit_tag.has_point(ui_pos):
+					if config.map != map_id:
+						config.map = map_id
+						status = ""
+						command.emit("navigate")
+						queue_redraw()
+					return
 	elif e is InputEventKey and e.pressed:
 		if combo or _keypad:
 			return

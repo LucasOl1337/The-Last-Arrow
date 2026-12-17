@@ -694,6 +694,22 @@ func _ice_fortress() -> void:
 	_expect(repeats == 0, "ice: a new layout every round")
 	_expect(seen.size() == Maps.ARENAS.ice.size(), "ice: every layout is dealt (%d)" % seen.size())
 	_expect(a.state.map == "ice" and Maps.ARENAS.ice.has(a.state.level), "ice: arena and layout in state")
+	var eclipse := Arena.new()
+	eclipse.setup({"humans": 2, "bots": 0, "map": "eclipse", "seed": 21})
+	var seen_eclipse := {eclipse.state.level: true}
+	var eclipse_repeats := 0
+	for i in 30:
+		var before_e: String = eclipse.state.level
+		eclipse._round()
+		seen_eclipse[eclipse.state.level] = true
+		eclipse_repeats += int(eclipse.state.level == before_e)
+		_expect(eclipse.state.platforms == Maps.platforms(eclipse.state.level), "eclipse: geometry follows the layout")
+		for f: Dictionary in eclipse.state.fighters:
+			_expect(not eclipse._map.blocked(f.pos, f.half) and eclipse._map.blocked(f.pos + Vector2.DOWN, f.half),
+					eclipse.state.level + ": spawn on a platform")
+	_expect(eclipse_repeats == 0, "eclipse: a new layout every round")
+	_expect(seen_eclipse.size() == Maps.ARENAS.eclipse.size(), "eclipse: every layout is dealt (%d)" % seen_eclipse.size())
+	_expect(eclipse.state.map == "eclipse" and Maps.ARENAS.eclipse.has(eclipse.state.level), "eclipse: arena and layout in state")
 	var single := Arena.new()
 	single.setup({"humans": 2, "bots": 0, "map": "falls", "seed": 21})
 	single._round()

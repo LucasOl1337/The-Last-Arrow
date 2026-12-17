@@ -14,3 +14,7 @@ Sempre que criar ou integrar **novos personagens, variações visuais, skins, no
 3. **Sincronização entre PCs (`lol` e `pc-isa`)**:
    - Antes de mexer, dê `git fetch` e verifique se há trabalho recente no outro PC ou no GitHub (`origin/main`).
    - Se o outro PC ou outro agente estiver editando o working tree principal, trabalhe num worktree isolado e nunca sobrescreva WIP alheio.
+4. **Testes gráficos, capturas e áudio (use a bancada, sem vazar som)**:
+   - Nunca rode `xvfb-run ... godot` solto no shell da sessão humana (ele herda o áudio do Lucas e vaza som no fone).
+   - Para testes puramente headless, use `godot --headless --audio-driver Dummy`.
+   - Para render, capturas ou testes visuais/jogáveis, rode dentro de uma bancada dedicada (`agent-bench ensure NOME` e `agent-bench exec NOME -- ...`, ou `agent-bench fila NOME rodar -- agent-bench exec NOME -- ...`), onde o runtime e o áudio ficam isolados.

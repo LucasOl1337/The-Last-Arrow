@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c4109
+const VERSION := 0x544c410a
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -13,7 +13,7 @@ enum { START, INPUT, SNAPSHOT, REMATCH }
 const HEROES := Rules.ROSTER
 const MODES := ["versus", "last", "headhunter"]
 const DIFFICULTIES := ["easy", "normal", "hard"]
-const MAPS := ["moss", "totem", "canopy", "falls", "roots", "ice"]
+const MAPS := ["moss", "totem", "canopy", "falls", "roots", "ice", "eclipse"]
 const TARGETS := [3, 5, 7]
 const BUTTONS := ["jump", "jump_held", "shoot", "shoot_held", "dash", "melee", "ult", "crouch", "cancel",
 		"directional", "plant", "dash_held", "dash_2", "dash_3", "dash_4"]

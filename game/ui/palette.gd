@@ -42,15 +42,17 @@ const MODE_INFO := {
 const MAPS := {
 	"moss": "Ruínas do Musgo", "totem": "Templo do Totem", "canopy": "Copas Altas",
 	"falls": "Cachoeira Sagrada", "roots": "Raízes Antigas", "ice": "Fortaleza de Gelo",
+	"eclipse": "Cidade do Eclipse",
 	"rift1": "Ponte da Fenda",
 }
 ## Arenas actively selectable in Versus and LAN menus.
-const ACTIVE_MAPS := ["ice"]
+const ACTIVE_MAPS := ["ice", "eclipse"]
 ## Layouts of an arena with several, named in the scoreboard caption.
 const LEVEL_NAMES := {
 	"ice_hall": "Salão congelado", "ice_cave": "Caverna de geleira", "ice_chapel": "Capela sem telhado",
 	"ice_wall": "Topo da muralha", "ice_mine": "Mina de cristais", "ice_night": "Vale do aqueduto",
 	"ice_storm": "Aqueduto na nevasca",
+	"eclipse_1": "Muralhas", "eclipse_3": "Rosácea", "eclipse_4": "Abismo", "eclipse_5": "Eclipse",
 }
 ## Interface art baked by tools/pixel_ui.py at its final pixel size.
 ## Arena pictures: backdrop and platforms from the game's own art.
