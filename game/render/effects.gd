@@ -1355,29 +1355,61 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 			for shift in _wrap(p, size + 24.0):
 				var q := p + shift
 				if kind == "vyra":
-					# Jade Tempest detonation: emerald crescent rays + mint shards bursting outward.
-					var j_edge := Color("08261c")
+					# Tempestade de Jade: fan of spectral glowing jade daggers + twin emerald crescent slashes + mint shards.
+					var j_edge := Color("071f17")
+					var j_dark := Color("167a54")
 					var j_mid := Color("38df96")
-					var j_hi := Color("b8ffe0")
+					var j_hi := Color("c6ffe8")
 					if flash:
-						_spark(q, j_mid, 18, Color.WHITE)
+						_spark(q, j_mid, 20, Color.WHITE)
 						for diag in [Vector2(1, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, -1)]:
-							_beam(q - diag * size * 0.52, q + diag * size * 0.52, 3, Color.WHITE)
-					var blades := 10 if motion else 6
-					for j in blades:
-						var ba := j * TAU / float(blades) + t * 0.85
+							_beam(q - diag * size * 0.45, q + diag * size * 0.45, 3, Color.WHITE)
+					# Twin sweeping emerald whirlwind crescents around Vyra's blade arc.
+					if fade > 0.16:
+						for ring_i in 2:
+							var sweep_r := size * (0.44 + 0.34 * k + ring_i * 0.14)
+							var start_a := (-0.95 if ring_i == 0 else 2.15) + t * 2.4
+							var arc_pts := PackedVector2Array()
+							for seg in 13:
+								var sa := start_a + float(seg) / 12.0 * 2.35
+								arc_pts.append(q + Vector2.from_angle(sa) * sweep_r)
+							var w_arc := (7.0 if ring_i == 0 else 5.0) * (0.55 + 0.45 * fade)
+							draw_polyline(arc_pts, j_edge, w_arc + 4.0, false)
+							draw_polyline(arc_pts, _tone(j_mid if ring_i == 0 else j_dark, fade), w_arc, false)
+							if fade > 0.34:
+								draw_polyline(arc_pts, Color.WHITE if ring_i == 0 else j_hi, maxf(1.6, w_arc * 0.36), false)
+					# Spectral jade daggers shooting outward in a razor fan across the blast radius.
+					var daggers := 12 if motion else 8
+					for j in daggers:
+						var ba := j * TAU / float(daggers) + t * 0.42 + (0.12 if j % 2 == 1 else 0.0)
 						var bd := Vector2.from_angle(ba)
 						var bn := bd.orthogonal()
-						var reach := size * (0.32 + 0.68 * k)
-						var tip := q + bd * reach
-						var base := q + bd * (14.0 + 18.0 * t)
-						var mid := base.lerp(tip, 0.55) + bn * (18.0 * fade)
-						var pts := PackedVector2Array([base, mid, tip])
-						draw_polyline(pts, j_edge, 7.0 if fade > 0.45 else 4.5, false)
-						draw_polyline(pts, _tone(j_mid, fade), 4.0 if fade > 0.45 else 2.5, false)
-						if fade > 0.3:
-							draw_polyline(pts, Color.WHITE if j % 2 == 0 else j_hi, 1.8, false)
-							_spark(tip, j_hi, 4 if fade > 0.55 else 2, Color.WHITE)
+						var stagger := 0.84 if j % 2 == 1 else 1.0
+						var dist := size * (0.26 + 0.74 * k) * stagger
+						var tip := q + bd * dist
+						var dlen := 26.0 * (0.75 + 0.25 * fade)
+						var dwid := 5.5 * (0.7 + 0.3 * fade)
+						var hilt := tip - bd * dlen
+						var tail := hilt - bd * (22.0 + 26.0 * fade)
+						# Swirling emerald trail behind each spectral dagger.
+						var trail_mid := tail.lerp(hilt, 0.5) + bn * ((6.0 if j % 2 == 0 else -6.0) * fade)
+						var trail := PackedVector2Array([tail, trail_mid, hilt])
+						draw_polyline(trail, j_edge, 5.5 * fade, false)
+						draw_polyline(trail, _tone(j_mid, fade * 0.9), 2.8 * fade, false)
+						# Crisp diamond-edged jade dagger silhouette (outline + emerald blade + white core + crossguard).
+						var guard := hilt + bd * (dlen * 0.28)
+						var blade_poly := PackedVector2Array([
+							tip, guard + bn * dwid, hilt - bd * 4.0, guard - bn * dwid,
+						])
+						var edge_poly := PackedVector2Array([
+							tip + bd * 3.0, guard + bn * (dwid + 2.5), hilt - bd * 7.0, guard - bn * (dwid + 2.5),
+						])
+						draw_colored_polygon(edge_poly, Color(j_edge, fade))
+						draw_colored_polygon(blade_poly, _tone(j_hi if j % 2 == 0 else j_mid, fade))
+						draw_line(guard - bn * (dwid + 2.0), guard + bn * (dwid + 2.0), _tone(Color("f3c260"), fade), 2.2)
+						if fade > 0.25:
+							draw_line(guard, tip - bd * 2.0, Color(1, 1, 1, fade), 1.8)
+							_spark(tip, j_hi, 3 if fade > 0.55 else 2, Color.WHITE)
 					continue
 				if kind == "storm":
 					# Thunder Tempest detonation: vertical sky bolts + branching radial lightning + storm chevrons (ZERO circles!).

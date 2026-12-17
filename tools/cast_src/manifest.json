@@ -505,21 +505,21 @@
     "crouch": [
       {
         "file": "crouch_00.png",
-        "ax": 70,
-        "ay": 222,
-        "scale": 0.4576
+        "ax": 78,
+        "ay": 300,
+        "scale": 0.36482
       },
       {
         "file": "crouch_01.png",
-        "ax": 114,
-        "ay": 188,
-        "scale": 0.4576
+        "ax": 109,
+        "ay": 254,
+        "scale": 0.36482
       },
       {
         "file": "crouch_02.png",
-        "ax": 74,
-        "ay": 199,
-        "scale": 0.4576
+        "ax": 104,
+        "ay": 250,
+        "scale": 0.36482
       }
     ],
     "wall": [
@@ -539,23 +539,23 @@
     "crouch_left": [
       {
         "file": "crouch_00.png",
-        "ax": 70,
-        "ay": 222,
-        "scale": 0.4576,
+        "ax": 78,
+        "ay": 300,
+        "scale": 0.36482,
         "flip_x": true
       },
       {
         "file": "crouch_01.png",
-        "ax": 114,
-        "ay": 188,
-        "scale": 0.4576,
+        "ax": 109,
+        "ay": 254,
+        "scale": 0.36482,
         "flip_x": true
       },
       {
         "file": "crouch_02.png",
-        "ax": 74,
-        "ay": 199,
-        "scale": 0.4576,
+        "ax": 104,
+        "ay": 250,
+        "scale": 0.36482,
         "flip_x": true
       }
     ],
@@ -914,298 +914,298 @@
     "walk": [
       {
         "file": "walk_00.png",
-        "ax": 115,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 188,
+        "ay": 315,
+        "scale": 0.35946
       },
       {
         "file": "walk_01.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 54,
+        "ay": 295,
+        "scale": 0.35946
       },
       {
         "file": "walk_02.png",
-        "ax": 53,
-        "ay": 218,
-        "scale": 0.50254
+        "ax": 72,
+        "ay": 314,
+        "scale": 0.35946
       },
       {
         "file": "walk_03.png",
-        "ax": 40,
-        "ay": 229,
-        "scale": 0.50254
+        "ax": 68,
+        "ay": 320,
+        "scale": 0.35946
       },
       {
         "file": "walk_04.png",
-        "ax": 114,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 189,
+        "ay": 316,
+        "scale": 0.35946
       },
       {
         "file": "walk_05.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 54,
+        "ay": 294,
+        "scale": 0.35946
       },
       {
         "file": "walk_06.png",
-        "ax": 44,
-        "ay": 224,
-        "scale": 0.50254
+        "ax": 72,
+        "ay": 313,
+        "scale": 0.35946
       },
       {
         "file": "walk_07.png",
-        "ax": 42,
-        "ay": 223,
-        "scale": 0.50254
+        "ax": 68,
+        "ay": 321,
+        "scale": 0.35946
       }
     ],
     "walk_left": [
       {
         "file": "walk_00.png",
-        "ax": 115,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 188,
+        "ay": 315,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_01.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 54,
+        "ay": 295,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_02.png",
-        "ax": 53,
-        "ay": 218,
-        "scale": 0.50254,
+        "ax": 72,
+        "ay": 314,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_03.png",
-        "ax": 40,
-        "ay": 229,
-        "scale": 0.50254,
+        "ax": 68,
+        "ay": 320,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_04.png",
-        "ax": 114,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 189,
+        "ay": 316,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_05.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 54,
+        "ay": 294,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_06.png",
-        "ax": 44,
-        "ay": 224,
-        "scale": 0.50254,
+        "ax": 72,
+        "ay": 313,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_07.png",
-        "ax": 42,
-        "ay": 223,
-        "scale": 0.50254,
+        "ax": 68,
+        "ay": 321,
+        "scale": 0.35946,
         "flip_x": true
       }
     ],
     "running": [
       {
         "file": "walk_00.png",
-        "ax": 115,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 188,
+        "ay": 315,
+        "scale": 0.35946
       },
       {
         "file": "walk_01.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 54,
+        "ay": 295,
+        "scale": 0.35946
       },
       {
         "file": "walk_02.png",
-        "ax": 53,
-        "ay": 218,
-        "scale": 0.50254
+        "ax": 72,
+        "ay": 314,
+        "scale": 0.35946
       },
       {
         "file": "walk_03.png",
-        "ax": 40,
-        "ay": 229,
-        "scale": 0.50254
+        "ax": 68,
+        "ay": 320,
+        "scale": 0.35946
       },
       {
         "file": "walk_04.png",
-        "ax": 114,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 189,
+        "ay": 316,
+        "scale": 0.35946
       },
       {
         "file": "walk_05.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254
+        "ax": 54,
+        "ay": 294,
+        "scale": 0.35946
       },
       {
         "file": "walk_06.png",
-        "ax": 44,
-        "ay": 224,
-        "scale": 0.50254
+        "ax": 72,
+        "ay": 313,
+        "scale": 0.35946
       },
       {
         "file": "walk_07.png",
-        "ax": 42,
-        "ay": 223,
-        "scale": 0.50254
+        "ax": 68,
+        "ay": 321,
+        "scale": 0.35946
       }
     ],
     "running_left": [
       {
         "file": "walk_00.png",
-        "ax": 115,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 188,
+        "ay": 315,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_01.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 54,
+        "ay": 295,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_02.png",
-        "ax": 53,
-        "ay": 218,
-        "scale": 0.50254,
+        "ax": 72,
+        "ay": 314,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_03.png",
-        "ax": 40,
-        "ay": 229,
-        "scale": 0.50254,
+        "ax": 68,
+        "ay": 320,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_04.png",
-        "ax": 114,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 189,
+        "ay": 316,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_05.png",
-        "ax": 42,
-        "ay": 222,
-        "scale": 0.50254,
+        "ax": 54,
+        "ay": 294,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_06.png",
-        "ax": 44,
-        "ay": 224,
-        "scale": 0.50254,
+        "ax": 72,
+        "ay": 313,
+        "scale": 0.35946,
         "flip_x": true
       },
       {
         "file": "walk_07.png",
-        "ax": 42,
-        "ay": 223,
-        "scale": 0.50254,
+        "ax": 68,
+        "ay": 321,
+        "scale": 0.35946,
         "flip_x": true
       }
     ],
     "crouch_walk": [
       {
         "file": "crouch_walk_00.png",
-        "ax": 114,
-        "ay": 188,
-        "scale": 0.4576
+        "ax": 88,
+        "ay": 265,
+        "scale": 0.35604
       },
       {
         "file": "crouch_walk_01.png",
-        "ax": 72,
-        "ay": 207,
-        "scale": 0.4576
+        "ax": 66,
+        "ay": 261,
+        "scale": 0.35604
       },
       {
         "file": "crouch_walk_02.png",
-        "ax": 86,
-        "ay": 217,
-        "scale": 0.4576
+        "ax": 72,
+        "ay": 259,
+        "scale": 0.35604
       },
       {
         "file": "crouch_walk_03.png",
-        "ax": 93,
-        "ay": 209,
-        "scale": 0.4576
+        "ax": 86,
+        "ay": 260,
+        "scale": 0.35604
       },
       {
         "file": "crouch_walk_04.png",
-        "ax": 74,
-        "ay": 212,
-        "scale": 0.4576
+        "ax": 55,
+        "ay": 268,
+        "scale": 0.35604
       },
       {
         "file": "crouch_walk_05.png",
         "ax": 74,
-        "ay": 199,
-        "scale": 0.4576
+        "ay": 254,
+        "scale": 0.35604
       }
     ],
     "crouch_walk_left": [
       {
         "file": "crouch_walk_00.png",
-        "ax": 114,
-        "ay": 188,
-        "scale": 0.4576,
+        "ax": 88,
+        "ay": 265,
+        "scale": 0.35604,
         "flip_x": true
       },
       {
         "file": "crouch_walk_01.png",
-        "ax": 72,
-        "ay": 207,
-        "scale": 0.4576,
+        "ax": 66,
+        "ay": 261,
+        "scale": 0.35604,
         "flip_x": true
       },
       {
         "file": "crouch_walk_02.png",
-        "ax": 86,
-        "ay": 217,
-        "scale": 0.4576,
+        "ax": 72,
+        "ay": 259,
+        "scale": 0.35604,
         "flip_x": true
       },
       {
         "file": "crouch_walk_03.png",
-        "ax": 93,
-        "ay": 209,
-        "scale": 0.4576,
+        "ax": 86,
+        "ay": 260,
+        "scale": 0.35604,
         "flip_x": true
       },
       {
         "file": "crouch_walk_04.png",
-        "ax": 74,
-        "ay": 212,
-        "scale": 0.4576,
+        "ax": 55,
+        "ay": 268,
+        "scale": 0.35604,
         "flip_x": true
       },
       {
         "file": "crouch_walk_05.png",
         "ax": 74,
-        "ay": 199,
-        "scale": 0.4576,
+        "ay": 254,
+        "scale": 0.35604,
         "flip_x": true
       }
     ],

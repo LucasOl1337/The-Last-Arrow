@@ -112,10 +112,8 @@ static func knight_texture(opts: Dictionary, _clip := "walk") -> Texture2D:
 	return _image("res://dev/cast/knight_%s.png" % knight_key(opts))
 
 
-static func knight_density(opts: Dictionary, _clip := "walk") -> float:
-	if knight_key(opts) == "guts":
-		return 4.0
-	return 2.0
+static func knight_density(_opts: Dictionary, _clip := "walk") -> float:
+	return 4.0
 
 
 static func knight_clips(opts: Dictionary) -> Dictionary:
