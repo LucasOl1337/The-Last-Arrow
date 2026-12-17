@@ -230,7 +230,7 @@ func _voice_policy(audio: Mixer) -> void:
 
 
 func _dev_sfx_kits(audio: Mixer) -> void:
-	var kits := ["camadas_lol", "foley_puro", "ionia_musical", "flow_cinema"]
+	var kits := ["lol_yasuo", "lol_agua", "lol_sombra", "lol_arcade"]
 	var mizu_view := {"mode":"versus", "phase":"playing", "map":"ice_hall",
 			"fighters":[{"hero":"mizu", "id":0, "grounded":true, "alive":true}]}
 	for kit in kits:

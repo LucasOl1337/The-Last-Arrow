@@ -167,10 +167,10 @@ const DEV_SFX_COUNTS := {
 	"jump": 3, "pickup": 3, "chest_open": 2, "parry": 2, "navigate": 2, "accept": 2,
 }
 const DEV_GAIN := {
-	"mizu_shoot": -12.0, "mizu_dash": -13.5, "mizu_melee": -11.0,
-	"mizu_ult": -10.0, "mizu": -10.0, "echo": -12.0,
-	"jump": -16.5, "pickup": -15.5, "chest_open": -12.0, "parry": -11.5,
-	"navigate": -18.5, "accept": -15.0,
+	"mizu_shoot": -10.5, "mizu_dash": -12.0, "mizu_melee": -9.5,
+	"mizu_ult": -8.5, "mizu": -8.5, "echo": -10.5,
+	"jump": -14.5, "pickup": -13.5, "chest_open": -10.5, "parry": -9.5,
+	"navigate": -15.5, "accept": -12.5,
 }
 # Decisive cues protected from voice stealing when all combat voices are busy.
 const PROTECTED := {
