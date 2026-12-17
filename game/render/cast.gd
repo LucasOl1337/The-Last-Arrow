@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "isa": 0, "regente": 0}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "isa": 0, "regente": 0, "sol": 1}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,7 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "isa": Color("ff5a36"), "regente": Color("38b6ff"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "isa": Color("ff5a36"), "regente": Color("38b6ff"), "sol": Color("f2c94c"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -41,7 +41,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
-	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "isa": Color("ff5a36"), "regente": Color("38b6ff"),
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "isa": Color("ff5a36"), "regente": Color("38b6ff"), "sol": Color("f2c94c"),
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
@@ -236,6 +236,8 @@ func _clips_for(id: String) -> Dictionary:
 		return DevMode.isa_clips(dev_opts)
 	if id == "regente":
 		return DevMode.regente_clips()
+	if id == "sol":
+		return DevMode.sol_clips()
 	return Art.CLIPS[id]
 
 
@@ -246,6 +248,8 @@ func _texture_for(id: String) -> Texture2D:
 		return DevMode.isa_texture()
 	if id == "regente":
 		return DevMode.regente_texture()
+	if id == "sol":
+		return DevMode.sol_texture()
 	return TEXTURES[id]
 
 
@@ -308,7 +312,7 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
 		"run":
-			key = "walk" if id == "mizu" or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
+			key = "walk" if id in ["mizu", "sol"] or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
 			# Use the authored speed. Multiplying elapsed time by the instantaneous
 			# velocity would skip and reverse frames on every change of direction.
 			var stride: float = R.HEROES[id].run / 172.0
@@ -348,24 +352,28 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 		"melee", "death":
 			frame = int(t * clips[key].size())
 		"ult":
-			# Match each wind-up to the exact impact tick in the shared combat rules.
-			var stats: Dictionary = R.HEROES[id]
-			var split: float = float(stats.impact) / stats.ult
-			var impact: int = IMPACT_FRAME[id]
-			if id == "mizu":
-				# Clean blade-lunge poses; the Corte do Eco trail is drawn by effects.gd.
-				key = "melee"
-				var lunge_end: float = float(stats.impact + R.LUNGE) / stats.ult
-				if t < split:
-					frame = 0
-				elif t < lunge_end:
-					frame = 1 if t < split + (lunge_end - split) * 0.55 else 2
-				else:
-					frame = clips.melee.size() - 1
-			elif t < split:
-				frame = int(t / split * impact)
+			if not clips.has("ult"):
+				key = "aim" if clips.has("aim") else "idle"
+				frame = mini(clips[key].size() - 1, int(t * clips[key].size()))
 			else:
-				frame = impact + int((t - split) / (1.0 - split) * (clips.ult.size() - impact))
+				# Match each wind-up to the exact impact tick in the shared combat rules.
+				var stats: Dictionary = R.HEROES[id]
+				var split: float = float(stats.impact) / stats.ult
+				var impact: int = IMPACT_FRAME[id]
+				if id == "mizu":
+					# Clean blade-lunge poses; the Corte do Eco trail is drawn by effects.gd.
+					key = "melee"
+					var lunge_end: float = float(stats.impact + R.LUNGE) / stats.ult
+					if t < split:
+						frame = 0
+					elif t < lunge_end:
+						frame = 1 if t < split + (lunge_end - split) * 0.55 else 2
+					else:
+						frame = clips.melee.size() - 1
+				elif t < split:
+					frame = int(t / split * impact)
+				else:
+					frame = impact + int((t - split) / (1.0 - split) * (clips.ult.size() - impact))
 		_:
 			key = "idle"
 	if key in ["aim", "shoot"]:

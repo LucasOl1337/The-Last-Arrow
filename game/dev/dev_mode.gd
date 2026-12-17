@@ -2,7 +2,7 @@ extends RefCounted
 
 ## Only the laboratory loads these texture sets. The axes are independent:
 ## comparing a map never swaps the player's artwork (and vice versa).
-const DEV_ROSTER := ["mizu", "storm", "knight", "isa", "regente"]
+const DEV_ROSTER := ["mizu", "storm", "knight", "isa", "regente", "sol"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"] + Maps.ZENITE
 const MAP_LABELS := {
@@ -40,6 +40,7 @@ const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
 const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
 const RegenteAtlas: GDScript = preload("res://dev/regente/atlas.gd")
 const REGENTE_CLIPS := preload("res://dev/regente/atlas.gd").CLIPS
+const SOL_CLIPS := preload("res://dev/sol/atlas.gd").CLIPS
 const HINT_PAD := "[R3] Mapa  ·  [L3] A/B  ·  [Share/View] Skin/Arqueiro  ·  [Start] Pausa"
 const HINT_KEYS := "[1–5] Fases  ·  [Z] Zênite  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [8] Isa  ·  [7] Faixa  ·  [Esc] Pausa"
 static var _images := {}
@@ -154,6 +155,18 @@ static func regente_clips() -> Dictionary:
 
 static func regente_portrait() -> Texture2D:
 	return RegenteAtlas.portrait_texture()
+
+
+static func sol_texture() -> Texture2D:
+	return _image("res://dev/sol/cast.png")
+
+
+static func sol_clips() -> Dictionary:
+	return SOL_CLIPS
+
+
+static func sol_portrait() -> Texture2D:
+	return _image("res://dev/sol/ui/sol.png")
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:
