@@ -1,9 +1,9 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente"]
+const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente", "sol"]
 const Maps := preload("res://sim/maps.gd")
-const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual", "ice"]
+const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + Maps.ZENITE + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
 	"eclipse_1": "Fase 1/4 · Muralhas",
 	"eclipse_3": "Fase 2/4 · Rosácea",
@@ -15,6 +15,13 @@ const MAP_LABELS := {
 	"torre_do_relogio": "Torre do Relógio",
 	"minas_de_vidro": "Minas de Vidro",
 	"cemiterio_de_navios": "Cemitério de Navios",
+	"zenite_1": "Zênite 1/7 · Salão do Eclipse",
+	"zenite_2": "Zênite 2/7 · Pátio das Colunas",
+	"zenite_3": "Zênite 3/7 · Ponte dos Braseiros",
+	"zenite_4": "Zênite 4/7 · Galeria dos Estandartes",
+	"zenite_5": "Zênite 5/7 · Torre do Zênite",
+	"zenite_6": "Zênite 6/7 · Câmara das Cinzas",
+	"zenite_7": "Zênite 7/7 · Santuário do Sol Negro",
 	"nanobanana": "Gelo · Nano Banana",
 	"atual": "Salão de Gelo",
 	"ice": "Fortaleza de Gelo",
@@ -44,6 +51,7 @@ const KAISA := preload("res://dev/cast/kaisa_atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
 const RegenteAtlas: GDScript = preload("res://dev/regente/atlas.gd")
 const REGENTE_CLIPS := preload("res://dev/regente/atlas.gd").CLIPS
+const SOL_CLIPS := preload("res://dev/sol/atlas.gd").CLIPS
 static var _images := {}
 
 static func base_hero(id: String) -> String:
@@ -52,7 +60,7 @@ static func base_hero(id: String) -> String:
 	return id
 
 static func label(id: String) -> String:
-	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "vyra":"Vyra", "regente":"Regente"}.get(id, id))
+	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "vyra":"Vyra", "regente":"Regente", "sol":"Sol"}.get(id, id))
 
 static func sfx_label(kit_id: String) -> String:
 	return SFX_LABELS.get(kit_id, SFX_LABELS["atual"])
@@ -71,7 +79,7 @@ static func for_slot(opts: Dictionary, slot: int) -> Dictionary:
 static func hints(pad: bool) -> String:
 	if pad:
 		return "[L3] Herói · [R3] Mapa · [View/Share] Kit SFX · [Start] Pausa"
-	return "[1–4] Eclipse · [Tab] Herói · [8] Kit SFX · [7] Faixa · [Esc] Pausa"
+	return "[1–4] Eclipse · [Z] Zênite · [Tab] Herói · [8] Kit SFX · [7] Faixa · [Esc] Pausa"
 
 
 
@@ -93,18 +101,24 @@ static func unload() -> void:
 ## Only the two ice hall finishes share collision geometry. Landscape draws
 ## every Eclipse stage directly from its layout ID and broken-cell mask.
 static func level_id(mode: String) -> String:
-	return mode if mode == "ice" or mode in Maps.ECLIPSE or mode in Maps.DEV_MAPS else "ice_hall"
+	return mode if mode == "ice" or mode in Maps.ECLIPSE or mode in Maps.DEV_MAPS or mode in Maps.ZENITE else "ice_hall"
 
 
 static func arena_name(mode: String) -> String:
 	if mode in Maps.ECLIPSE:
 		return "Cidade do Eclipse"
+	if mode in Maps.ZENITE:
+		return "Cidadela do Zênite"
 	return "Mapas em teste" if mode in Maps.DEV_MAPS else "Fortaleza de Gelo"
 
 
 static func progression(mode: String, training: bool) -> String:
 	if mode == "ice":
 		return "Fortaleza de Gelo · 7 salões congelados"
+	if mode in Maps.ZENITE:
+		if training:
+			return "Treino livre · Escolha qualquer fase"
+		return "Duelo · Próxima rodada: " + MAP_LABELS[Maps.next_zenite(mode)]
 	if mode not in Maps.ECLIPSE and mode not in Maps.DEV_MAPS:
 		return "Treino livre · Salão congelado" if training else "Duelo · Salão congelado fixo"
 	if training:
@@ -172,6 +186,18 @@ static func regente_clips() -> Dictionary:
 
 static func regente_portrait() -> Texture2D:
 	return RegenteAtlas.portrait_texture()
+
+
+static func sol_texture() -> Texture2D:
+	return _image("res://dev/sol/cast.png")
+
+
+static func sol_clips() -> Dictionary:
+	return SOL_CLIPS
+
+
+static func sol_portrait() -> Texture2D:
+	return _image("res://dev/sol/ui/sol.png")
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:

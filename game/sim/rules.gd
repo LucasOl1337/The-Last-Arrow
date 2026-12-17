@@ -187,6 +187,13 @@ const HEROES := {
 		"shot": 19, "melee": 24, "melee_cd": 0.36, "reach": 82.0,
 		"ult": 36, "impact": 14, "radius": 140.0, "range": 0.0,
 	},
+	## Isolated Modo Dev hero (Sol · Eclipse Dourado): agile/balanced solar archer
+	## with full basic animation clips (powers/ult pending design approval).
+	"sol": {
+		"run": 455.0, "jump": 1155.0, "gravity": 3850.0, "dash": 1090.0, "inherit": 0.90,
+		"shot": 18, "melee": 22, "melee_cd": 0.34, "reach": 80.0,
+		"ult": 34, "impact": 14, "radius": 135.0, "range": 0.0,
+	},
 }
 
 

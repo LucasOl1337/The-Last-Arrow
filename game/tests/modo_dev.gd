@@ -27,6 +27,7 @@ func _initialize() -> void:
 	_test_eclipse_rotation()
 	_test_dev_maps_rotation()
 	_test_eclipse_switch()
+	_test_cidadela_zenite()
 	_test_first_contact()
 	_test_knight_berserk_and_armor()
 	await _test_modo_dev_flow()
@@ -35,8 +36,8 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem vyra")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev enxuto com 8 personagens aprovados (incluindo Kai'Sa e Regente)")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, vyra nem sol")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com 9 personagens aprovados (incluindo Kai'Sa, Regente e Sol)")
 	for id in DevMode.KNIGHT_PIPELINES:
 		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
 	var m: Dictionary = R.HEROES.mizu
@@ -54,7 +55,7 @@ func _test_dev_assets_present() -> void:
 	_check(Main.PixelScreen.world_resolution(Vector2i(3840, 1080), true) == Main.PixelScreen.OUTPUT, "Sem 4K forçado em janela baixa")
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
-	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual", "ice"], "Ordem do seletor local sem Incêndio")
+	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "zenite_1", "zenite_2", "zenite_3", "zenite_4", "zenite_5", "zenite_6", "zenite_7", "nanobanana", "atual", "ice"], "Ordem do seletor local com Eclipse, Mapas Dev e Cidadela do Zênite")
 	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "guts", "kaisa"] and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0 and DevMode.knight_density({"knight_pipeline": "kaisa"}) == 4.0, "Pipelines 4x mantidos no Modo Dev: Ferro Negro, Breu, Guts e Kai'Sa")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
@@ -100,7 +101,6 @@ func _test_dev_assets_present() -> void:
 					for j in seq.size():
 						var pose := Main.Cast._pose(f, action, (j + .5) / seq.size(), false, clips)
 						_check(pose == seq[j], "%s: adaptação %s/%d" % [pipe, key, j])
-
 	# Vyra (Caçadora de Jade) fica isolada em game/dev/vyra/ com kit completo HD 2x.
 	var vyra_tex := DevMode.vyra_texture()
 	var vclips := DevMode.vyra_clips()
@@ -115,6 +115,38 @@ func _test_dev_assets_present() -> void:
 	for act in ["idle", "run", "jump", "fall", "crouch", "wall", "dash", "melee", "aim", "shoot", "ult", "death"]:
 		var pose := Main.Cast._pose(fv, act, 0.25, false, vclips)
 		_check(pose.size() == 6, "Pose Vyra: " + act)
+
+	# Sol (Eclipse Dourado · Rosto Focado) isolado em game/dev/sol/ com 11 clipes básicos.
+	var sol_tex := DevMode.sol_texture()
+	var sol_clips := DevMode.sol_clips()
+	var sol_port := DevMode.sol_portrait()
+	_check(sol_tex != null and sol_tex.get_width() >= 256 and sol_tex.get_height() >= 256, "Atlas do Sol carregado")
+	_check(sol_port != null and sol_port.get_size() == Vector2(384, 225), "Retrato do Sol 384×225")
+	_check(Main.Cast.ACCENTS.get("sol") == Color("f2c94c") and Main.Cast.DASH_TINTS.get("sol") == Color("f2c94c"), "Acento e rastro dourados do Sol")
+	var sol_expected := {
+		"idle": 4, "walk": 6, "jump": 3, "fall": 2, "crouch": 2, "wall": 2,
+		"aim": 4, "shoot": 4, "dash": 4, "melee": 4, "death": 4,
+	}
+	for clip_name: String in sol_expected:
+		_check(sol_clips.has(clip_name) and sol_clips[clip_name].size() == sol_expected[clip_name], "Clipe Sol %s (%d quadros)" % [clip_name, sol_expected[clip_name]])
+		for fr: Array in sol_clips[clip_name]:
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= sol_tex.get_width() and fr[1] + fr[3] <= sol_tex.get_height() / 2, "Recorte Sol/%s dentro da metade superior" % clip_name)
+	var fs := {"hero": "sol", "aim": Vector2.RIGHT, "vel": Vector2(455.0, 0.0), "facing": 1, "grounded": true}
+	_check(Main.Cast._pose(fs, "idle", 0.0, false, sol_clips) == sol_clips.idle[0], "Sol idle[0]")
+	_check(Main.Cast._pose(fs, "idle", 0.4, false, sol_clips) == sol_clips.idle[2], "Sol idle anima")
+	_check(Main.Cast._pose(fs, "run", 0.0, false, sol_clips) == sol_clips.walk[0], "Sol run usa walk[0]")
+	_check(Main.Cast._pose(fs, "run", 0.15, false, sol_clips) in sol_clips.walk, "Sol run anima walk")
+	_check(Main.Cast._pose(fs, "jump", 0.0, false, sol_clips) == sol_clips.jump[0], "Sol jump[0]")
+	_check(Main.Cast._pose(fs, "fall", 0.0, false, sol_clips) == sol_clips.fall[0], "Sol fall[0]")
+	_check(Main.Cast._pose(fs, "crouch", 0.0, false, sol_clips) == sol_clips.crouch[0], "Sol crouch[0]")
+	_check(Main.Cast._pose(fs, "wall", 0.0, false, sol_clips) == sol_clips.wall[0], "Sol wall[0]")
+	_check(Main.Cast._pose(fs, "aim", 0.0, false, sol_clips) == sol_clips.aim[0], "Sol aim[0]")
+	_check(Main.Cast._pose(fs, "aim", 0.5, false, sol_clips) == sol_clips.aim[3], "Sol aim termina no quadro 3")
+	_check(Main.Cast._pose(fs, "shoot", 0.5, false, sol_clips) == sol_clips.shoot[2], "Sol shoot anima")
+	_check(Main.Cast._pose(fs, "dash", 0.5, false, sol_clips) == sol_clips.dash[2], "Sol dash anima")
+	_check(Main.Cast._pose(fs, "melee", 0.5, false, sol_clips) == sol_clips.melee[2], "Sol melee anima")
+	_check(Main.Cast._pose(fs, "death", 0.9, false, sol_clips) == sol_clips.death[3], "Sol death termina no chão")
+	_check(Main.Cast._pose(fs, "ult", 0.5, false, sol_clips) in sol_clips.aim, "Sol ult faz fallback limpo para aim")
 
 
 func _test_eclipse_rotation() -> void:
@@ -211,6 +243,64 @@ func _test_eclipse_switch() -> void:
 	_check(sim.state.training and sim.state.level == "eclipse_4", "Treino não avança automaticamente")
 	sim.setup({"humans": 2, "bots": 0, "map": "ice"})
 	_check(not sim.switch_dev_level("eclipse_1") and sim.state.map == "ice", "Troca indisponível no Versus oficial")
+
+
+func _test_cidadela_zenite() -> void:
+	_check(Maps.ZENITE.size() == 7, "Cidadela do Zênite possui exatamente 7 fases")
+	var sim := Arena.new()
+	sim.setup({"humans": 4, "bots": 0, "map": "zenite_1", "target": 7})
+	for i in Maps.ZENITE.size():
+		var id: String = Maps.ZENITE[i]
+		var next_id: String = Maps.ZENITE[(i + 1) % Maps.ZENITE.size()]
+		_check(id in Maps.LAYOUTS and id in Maps.STARTS, id + ": registrada em Maps")
+		_check(id not in Maps.LEVELS and id not in Maps.ARENAS, id + ": fora das listas oficiais")
+		_check(Maps.next_zenite(id) == next_id, id + ": next_zenite aponta para " + next_id)
+		_check(DevMode.level_id(id) == id and DevMode.arena_name(id) == "Cidadela do Zênite", id + ": DevMode")
+		_check(DevMode.MAP_LABELS[next_id] in DevMode.progression(id, false), id + ": progressão anuncia próxima rodada")
+		var rows: Array = Maps.LAYOUTS[id]
+		_check(rows.size() == 18 and rows.all(func(row: String) -> bool: return row.length() == 32), id + ": 32×18")
+		var grid := Maps.new(id)
+		_check(grid.fragile.size() <= 31 and grid.starts.size() == 4, id + ": máscara e 4 spawns")
+		var bg_tex: Texture2D = load("res://dev/maps/zenite/%s_bg.webp" % id)
+		var blk_tex: Texture2D = load("res://dev/maps/zenite/%s_blocks.png" % id)
+		_check(bg_tex != null and bg_tex.get_size() == Vector2(972, 552), id + ": fundo pixel art carregado")
+		_check(blk_tex != null and blk_tex.get_size() == Vector2(1920, 1080), id + ": blocos pixel art carregados")
+		if not grid.fragile.is_empty():
+			var brk_tex: Texture2D = load("res://dev/maps/zenite/%s_break.png" % id)
+			_check(brk_tex != null and brk_tex.get_width() == 480, id + ": atlas de blocos frágeis carregado")
+		_check(sim.state.level == id and sim.state.map == id and sim.state.platforms == grid.blocks, id + ": rodada em ordem")
+		var occupied := []
+		for f: Dictionary in sim.state.fighters:
+			var foot: Vector2 = f.pos + Vector2.DOWN * f.half.y
+			_check(foot not in occupied and grid.kind(foot) == Maps.STONE and not grid.blocked(f.pos, f.half), id + ": início seguro")
+			occupied.append(foot)
+		for _tick in R.COUNTDOWN:
+			sim.step([])
+		var winner := i % 2
+		for j in 4:
+			if j != winner:
+				sim.state.fighters[j].alive = false
+		sim.step([])
+		_check(sim.state.phase == "roundover" and sim.state.level == id, id + ": aguarda placar antes de rotacionar")
+		for _tick in R.ROUND_OVER:
+			sim.step([])
+	_check(sim.state.level == "zenite_1" and sim.state.fighters[0].score == 4 and sim.state.fighters[1].score == 3, "Cidadela do Zênite fecha o ciclo de 7 fases sem zerar placar")
+	# Test cracked tile collapse on zenite_6 and live switch
+	sim.setup({"humans": 1, "bots": 1, "map": "zenite_6"})
+	for _tick in R.COUNTDOWN + 1:
+		sim.step([])
+	var crack := sim._map.cracks[0]
+	sim.state.fighters[0].pos = (Vector2(crack) + Vector2(.5, 0)) * Maps.TILE - Vector2.DOWN * R.HALF.y
+	for _tick in R.CRACK_FUSE:
+		sim.step([])
+	_check(sim.state.broken != 0 and sim.state.platforms == Maps.platforms("zenite_6", sim.state.broken), "Câmara das Cinzas: laje trincada cede ao pisar")
+	_check(sim.switch_dev_level("zenite_1") and sim.state.level == "zenite_1", "Troca ao vivo entre fases Zênite")
+	_check(sim.switch_dev_level("eclipse_1") and sim.state.level == "eclipse_1", "Retorno ao vivo de Zênite para Eclipse")
+	sim.setup({"humans": 1, "bots": 0, "map": "zenite_4"})
+	sim._round()
+	_check(sim.state.training and sim.state.level == "zenite_4", "Treino livre no Zênite mantém a fase escolhida")
+	sim.setup({"humans": 2, "bots": 0, "map": "ice"})
+	_check(not sim.switch_dev_level("zenite_1") and sim.state.map == "ice", "Zênite bloqueada no Versus oficial")
 
 
 ## Regression: a preparation cel used to freeze during hitstop after the kill.
@@ -361,6 +451,20 @@ func _test_modo_dev_flow() -> void:
 	app._input(r3_down) # mechanical bounce within debounce window
 	app._input(r3_up)
 	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.picks[0] == "guts", "R3 com repique avança exatamente 1 mapa")
+	# Tecla Z alterna entre as 7 fases da Cidadela do Zênite com filtro NEAREST e retorna para eclipse_3
+	var zkey := InputEventKey.new()
+	zkey.pressed = true
+	app.menu.dev_opts.show_banner = true
+	for i in Maps.ZENITE.size():
+		zkey.keycode = KEY_Z
+		app._input(zkey)
+		var zid: String = Maps.ZENITE[i]
+		_check(app.state.level == zid and app.level.arena_id == zid and app.level.blocks == app.state.platforms, "Tecla Z avança para " + zid)
+		_check(app.level.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and "Cidadela do Zênite" in app.hud.dev_banner, zid + ": filtro NEAREST e banner")
+	zkey.keycode = KEY_2
+	app._input(zkey)
+	app.menu.dev_opts.show_banner = false
+	_check(app.state.level == "eclipse_3", "Tecla 2 retorna para Rosácea após ciclo Zênite")
 	app._pause()
 	app.menu._activate("tests")
 	app.menu._adjust("test_pick", 1)
@@ -439,6 +543,7 @@ func _test_modo_dev_flow() -> void:
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
 	_check(app.audio.dev_sfx_kit() == "atual", "Voltar ao título restaura o kit oficial de áudio")
 	_check(app.menu.config.characters == Main.Menu.DEFAULT_MATCH.characters and app.hud.dev_opts.is_empty(), "Elenco oficial intacto")
+	_check("knight" not in app.menu.config.characters and "sol" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

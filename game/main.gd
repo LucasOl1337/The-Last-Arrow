@@ -705,8 +705,11 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 				if index < DevMode.Maps.ECLIPSE.size():
 					menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", DevMode.Maps.ECLIPSE[index])
 					changed = true
-			KEY_N, KEY_O:
+			KEY_N, KEY_O, KEY_Z:
 				var choice := "nanobanana" if event.keycode == KEY_N else "atual"
+				if event.keycode == KEY_Z:
+					var cur: String = menu.dev_opts.get("map_mode", "")
+					choice = DevMode.Maps.next_zenite(cur) if cur in DevMode.Maps.ZENITE else DevMode.Maps.ZENITE[0]
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", choice)
 				changed = true
 			KEY_TAB:

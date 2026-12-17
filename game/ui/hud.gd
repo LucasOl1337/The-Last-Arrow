@@ -154,6 +154,7 @@ func _draw() -> void:
 	if replay >= 0:
 		return
 	var dev_cycle: bool = state.get("map", "") in DevMode.Maps.ECLIPSE or state.get("map", "") in DevMode.Maps.DEV_MAPS
+	var zenite: bool = state.get("level", "") in DevMode.Maps.ZENITE
 	if state.mode == "campaign":
 		_campaign()
 	elif state.phase == "countdown":
@@ -161,7 +162,7 @@ func _draw() -> void:
 		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
 		if state.get("training", false):
 			chapter = "TREINO LIVRE"
-		if dev_cycle:
+		if dev_cycle or zenite:
 			chapter += " · " + DevMode.MAP_LABELS[state.level].to_upper()
 		elif not dev_banner.is_empty():
 			chapter = "MODO DEV · " + chapter
@@ -174,12 +175,15 @@ func _draw() -> void:
 		if dev_cycle:
 			var next := DevMode.Maps.next_eclipse(state.level) if state.level in DevMode.Maps.ECLIPSE else DevMode.Maps.next_dev_map(state.level)
 			write("Próxima: " + DevMode.MAP_LABELS[next], 240, 201, GOLD, 1, CENTER, INK)
+		elif zenite:
+			var next := DevMode.Maps.next_zenite(state.level)
+			write("Próxima: " + DevMode.MAP_LABELS[next], 240, 201, GOLD, 1, CENTER, INK)
 	elif state.phase == "playing":
 		if not dev_banner.is_empty():
 			_dev_strip()
 		else:
 			var caption: String = MAPS.get(state.map, MAPS["ice"])
-			if dev_cycle:
+			if dev_cycle or zenite:
 				caption = DevMode.arena_name(state.level) + "   ·   " + DevMode.MAP_LABELS[state.level]
 			elif LEVEL_NAMES.has(state.get("level", "")):
 				caption += "   ·   " + LEVEL_NAMES[state.level]

@@ -32,7 +32,7 @@ func step() -> void:
 	_close_combat()
 	_echoes()
 	_projectiles()
-	if grid.level in Maps.ECLIPSE:
+	if grid.level in Maps.ECLIPSE or grid.level in Maps.ZENITE:
 		_melee_boxes()
 	for id: int in hits:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)

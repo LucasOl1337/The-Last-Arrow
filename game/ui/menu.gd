@@ -770,8 +770,8 @@ func _archers() -> void:
 		var opts := DevMode.for_pick(pick)
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else (DevMode.regente_portrait() if hero == "regente" else SPLASH[hero]))
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "regente" else Rect2(0, 12, 384, 225))
+		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else (DevMode.regente_portrait() if hero == "regente" else (DevMode.sol_portrait() if hero == "sol" else SPLASH[hero])))
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero in ["regente", "sol"] else Rect2(0, 12, 384, 225))
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -1041,7 +1041,7 @@ func _world() -> void:
 		_row("stage", "Fase %d / %d" % [config.stage, reached], stage_name, Rect2(84, 238, 224, 20), 134)
 	elif dev_mode:
 		var index := DevMode.MAP_MODES.find(dev_opts.map_mode)
-		var node: Vector2 = ICE_NODE if dev_opts.map_mode in ["ice", "atual", "nanobanana"] else Vector2(75 + index % 5 * 82, 85 + floori(index / 5.0) * 76)
+		var node: Vector2 = ICE_NODE if dev_opts.map_mode in ["ice", "atual", "nanobanana"] else Vector2(75 + index % 5 * 82, 85 + (floori(index / 5.0) % 2) * 76)
 		_draw_world_ice_beacon(node, pulse)
 		var tag := Rect2(clampf(node.x - 80, 10, 310), node.y + 18, 160, 16)
 		box(tag, Color("061820eb"), GOLD)
