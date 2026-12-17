@@ -25,16 +25,6 @@ const FINISH := {
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
 const BOMB := ["..#", ".#.", "###", "###"]
 const LIGHTNING := ["..##", ".##.", "###.", ".###", ".##.", ".#.."]
-var knight_name := "Cavaleiro Negro"
-var isa_name := "Brasa"
-
-
-func _hero_label(hero: String) -> String:
-	if hero == "knight":
-		return knight_name
-	if hero == "isa":
-		return isa_name
-	return HERO[hero][0]
 const POINTER := ["###", ".#."]
 ## A lean top bar: four 17 px cards and the clock, clear of the upper platforms.
 const CARD := Vector2(98, 17)
@@ -59,6 +49,11 @@ var families := []
 var triggers := false
 var dev_banner := ""
 var dev_hints := ""
+var dev_opts := {}
+
+
+func _hero_label(f: Dictionary) -> String:
+	return visual_label(f.hero, DevMode.for_slot(dev_opts, f.id))
 
 
 func _ready() -> void:
@@ -193,7 +188,7 @@ func _draw() -> void:
 			elif Rules.curtain(state.mode, state.phase, state.remaining) > 0:
 				caption = "A cortina está fechando"
 			if not _last.is_empty() and _last.until > _time:
-				var target: String = HERO[state.fighters[_last.target].hero][0]
+				var target := _hero_label(state.fighters[_last.target])
 				caption = "%s   /   %s" % [_last.kind, target + " caiu"]
 			if local_id >= 0:
 				caption = "Rede local   ·   P%d     /     " % (local_id + 1) + caption
@@ -436,7 +431,7 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	box(r, Color(DARK, .88 * alpha), Color(c, .45 * alpha))
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
-	tiny(_hero_label(f.hero), x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
+	tiny(_hero_label(f), x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
 	if state.mode != "campaign" and not state.get("training", false):
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:
@@ -600,7 +595,7 @@ func _tag(f: Dictionary) -> void:
 func _round() -> void:
 	var winner: int = state.winner
 	var tint: Color = SLOT[winner] if winner >= 0 else GOLD
-	var title: String = "Empate" if winner < 0 else _hero_label(state.fighters[winner].hero) + " vence"
+	var title: String = "Empate" if winner < 0 else _hero_label(state.fighters[winner]) + " vence"
 	var count: int = state.fighters.size()
 	var w := maxi(maxi(180, measure(title, 2) + 24), 90 + 11 * state.target)
 	var h := 44 + count * 12
@@ -613,7 +608,7 @@ func _round() -> void:
 	var left := r.position.x + 12
 	for f in state.fighters:
 		var baseline: float = y + 47 + 12 * f.id
-		write(_hero_label(f.hero), left, baseline, SLOT[f.id])
+		write(_hero_label(f), left, baseline, SLOT[f.id])
 		for i in state.target:
 			var p := Vector2(left + 76 + 11 * i, baseline - 4)
 			gem(p, 4, SLOT[f.id] if f.score > i else EDGE, f.score <= i)

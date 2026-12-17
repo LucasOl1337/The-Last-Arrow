@@ -32,7 +32,7 @@ const HERO := {
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
 	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Absorve um acerto. Fúria por 3 s e mais 1 s sem disparos.", Color("ff5566")],
 	"vyra": ["Vyra", "Tempestade de Jade", "Explode lâminas de jade ao redor do corpo.", Color("52eba4")],
-	"isa": ["Brasa", "Protótipo Isa", "10 novos arqueiros em teste no Modo Dev (tecla 8 ou Opções Dev).", Color("ff5a36")],
+	"isa": ["Brasa", "Descarga", "Eletrifica a área ao redor do corpo.", Color("ff5a36")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
@@ -310,8 +310,20 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 	draw_texture_rect(tex, Rect2(at.round(), tex.get_size() * ART_SCALE), false, tint)
 
 
+## The HUD and lessons receive the simulated hero and one player's visual options.
+static func visual_label(hero: String, opts: Dictionary) -> String:
+	if hero == "knight":
+		return DevMode.label(DevMode.knight_key(opts))
+	if hero == "isa":
+		return DevMode.label("isa_" + DevMode.isa_key(opts))
+	return DevMode.label(hero)
+
+
 ## Character portrait baked at 2x UI density (52 px for 26-unit cards, 32 px for 16-unit rows).
 func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts := {}) -> void:
+	if not HERO.has(hero):
+		opts = DevMode.for_pick(hero)
+		hero = DevMode.base_hero(hero)
 	if FACES.has(hero):
 		art(FACES[hero][1 if small else 0], at, tint)
 	elif hero == "knight":

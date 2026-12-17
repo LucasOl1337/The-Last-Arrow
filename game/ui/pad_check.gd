@@ -79,11 +79,14 @@ func _ready() -> void:
 
 
 func lesson(id: String, visuals: Dictionary) -> void:
-	if not teaching or id != hero:
+	# The preview uses a synthetic fighter id (3), not the seat being taught.
+	var opts := visuals.duplicate() if id in ["knight", "vyra", "isa"] else {}
+	opts.erase("picks")
+	if not teaching or id != hero or opts != _preview.dev_opts:
 		_reset_preview()
 	teaching = true
 	hero = id
-	_preview.dev_opts = visuals if id in ["knight", "vyra", "isa"] else {}
+	_preview.dev_opts = opts
 	_preview.position = Vector2(128, 169) * PX - Vector2(800, 450) * _preview.scale
 
 
@@ -345,7 +348,8 @@ func _draw() -> void:
 
 
 func _draw_lesson(probe: Probe) -> void:
-	var color: Color = HERO[hero][3]
+	var opts := _preview.dev_opts
+	var color: Color = DevMode.isa_tint(opts) if hero == "isa" else HERO[hero][3]
 	var step := _tip if _clock < _tip_end and _anim == "idle" else _anim
 	var captions := {
 		"idle": "Mexa o analógico ou aperte um botão.",
@@ -375,7 +379,7 @@ func _draw_lesson(probe: Probe) -> void:
 		var on := _aim.dot(dir) > .98 and step in ["aim", "shoot", "dash"]
 		gem((center + dir * RADIUS).round(), 4 if on else 2, GOLD if on else color)
 	fill(94, 169, 69, 1, Color(color, .75))
-	write(HERO[hero][0], center.x, 67, color, 1, CENTER, INK)
+	write(visual_label(hero, opts), center.x, 67, color, 1, CENTER, INK)
 	write(label, center.x, 210, PALE, 1, CENTER, INK)
 	fill(23, 216, 434, 1, EDGE)
 	write(captions[step], 240, 233, HINT, 1, CENTER)

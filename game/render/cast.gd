@@ -77,7 +77,7 @@ var _final_since := -1.0
 # Canvas transform to device pixels and the local length of one sprite texel.
 var _device := Transform2D.IDENTITY
 var _texel := PixelScreen.UNIT
-# Flat silhouettes left by dodges: feet, frame, flip, angle, pivot height, hero, birth.
+# Each dodge silhouette keeps the atlas and tint of its source frame.
 var _ghosts: Array = []
 # Rastro leve motes: position, velocity, birth, life in frames, size in texels, colours.
 var _motes: Array = []
@@ -91,14 +91,8 @@ var _headings := {}
 # Texture instance id -> white silhouette of the same atlas, built on first use.
 var _flats := {}
 var _rng := RandomNumberGenerator.new()
-## Isolated Modo Dev options (used when rendering Cavaleiro Negro or Isa's prototype archers).
-var dev_opts: Dictionary = {}:
-	set(value):
-		# Old dodge frames are rectangles in the previous atlas, not the new one.
-		if value.get("knight_pipeline") != dev_opts.get("knight_pipeline") \
-				or value.get("isa_archer") != dev_opts.get("isa_archer"):
-			_ghosts.clear()
-		dev_opts = value
+## Modo Dev picks belong to player slots, never to the simulated hero type.
+var dev_opts: Dictionary = {}
 var _airborne := {}
 var _landed := {}
 
@@ -232,19 +226,19 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 	return seconds
 
 
-func _clips_for(id: String) -> Dictionary:
+static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 	if id == "knight":
-		return DevMode.knight_clips(dev_opts)
+		return DevMode.knight_clips(opts)
 	if id == "vyra":
 		return DevMode.vyra_clips()
 	if id == "isa":
-		return DevMode.isa_clips(dev_opts)
+		return DevMode.isa_clips(opts)
 	return Art.CLIPS[id]
 
 
-func _texture_for(id: String, action: String) -> Texture2D:
+static func _texture_for(id: String, action: String, opts: Dictionary) -> Texture2D:
 	if id == "knight":
-		return DevMode.knight_texture(dev_opts, action)
+		return DevMode.knight_texture(opts, action)
 	if id == "vyra":
 		return DevMode.vyra_texture()
 	if id == "isa":
@@ -421,7 +415,8 @@ func _look(f: Dictionary) -> Dictionary:
 		if age_landed >= 0 and age_landed < knight_duration("land"):
 			action = "land"
 			t = age_landed
-	var clips := _clips_for(id)
+	var opts := DevMode.for_slot(dev_opts, f.id)
+	var clips := _clips_for(id, opts)
 	var roof := 0.0
 	if id == "knight" and f.alive:
 		roof = _clearance(f, _state.get("platforms", []))
@@ -440,7 +435,11 @@ func _look(f: Dictionary) -> Dictionary:
 		angle = _dodges.get(f.id, {}).get("angle", angle)
 	if roof > 0 and roof <= 51.0:
 		angle = 0.0
-	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha, "roof": roof}
+	var density := DevMode.knight_density(opts, action) if id == "knight" else 0.0
+	# Only fit art under a physical lintel. Crouching in the open keeps its own proportions.
+	var fit := minf(1.0, (roof - 1) * density / (PixelScreen.UNIT * maxf(1, frame[5]))) if roof > 0 else 1.0
+	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha,
+			"opts": opts, "texture": _texture_for(id, action, opts), "density": density, "fit": fit}
 
 
 ## Only the solid lintel directly over the body constrains the silhouette.
@@ -457,12 +456,6 @@ static func _clearance(f: Dictionary, platforms: Array) -> float:
 	return limit if limit < 122.0 else 0.0
 
 
-func _roof_scale(id: String, clearance: float, frame: Array, action := "dash") -> float:
-	if id != "knight" or clearance <= 0.0:
-		return 1.0
-	return minf(1.0, (clearance - 1) * DevMode.knight_density(dev_opts, action) / (PixelScreen.UNIT * maxf(1, frame[5])))
-
-
 func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var action: String = look.action
 	var t: float = look.t
@@ -470,11 +463,8 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var flip: bool = look.flip
 	var angle: float = look.angle
 	var id: String = f.hero
-	# Only fit art under a physical lintel. Crouching in the open keeps its own proportions.
-	var squash := _roof_scale(id, look.roof, frame, action)
 	var slot: Color = SLOTS[f.id]
-	var accent: Color = ACCENTS[id]
-	var tex: Texture2D = _texture_for(id, action)
+	var accent: Color = DevMode.isa_tint(look.opts) if id == "isa" else ACCENTS[id]
 	# Filtering belongs to the canvas item, not the last fighter drawn on it.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if not dev_opts.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
 	var fade := Color(1, 1, 1, look.alpha)
@@ -489,8 +479,7 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			_storm_dash_wake(at, f, t)
 		if action == "ult" and id not in ["mizu", "knight"]:
 			_aura(at, f, t, accent)
-		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y,
-				DevMode.knight_density(dev_opts, action) if id == "knight" else 0.0)
+		_sprite(look.texture, frame, at, flip, look.fit, rim, fade, angle, f.half.y, look.density)
 		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
 			var bpulse := 0.55 + 0.25 * sin(_clock * 18.0)
 			# Keep the visor and plated arm clear. The segmented ward falls away
@@ -562,35 +551,21 @@ func _dash_heading(f: Dictionary, action: String) -> Vector2:
 
 ## The hero's own colour for the rastro leve. New heroes add one entry to DASH_TINTS;
 ## until then they fall back to their accent.
-static func dash_tint(hero: String) -> Color:
+static func dash_tint(hero: String, opts := {}) -> Color:
+	if hero == "isa":
+		return DevMode.isa_tint(opts)
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 
-func _hero_dash_tint(hero: String) -> Color:
-	if hero == "isa":
-		return DevMode.isa_tint(dev_opts)
-	return dash_tint(hero)
-
-
-func _hero_dash_light(hero: String) -> Color:
-	var c := _hero_dash_tint(hero)
-	return Color8(mini(255, c.r8 / 2 + 128), mini(255, c.g8 / 2 + 128), mini(255, c.b8 / 2 + 128))
-
-
-func _hero_dash_edge(hero: String) -> Color:
-	var c := _hero_dash_tint(hero)
-	return Color8(c.r8 / 4, c.g8 / 4, c.b8 / 4)
-
-
 ## The lightened hero colour of most motes: each channel halfway to white.
-static func dash_light(hero: String) -> Color:
-	var c := dash_tint(hero)
+static func dash_light(hero: String, opts := {}) -> Color:
+	var c := dash_tint(hero, opts)
 	return Color8(mini(255, c.r8 / 2 + 128), mini(255, c.g8 / 2 + 128), mini(255, c.b8 / 2 + 128))
 
 
 ## The dark edge around each mote: the hero colour at a quarter.
-static func dash_edge(hero: String) -> Color:
-	var c := dash_tint(hero)
+static func dash_edge(hero: String, opts := {}) -> Color:
+	var c := dash_tint(hero, opts)
 	return Color8(c.r8 / 4, c.g8 / 4, c.b8 / 4)
 
 
@@ -606,7 +581,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 			_dodges.erase(f.id)
 			# Ended well before its time: a cancel or a dash jump cut it short.
 			if f.alive and _clock - seen.start < R.DASH * R.DT - 0.05 and _clock >= seen.start:
-				_pop(seen.centre, _hero_dash_light(f.hero))
+				_pop(seen.centre, seen.light)
 		return
 	var age: float = f.anim
 	var start := _clock - age
@@ -619,14 +594,17 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	if v.length() > 1.0:
 		seen.dir = v.normalized()
 	seen.angle = look.angle
-	var size := _body(f)
+	var size := _body(f, look.opts)
+	seen.light = dash_light(f.hero, look.opts)
+	var edge := dash_edge(f.hero, look.opts)
 	var centre: Vector2 = f.pos + Vector2(0, f.half.y - size.y * 0.5).rotated(look.angle)
 	seen.centre = centre
 	var steps := age * R.HZ + 0.001
 	var ghost_marks: Array = STORM_GHOST_STEPS if f.hero == "storm" else GHOST_STEPS
 	while seen.ghosts < ghost_marks.size() and steps >= ghost_marks[seen.ghosts]:
 		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
-				"angle": look.angle, "lift": f.half.y, "hero": f.hero, "roof": look.get("roof", 0.0),
+				"angle": look.angle, "lift": f.half.y, "hero": f.hero, "fit": look.fit,
+				"texture": look.texture, "density": look.density, "tint": dash_tint(f.hero, look.opts),
 				"born": _clock - (age - ghost_marks[seen.ghosts] * R.DT)})
 		seen.ghosts += 1
 	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
@@ -634,31 +612,30 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	for k in range(seen.frame + 1, now + 1):
 		# Frames missed by a slow display are emitted where the archer was then.
 		var back := (now - k) / FPS
-		_emit(f.hero, centre - v * back, v, seen.dir, size, _clock - maxf(age - k / FPS, 0.0), roundi(MOTES[k] * mote_mult))
+		_emit(centre - v * back, v, seen.dir, size, _clock - maxf(age - k / FPS, 0.0),
+				roundi(MOTES[k] * mote_mult), seen.light, edge)
 	seen.frame = maxi(seen.frame, now)
 	_dodges[f.id] = seen
 
 
 ## Size in arena units of the hero's standing frame, the body the trail sits behind.
 ## The dodge frames are wider only because of the motion drawn into them.
-func _body(f: Dictionary) -> Vector2:
-	var stand: Array = _clips_for(f.hero).idle[0]
-	if f.hero == "knight" and DevMode.knight_key(dev_opts) in DevMode.ORLA:
+static func _body(f: Dictionary, opts: Dictionary) -> Vector2:
+	var stand: Array = _clips_for(f.hero, opts).idle[0]
+	if f.hero == "knight" and DevMode.knight_key(opts) in DevMode.ORLA:
 		stand = DevMode.ATLAS.idle[0] # The dash still uses Ferro.
 	return Vector2(stand[2], stand[3]) * TEXEL
 
 
 ## A batch of motes behind the body, against the motion.
-func _emit(hero: String, centre: Vector2, v: Vector2, dir: Vector2, size: Vector2, born: float,
-		count: int) -> void:
+func _emit(centre: Vector2, v: Vector2, dir: Vector2, size: Vector2, born: float,
+		count: int, light: Color, edge: Color) -> void:
 	# The larger axis of the motion counts whole, as in the approved preview, so a
 	# diagonal moves the birth point back on both axes.
 	var lead := maxf(absf(dir.x), absf(dir.y))
 	var away := dir / lead if lead > 0.0 else Vector2.ZERO
 	var origin := centre - Vector2(away.x * size.x, away.y * size.y) * MOTE_BACK
 	var side := dir.orthogonal()
-	var light := _hero_dash_light(hero)
-	var edge := _hero_dash_edge(hero)
 	for i in count:
 		var at := origin + dir * _rng.randf_range(-MOTE_ALONG, MOTE_ALONG) * TEXEL \
 				+ side * _rng.randf_range(-MOTE_SIDE, MOTE_SIDE) * size.y
@@ -676,12 +653,10 @@ func _draw_ghosts() -> void:
 	_ghosts = _ghosts.filter(func(g: Dictionary) -> bool:
 		return _clock >= g.born and _ghost_alpha(g) > GHOST_MIN)
 	for g: Dictionary in _ghosts:
-		var tone := Color(_hero_dash_tint(g.hero), _ghost_alpha(g))
-		var tex := _flat(_texture_for(g.hero, "dash"))
+		var tone := Color(g.tint, _ghost_alpha(g))
+		var tex := _flat(g.texture)
 		for feet: Vector2 in _wraps(g.feet):
-			var fit := _roof_scale(g.hero, g.get("roof", 0.0), g.frame)
-			_sprite(tex, g.frame, _snap(feet), g.flip, fit, Color.TRANSPARENT, tone, g.angle, g.lift,
-					DevMode.knight_density(dev_opts, "dash") if g.hero == "knight" else 0.0)
+			_sprite(tex, g.frame, _snap(feet), g.flip, g.fit, Color.TRANSPARENT, tone, g.angle, g.lift, g.density)
 	draw_set_transform(Vector2.ZERO)
 
 
