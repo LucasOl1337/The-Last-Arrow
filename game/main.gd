@@ -124,8 +124,6 @@ func _ready() -> void:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", arg.substr(10))
 			elif arg.begins_with("--dev-pipe=") and arg.substr(11) in DevMode.KNIGHT_PIPELINES:
 				menu.config.characters[0] = arg.substr(11)
-			elif arg.begins_with("--dev-isa=") and arg.substr(10) in DevMode.ISA_ARCHERS:
-				menu.config.characters[0] = "isa_" + arg.substr(10)
 		if "--dev-play" in args:
 			var options := menu.config.duplicate(true)
 			options.seed = 42

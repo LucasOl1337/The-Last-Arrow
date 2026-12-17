@@ -35,12 +35,10 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, vyra nem isa")
-	_check(DevMode.DEV_ROSTER.size() == 21 and "knight" not in DevMode.DEV_ROSTER and "isa" not in DevMode.DEV_ROSTER, "Sem categorias genéricas")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem vyra")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "guts", "vyra", "ferro", "breu"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev enxuto com 6 personagens aprovados")
 	for id in DevMode.KNIGHT_PIPELINES:
 		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
-	for id in DevMode.ISA_ARCHERS:
-		_check("isa_" + id in DevMode.DEV_ROSTER and DevMode.base_hero("isa_" + id) == "isa", id)
 	var m: Dictionary = R.HEROES.mizu
 	var s: Dictionary = R.HEROES.storm
 	var k: Dictionary = R.HEROES.knight
@@ -57,7 +55,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "nanobanana", "atual", "ice"], "Ordem do seletor local sem Incêndio")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16", "grifo", "guts"] and DevMode.knight_density(opts) == 2.0 and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0, "Guts e Grifo fecham o ciclo sem deslocar os outros desenhos")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "guts"] and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0, "Cavaleiros mantidos no Modo Dev: Ferro Negro, Breu e Guts")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -87,14 +85,8 @@ func _test_dev_assets_present() -> void:
 			for frame: Array in frames:
 				var rect := Rect2(-frame[4] / density, -frame[5] / density, frame[2] / density, frame[3] / density)
 				_check(bounds.encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
-		var steps := 6 if pipe == "orla6" else (16 if pipe == "orla16" else 8)
+		var steps := 8
 		_check(clips.walk.size() == steps and clips.ult_walk.size() == steps, "Passada: " + pipe)
-		if pipe in DevMode.ORLA:
-			_check(DevMode.knight_texture(opts, "run") == DevMode.knight_texture(opts, "idle") and DevMode.knight_density(opts, "run") == 4.0, "Orla em repouso e corrida")
-			_check(DevMode.knight_texture(opts, "dash") == DevMode.knight_texture({}) and clips.dash == DevMode.ATLAS.dash, "Esquiva usa o desenho de Ferro")
-			for i in steps:
-				var time := (i + .5) * Main.Cast.knight_duration("walk") / steps
-				_check(Main.Cast._pose({"hero":"knight"}, "run", time, true, clips) == clips.walk[i], "Passada completa: " + pipe)
 		var f := {"hero":"knight", "berserk":1.0}
 		for action: String in ["jump", "fall", "land", "crouch", "wall", "dash"]:
 			_check(Main.Cast._pose(f, action, 0.0, false, clips) == clips["ult_" + action][0], "Fúria: " + action)
@@ -123,22 +115,6 @@ func _test_dev_assets_present() -> void:
 	for act in ["idle", "run", "jump", "fall", "crouch", "wall", "dash", "melee", "aim", "shoot", "ult", "death"]:
 		var pose := Main.Cast._pose(fv, act, 0.25, false, vclips)
 		_check(pose.size() == 6, "Pose Vyra: " + act)
-	# Os 10 protótipos de arqueiros da Isa ficam isolados em game/dev/isa/.
-	var isa_tex := DevMode.isa_texture()
-	_check(isa_tex != null and isa_tex.get_width() >= 256 and DevMode.ISA_ARCHERS.size() == 10, "Atlas dos 10 arqueiros da Isa carregado")
-	for archer: String in DevMode.ISA_ARCHERS:
-		var iopts := DevMode.select(opts, "isa_archer", archer)
-		var iclips := DevMode.isa_clips(iopts)
-		var iport := DevMode.isa_portrait(iopts)
-		_check(iport != null and iport.get_size() == Vector2(384, 225), "Retrato Isa: " + archer)
-		for pose_key in ["idle", "aim", "dash"]:
-			_check(iclips.has(pose_key) and iclips[pose_key].size() >= 1, "Clipe Isa %s/%s" % [archer, pose_key])
-			var fr: Array = iclips[pose_key][0]
-			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= isa_tex.get_width() and fr[1] + fr[3] <= isa_tex.get_height() / 2, "Recorte Isa %s/%s" % [archer, pose_key])
-		var fi := {"hero": "isa", "aim": Vector2.RIGHT}
-		_check(Main.Cast._pose(fi, "idle", 0.0, false, iclips) == iclips.idle[0], "Pose idle Isa: " + archer)
-		_check(Main.Cast._pose(fi, "aim", 0.0, false, iclips) == iclips.aim[0], "Pose aim Isa: " + archer)
-		_check(Main.Cast._pose(fi, "dash", 0.0, false, iclips) == iclips.dash[0], "Pose dash Isa: " + archer)
 
 
 func _test_eclipse_rotation() -> void:
@@ -344,7 +320,7 @@ func _test_modo_dev_flow() -> void:
 		app.menu._adjust("p0", 1)
 	for id in DevMode.DEV_ROSTER:
 		_check(id in seen, "Cartão individual: " + id)
-	_check(app.menu.config.characters[0] == "grifo", "Volta ao Grifo")
+	_check(app.menu.config.characters[0] == "guts", "Volta ao Guts")
 	app.menu._confirm_archer(0)
 	app.menu._activate("go")
 	await process_frame
@@ -352,7 +328,7 @@ func _test_modo_dev_flow() -> void:
 	app.menu._activate("tests")
 	app.menu._activate("compare")
 	var cmp := app.menu.comparison
-	_check(cmp.a == "grifo" and cmp.b == "storm", "A/B abre nos participantes")
+	_check(cmp.a == "guts" and cmp.b == "storm", "A/B abre nos participantes")
 	app.menu._key("down")
 	_check(app.menu.focus == "cmp_b", "Navega entre os lados")
 	app.menu._adjust("cmp_b", 1)
@@ -384,13 +360,13 @@ func _test_modo_dev_flow() -> void:
 	app._input(r3_up)
 	app._input(r3_down) # mechanical bounce within debounce window
 	app._input(r3_up)
-	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.picks[0] == "grifo", "R3 com repique avança exatamente 1 mapa")
+	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.picks[0] == "guts", "R3 com repique avança exatamente 1 mapa")
 	app._pause()
 	app.menu._activate("tests")
 	app.menu._adjust("test_pick", 1)
 	app.menu._adjust("test_map", 1)
 	app.menu._back()
-	_check(app.state.level == "eclipse_3" and app.menu.config.characters[0] == "grifo", "Cancelar descarta testes")
+	_check(app.state.level == "eclipse_3" and app.menu.config.characters[0] == "guts", "Cancelar descarta testes")
 	app.menu._activate("tests")
 	app.menu._adjust("test_pick", 2)
 	app.menu._adjust("test_map", 1)
@@ -403,17 +379,17 @@ func _test_modo_dev_flow() -> void:
 	app._home()
 	app.menu._activate("dev")
 	app.menu.config.bots = 3
-	app.menu.config.characters = ["grifo", "onix", "isa_brasa", "isa_musgo"]
+	app.menu.config.characters = ["guts", "ferro", "breu", "vyra"]
 	app.menu._confirm_archer(0)
 	app.menu._activate("go")
 	app.menu._activate("go")
 	app.menu._key("left")
 	app.menu._activate("go")
-	_check(app.active_config.characters == ["knight", "knight", "isa", "isa"], "Simulação usa as classes")
+	_check(app.active_config.characters == ["knight", "knight", "knight", "vyra"], "Simulação usa as classes")
 	for i in 4:
 		var f: Dictionary = app.state.fighters[i]
-		_check(app.hud._hero_label(f) == ["Grifo", "Ônix", "Brasa", "Musgo"][i], "HUD por assento")
-		if i < 2:
+		_check(app.hud._hero_label(f) == ["Guts", "Ferro Negro", "Breu", "Vyra"][i], "HUD por assento")
+		if i < 3:
 			_check(app.cast._look(f).texture == DevMode.knight_texture(DevMode.for_pick(app.menu.config.characters[i])), "Folha própria por jogador")
 	for tick in 350:
 		app.arena.step([{}])

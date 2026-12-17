@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "vyra": 2, "isa": 0}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "vyra": 2}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,7 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "vyra": Color("52eba4"), "isa": Color("ff5a36"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "vyra": Color("52eba4"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -41,7 +41,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
-	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "vyra": Color("38df96"), "isa": Color("ff5a36"),
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "vyra": Color("38df96"),
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
@@ -231,8 +231,6 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 		return DevMode.knight_clips(opts)
 	if id == "vyra":
 		return DevMode.vyra_clips()
-	if id == "isa":
-		return DevMode.isa_clips(opts)
 	return Art.CLIPS[id]
 
 
@@ -241,8 +239,6 @@ static func _texture_for(id: String, action: String, opts: Dictionary) -> Textur
 		return DevMode.knight_texture(opts, action)
 	if id == "vyra":
 		return DevMode.vyra_texture()
-	if id == "isa":
-		return DevMode.isa_texture()
 	return TEXTURES[id]
 
 
@@ -285,12 +281,6 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			"run", "idle", "wall": phase = fposmod(t / knight_duration(key), 1.0)
 			"jump", "fall", "land", "crouch", "aim": phase = t / knight_duration(key)
 		return frames[clampi(int(phase * frames.size()), 0, frames.size() - 1)]
-	if id == "isa":
-		if action == "dash":
-			return clips.dash[0]
-		if action in ["aim", "shoot", "melee", "ult"]:
-			return clips.aim[0]
-		return clips.idle[0]
 	match action:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
@@ -464,7 +454,7 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var angle: float = look.angle
 	var id: String = f.hero
 	var slot: Color = SLOTS[f.id]
-	var accent: Color = DevMode.isa_tint(look.opts) if id == "isa" else ACCENTS[id]
+	var accent: Color = ACCENTS[id]
 	# Filtering belongs to the canvas item, not the last fighter drawn on it.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if not dev_opts.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
 	var fade := Color(1, 1, 1, look.alpha)
@@ -551,9 +541,7 @@ func _dash_heading(f: Dictionary, action: String) -> Vector2:
 
 ## The hero's own colour for the rastro leve. New heroes add one entry to DASH_TINTS;
 ## until then they fall back to their accent.
-static func dash_tint(hero: String, opts := {}) -> Color:
-	if hero == "isa":
-		return DevMode.isa_tint(opts)
+static func dash_tint(hero: String, _opts := {}) -> Color:
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 
@@ -622,8 +610,6 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 ## The dodge frames are wider only because of the motion drawn into them.
 static func _body(f: Dictionary, opts: Dictionary) -> Vector2:
 	var stand: Array = _clips_for(f.hero, opts).idle[0]
-	if f.hero == "knight" and DevMode.knight_key(opts) in DevMode.ORLA:
-		stand = DevMode.ATLAS.idle[0] # The dash still uses Ferro.
 	return Vector2(stand[2], stand[3]) * TEXEL
 
 

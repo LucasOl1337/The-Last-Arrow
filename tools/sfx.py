@@ -41,8 +41,13 @@ STYLE = ", crisp punchy video game sound effect, close and dry, no music, no voi
 CUES: dict[str, tuple[str, float, int]] = {
 	"kill": ("brutal fatal hit, arrow piercing body with a heavy punchy bass thump and impact crunch", 0.9, 6),
 	"jump": ("short light leather boot footstep push-off on stone floor with subtle swift cloth tunic rustle, agile leap foley, dry realistic foley, no human voice, no grunt, no sigh, no synth, no cartoon boing, no music", 0.5, 6),
-	"mizu_melee": ("sharp fast katana steel sword slash through air, crisp metallic blade cut whoosh with bright keen steel ring, close dry weapon foley, no bow, no arrow, no voice, no music", 0.6, 6),
-	"storm_melee": ("heavy broad steel blade cleave swing through air with crisp low thunder snap and deep metallic swoosh, close dry weapon foley, no voice, no music", 0.6, 5),
+	"mizu_melee": ("iconic Japanese katana samurai sword unsheathing and slicing sharply through air, bright high-pitched keen steel blade shing and swift razor air slash, crisp metallic samurai sword cut, close dry foley, no voice, no bow, no music", 0.6, 5),
+	"storm_melee": ("fast martial arts palm strike and spinning kick snapping through air with sharp electric lightning crackle and thunder pop, kinetic storm punch foley, no metal sword, no voice, no music", 0.6, 5),
+	"vyra_melee": ("fast agile twin crystal jade dagger flick slash cutting through air with delicate bright emerald chime ring and swift blade swish, light assassin knife cut foley, no heavy sword, no voice, no music", 0.5, 5),
+	"vyra_ult": ("mystical emerald wind cyclone erupting into a cascading flurry of sharp crystalline jade spirit daggers slicing rapidly through air, shimmering magical blade tempest, punchy arcade foley, no voice, no music", 1.1, 5),
+	"knight_melee": ("massive colossal heavy iron greatsword slab cleaving furiously through air, deep heavy bass whoosh with thick dark steel resonance and brutal iron blade drag, weighty dark fantasy greatsword swing, no voice, no music", 0.7, 5),
+	"knight_shoot": ("crisp mechanical gauntlet repeating steel crossbow trigger click and taut heavy iron bowstring bolt release snap, dry mechanical weapon foley, no voice, no music", 0.5, 4),
+	"knight_ult": ("heavy iron armored wolf helmet visor slamming shut with fierce dark metallic clank and ominous deep berserker energy surge, dramatic dark fantasy armor activation, no voice, no music", 0.9, 4),
 	"count": ("single deep taiko drum hit, punchy", 0.7, 4),
 	"start": ("big taiko drum hit with a cymbal crash and a sharp whoosh, battle start", 1.4, 5),
 	"round": ("short triumphant shakuhachi flute and taiko sting, round won", 2.0, 4),
@@ -69,14 +74,24 @@ PICKS: dict[str, list[int]] = {
 HERO_CLIP_PICKS: dict[str, tuple[int, str]] = {
 	"mizu_melee": (2, "wav"),
 	"storm_melee": (2, "ogg"),
+	"vyra_melee": (3, "ogg"),
+	"vyra_ult": (2, "ogg"),
+	"knight_melee": (3, "ogg"),
+	"knight_shoot": (1, "ogg"),
+	"knight_ult": (1, "ogg"),
 }
 
 # Final shaping for sample cues.
 SHAPE: dict[str, dict] = {
 	"kill": {"trim": 0.58, "fade": 0.12, "layers": [("thump", 0.38, 0.28, 150.0, 42.0, 0.085)]},
 	"jump": {"trim": 0.24, "fade": 0.06, "hp": 110.0},
-	"mizu_melee": {"trim": 0.36, "fade": 0.06, "hp": 180.0},
-	"storm_melee": {"trim": 0.45, "fade": 0.08, "hp": 65.0},
+	"mizu_melee": {"trim": 0.42, "fade": 0.08, "hp": 220.0},
+	"storm_melee": {"trim": 0.42, "fade": 0.08, "hp": 70.0},
+	"vyra_melee": {"trim": 0.34, "fade": 0.06, "hp": 260.0},
+	"vyra_ult": {"trim": 0.95, "fade": 0.16, "hp": 140.0},
+	"knight_melee": {"trim": 0.56, "fade": 0.10, "hp": 45.0, "layers": [("thump", 0.22, 0.20, 120.0, 44.0, 0.075)]},
+	"knight_shoot": {"trim": 0.30, "fade": 0.05, "hp": 120.0},
+	"knight_ult": {"trim": 0.80, "fade": 0.15, "hp": 50.0, "layers": [("thump", 0.32, 0.25, 110.0, 38.0, 0.09)]},
 	"count": {"trim": 0.45, "fade": 0.10, "layers": [("thump", 0.25, 0.22, 135.0, 58.0, 0.07)]},
 	"start": {"trim": 1.05, "fade": 0.18, "layers": [("thump", 0.22, 0.28, 135.0, 52.0, 0.09)]},
 	"round": {"trim": 1.25, "fade": 0.22, "hp": 70.0},

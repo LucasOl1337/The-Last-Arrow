@@ -12,6 +12,11 @@ const CLIPS := {
 	"storm_dash": preload("res://audio/clips/storm_dash.ogg"),
 	"storm_melee": preload("res://audio/clips/storm_melee.ogg"),
 	"storm_ult": preload("res://audio/clips/storm_ult.wav"),
+	"vyra_melee": preload("res://audio/clips/vyra_melee.ogg"),
+	"vyra_ult": preload("res://audio/clips/vyra_ult.ogg"),
+	"knight_melee": preload("res://audio/clips/knight_melee.ogg"),
+	"knight_shoot": preload("res://audio/clips/knight_shoot.ogg"),
+	"knight_ult": preload("res://audio/clips/knight_ult.ogg"),
 }
 const SFX_BANKS := {
 	"impact_stone": [
@@ -124,19 +129,19 @@ const ALIASES := {
 	"shoot": "mizu_shoot", "dash": "mizu_dash", "melee": "mizu_melee",
 	"mizu": "mizu_ult", "impact": "impact_stone",
 }
-# Family lookups so streams_for("shoot") / is_cue(stream, "shoot") recognize both heroes.
+# Family lookups so streams_for("shoot") / is_cue(stream, "shoot") recognize all heroes.
 const FAMILIES := {
-	"shoot": ["mizu_shoot", "storm_shoot"],
+	"shoot": ["mizu_shoot", "storm_shoot", "knight_shoot"],
 	"dash": ["mizu_dash", "storm_dash"],
-	"melee": ["mizu_melee", "storm_melee"],
+	"melee": ["mizu_melee", "storm_melee", "vyra_melee", "knight_melee"],
 }
 # All sfx/*.ogg peak at -1 dBFS; authored hero clips are trimmed to match combat balance
 # (original mizu_shoot.wav peaks near -28.8 dBFS).
 const GAIN := {
-	"mizu_shoot": 16.5, "storm_shoot": -10.5,
+	"mizu_shoot": 16.5, "storm_shoot": -10.5, "knight_shoot": -10.5,
 	"mizu_dash": -16.5, "storm_dash": -11.5,
-	"mizu_melee": -12.0, "storm_melee": -12.0,
-	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0,
+	"mizu_melee": -10.5, "storm_melee": -11.0, "vyra_melee": -11.0, "knight_melee": -10.0,
+	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0, "vyra_ult": -11.0, "knight_ult": -10.5,
 	"jump": -15.5, "boost": -14.5,
 	"land_stone": -21.5, "land_wood": -21.0, "land_ice": -20.5,
 	"impact": -16.5, "impact_stone": -16.5, "impact_wood": -16.0, "impact_ice": -15.5,
@@ -148,9 +153,9 @@ const GAIN := {
 }
 # Subtle pitch jitter only on high-frequency combat actions (never on UI or stings).
 const JITTER := {
-	"mizu_shoot": 0.03, "storm_shoot": 0.03,
+	"mizu_shoot": 0.03, "storm_shoot": 0.03, "knight_shoot": 0.03,
 	"mizu_dash": 0.03, "storm_dash": 0.03,
-	"mizu_melee": 0.03, "storm_melee": 0.03,
+	"mizu_melee": 0.03, "storm_melee": 0.03, "vyra_melee": 0.03, "knight_melee": 0.03,
 	"jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
 	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
 	"pickup": 0.04, "clash": 0.04, "parry": 0.04,
@@ -159,6 +164,7 @@ const JITTER := {
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
 	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
+	"vyra_ult": true, "knight_ult": true,
 	"round": true, "victory": true, "start": true, "ally_fall": true,
 }
 # Compact procedural cues kept for campaign-only mechanics without dedicated samples.
@@ -575,11 +581,13 @@ func record(events: Array, state: Dictionary) -> void:
 			"dash", "shoot", "melee":
 				if hero == "knight":
 					if e.type == "shoot":
-						play("mizu_shoot", 0.86)
+						play("knight_shoot")
 					elif e.type == "melee":
-						play("storm_melee", 0.84, 1.5)
+						play("knight_melee")
 					else:
 						play("storm_dash", 0.90)
+				elif hero == "vyra" and e.type == "melee":
+					play("vyra_melee")
 				else:
 					var family := "storm" if hero == "storm" else "mizu"
 					play(family + "_" + e.type)
@@ -587,9 +595,9 @@ func record(events: Array, state: Dictionary) -> void:
 					play(e.kind)
 			"ult":
 				if hero == "knight":
-					play("storm_ult", 0.82, 1.0)
+					play("knight_ult")
 				elif hero == "vyra":
-					play("storm_ult", 1.12, 0.5)
+					play("vyra_ult")
 				else:
 					play("storm_ult" if hero == "storm" else "mizu_ult")
 			"explosion":

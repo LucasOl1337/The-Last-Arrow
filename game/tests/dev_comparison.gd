@@ -21,12 +21,6 @@ func _roster() -> void:
 	for i in roster.size():
 		c.adjust("cmp_b", -1)
 		_check(c.a == roster.front() and c.b == roster[-1 - i], "Só B deve mudar")
-	for name: String in DevMode.ISA_ARCHERS:
-		var id := "isa_" + name
-		_check(id in roster, "Falta no elenco: " + id)
-		c.open(id, "cinza")
-		_check(c.clip == "idle" and c.frames(id) == DevMode.ISA_ATLAS[name].idle, "Pose própria: " + id)
-		_check(c._texture(id) == DevMode.isa_texture() and c._texture(c.b) != c._texture(id), "Atlas: " + id)
 	for id: String in DevMode.KNIGHT_PIPELINES + ["mizu", "storm", "vyra"]:
 		c.open(id, "storm")
 		_check(id in roster and not c.frames(id).is_empty(), "Corrida disponível: " + id)
@@ -36,32 +30,31 @@ func _roster() -> void:
 			_check(c.frames(id) == DevMode.VYRA_ATLAS.walk, "Corrida de Vyra")
 		else:
 			_check(c.frames(id) == Cast.Art.CLIPS[id].walk, "Corrida de " + id)
-	c.open("isa_cinza", "orla6")
-	c.adjust("clip", -1)
-	_check(c.clip == "walk" and c.frames(c.a).is_empty() and c.count() == 6, "Isa não empresta corrida")
-	c.clip = "melee"
-	_check(c.frames(c.a).is_empty() and c.frames(c.b).is_empty(), "Orla não empresta o golpe de Ferro")
+	c.open("mizu", "guts")
+	c.clip = "ult_idle"
+	_check(c.frames(c.a).is_empty() and not c.frames(c.b).is_empty(), "Mizu não empresta Fúria do Cavaleiro")
+	c.clip = "slide"
 	c.adjust("step", -1)
-	_check(c.phase == 0.0 and c.a == "isa_cinza" and c.b == "orla6", "Sem clipes, manter a dupla")
+	_check(c.a == "mizu" and c.b == "guts", "Manter a dupla ao navegar")
 
 func _clock() -> void:
 	var c := Comparison.new()
-	c.open("orla6", "orla16")
+	c.open("vyra", "guts")
 	var duration := Cast.knight_duration("walk")
+	var n := c.count()
 	c.tick(duration / 2)
-	_check(is_equal_approx(c.phase, .5) and c.count() == 16, "Mesma fase para as duas corridas")
+	_check(is_equal_approx(c.phase, .5) and n >= 6, "Mesma fase para as duas corridas")
 	c.adjust("speed", 1)
 	c.tick(duration / 2)
 	_check(is_equal_approx(c.phase, .75), "Metade do ritmo")
-	for i in 16:
-		c.adjust("step", -1)
-		var frame := posmod(11 - i, 16)
-		_check(c.index(16) == frame and c.index(6) == floori(frame * 6.0 / 16), "Passo %d" % i)
-		_check(not c.tick(duration / 3) and c.phase == frame / 16.0, "Pausa estável")
+	c.adjust("step", -1)
+	var paused := c.index(n)
+	_check(not c.tick(duration / 3) and c.phase == float(paused) / n, "Pausa estável")
 	c.adjust("step", 1)
+	var next_idx := c.index(n)
 	c.adjust("speed", 1)
-	c.tick(duration / 16)
-	_check(is_equal_approx(c.phase, 14.0 / 16), "Retoma exatamente do quadro atual")
+	c.tick(duration / n)
+	_check(is_equal_approx(c.phase, fposmod(float(next_idx + 1) / n, 1.0)), "Retoma exatamente do quadro atual")
 	c.adjust("clip", 1)
 	_check(c.phase == 0.0 and c.clip == "idle", "Trocar a ação reinicia as duas sequências")
 
@@ -75,7 +68,7 @@ func _init() -> void:
 	menu.dev_mode = true
 	menu.open("compare")
 	var before := menu.dev_opts.duplicate(true)
-	for pair in [["orla6", "orla16"], ["vyra", "isa_cinza"], ["storm", "grifo"]]:
+	for pair in [["guts", "ferro"], ["vyra", "breu"], ["storm", "mizu"]]:
 		menu.comparison.open(pair[0], pair[1])
 		menu.items.clear()
 		menu.queue_redraw()

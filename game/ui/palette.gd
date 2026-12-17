@@ -31,8 +31,7 @@ const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
 	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Absorve um acerto. Fúria por 3 s e mais 1 s sem disparos.", Color("ff5566")],
-	"vyra": ["Vyra", "Tempestade de Jade", "Explode lâminas de jade ao redor do corpo.", Color("52eba4")],
-	"isa": ["Brasa", "Descarga", "Eletrifica a área ao redor do corpo.", Color("ff5a36")],
+	"vyra": ["Vyra", "Tempestade de Jade", "Dispara um leque de adagas espectrais de jade.", Color("52eba4")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {
@@ -314,8 +313,6 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 static func visual_label(hero: String, opts: Dictionary) -> String:
 	if hero == "knight":
 		return DevMode.label(DevMode.knight_key(opts))
-	if hero == "isa":
-		return DevMode.label("isa_" + DevMode.isa_key(opts))
 	return DevMode.label(hero)
 
 
@@ -333,9 +330,6 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts :
 	elif hero == "vyra":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		draw_texture_rect_region(DevMode.vyra_portrait(), Rect2(at.round(), sz), Rect2(76, 24, 232, 232), tint)
-	elif hero == "isa":
-		var sz := Vector2(16, 16) if small else Vector2(26, 26)
-		draw_texture_rect_region(DevMode.isa_portrait(opts), Rect2(at.round(), sz), Rect2(96, 10, 192, 192), tint)
 
 
 # Controller glyphs. PlayStation shapes are drawn by hand so they stay legible

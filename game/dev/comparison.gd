@@ -40,11 +40,7 @@ func frames(id: String) -> Array:
 	var clips: Dictionary
 	match DevMode.base_hero(id):
 		"knight":
-			# In a match Orla borrows Ferro's other actions. Here show only her art.
-			if id in DevMode.ORLA and not DevMode.orla_pose(clip):
-				return []
 			clips = DevMode.knight_clips(DevMode.for_pick(id))
-		"isa": clips = DevMode.isa_clips(DevMode.for_pick(id))
 		"vyra": clips = DevMode.vyra_clips()
 		_: clips = Cast.Art.CLIPS[id]
 	return clips.get(clip, [])
@@ -52,7 +48,6 @@ func frames(id: String) -> Array:
 func _texture(id: String) -> Texture2D:
 	match DevMode.base_hero(id):
 		"knight": return DevMode.knight_texture(DevMode.for_pick(id), clip)
-		"isa": return DevMode.isa_texture()
 		"vyra": return DevMode.vyra_texture()
 		_: return Cast.TEXTURES[id]
 

@@ -80,7 +80,7 @@ func _ready() -> void:
 
 func lesson(id: String, visuals: Dictionary) -> void:
 	# The preview uses a synthetic fighter id (3), not the seat being taught.
-	var opts := visuals.duplicate() if id in ["knight", "vyra", "isa"] else {}
+	var opts := visuals.duplicate() if id in ["knight", "vyra"] else {}
 	opts.erase("picks")
 	if not teaching or id != hero or opts != _preview.dev_opts:
 		_reset_preview()
@@ -349,7 +349,7 @@ func _draw() -> void:
 
 func _draw_lesson(probe: Probe) -> void:
 	var opts := _preview.dev_opts
-	var color: Color = DevMode.isa_tint(opts) if hero == "isa" else HERO[hero][3]
+	var color: Color = HERO[hero][3]
 	var step := _tip if _clock < _tip_end and _anim == "idle" else _anim
 	var captions := {
 		"idle": "Mexa o analógico ou aperte um botão.",

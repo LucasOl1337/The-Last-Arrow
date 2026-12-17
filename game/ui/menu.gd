@@ -324,7 +324,7 @@ func _dev_setup() -> void:
 	config.mode = "versus"
 	config.humans = clampi(devices().size(), 1, 4)
 	config.bots = 0
-	config.characters = ["grifo", "mizu", "storm", "isa_brasa"]
+	config.characters = ["guts", "mizu", "storm", "vyra"]
 	confirmed.fill(false)
 	_archers_snapshot = {}
 	config.erase("pads")
@@ -746,8 +746,8 @@ func _archers() -> void:
 		var opts := DevMode.for_pick(pick)
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else (DevMode.isa_portrait(opts) if hero == "isa" else SPLASH[hero]))
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "isa" else Rect2(0, 12, 384, 225))
+		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else SPLASH[hero])
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else Rect2(0, 12, 384, 225)
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -756,7 +756,7 @@ func _archers() -> void:
 			box(Rect2(r.end.x - 16, cy - 6, 9, 13), Color("041216d8"), Color(GOLD, .45) if hot else CLEAR)
 			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else (MUTED if optional_seat else PALE))
 			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
-		var sub_color: Color = DevMode.isa_tint(opts) if hero == "isa" else HERO[hero][3]
+		var sub_color: Color = HERO[hero][3]
 		write(DevMode.label(pick), cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
 		write(HERO[hero][1], cx, r.position.y + 93, Color(sub_color, .72) if optional_seat and not hot else sub_color, 1, CENTER)
 		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 96, r.size.x - 12, 44), optional_seat and not hot)
