@@ -131,8 +131,8 @@ func arrange(id: String, broken := 0) -> void:
 		_sky.free()
 		_sky = null
 	_filter(id in GRID.ECLIPSE or (id == "ice_hall" and not _dev_layers.is_empty()))
-	if id in GRID.SOLAR:
-		var base := "res://dev/maps/" + id + "/" + id
+	if id in GRID.ZENITE:
+		var base := "res://dev/maps/zenite/" + id
 		_bg.texture = load(base + "_bg.webp")
 		_fit_backdrop()
 		_bg.material = null
@@ -225,6 +225,13 @@ func _draw_painted(unit: float) -> void:
 		for dx in [-world.x, 0.0, world.x]:
 			draw_texture_rect(_painted, Rect2(Vector2(dx, dy) * unit, world * unit), false)
 	if _cracks == null:
+		return
+	if arena_id in GRID.ZENITE:
+		for i in _grid.fragile.size():
+			if not (_broken & (1 << i)):
+				var origin := Vector2(_grid.fragile[i]) * GRID.TILE
+				var cell := Vector2(i % 8, floori(i / 8.0)) * 60
+				draw_texture_rect_region(_cracks, Rect2(origin, Vector2.ONE * GRID.TILE), Rect2(cell, Vector2.ONE * 60))
 		return
 	if _sky != null:
 		# The atlas is packed in the same reading order as the bit mask. Never

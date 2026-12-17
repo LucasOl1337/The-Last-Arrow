@@ -4,7 +4,7 @@ extends RefCounted
 ## comparing a map never swaps the player's artwork (and vice versa).
 const DEV_ROSTER := ["mizu", "storm", "knight", "isa", "regente"]
 const Maps := preload("res://sim/maps.gd")
-const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"] + Maps.SOLAR
+const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual"] + Maps.ZENITE
 const MAP_LABELS := {
 	"eclipse_1": "Fase 1/5 · Muralhas",
 	"eclipse_2": "Fase 2/5 · Incêndio",
@@ -13,7 +13,13 @@ const MAP_LABELS := {
 	"eclipse_5": "Fase 5/5 · Eclipse",
 	"nanobanana": "Nano Banana 3 · Original",
 	"atual": "Mapa oficial",
-	"cidadela_zenite": "Cidadela do Zênite",
+	"zenite_1": "Zênite 1/7 · Salão do Eclipse",
+	"zenite_2": "Zênite 2/7 · Pátio das Colunas",
+	"zenite_3": "Zênite 3/7 · Ponte dos Braseiros",
+	"zenite_4": "Zênite 4/7 · Galeria dos Estandartes",
+	"zenite_5": "Zênite 5/7 · Torre do Zênite",
+	"zenite_6": "Zênite 6/7 · Câmara das Cinzas",
+	"zenite_7": "Zênite 7/7 · Santuário do Sol Negro",
 }
 const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"]
 const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar"}
@@ -58,20 +64,22 @@ static func unload() -> void:
 ## Only the two ice hall finishes share collision geometry. Landscape draws
 ## every Eclipse stage directly from its layout ID and broken-cell mask.
 static func level_id(mode: String) -> String:
-	return mode if (mode in Maps.ECLIPSE or mode in Maps.SOLAR) else "ice_hall"
+	return mode if (mode in Maps.ECLIPSE or mode in Maps.ZENITE) else "ice_hall"
 
 
 static func arena_name(mode: String) -> String:
 	if mode in Maps.ECLIPSE:
 		return "Cidade do Eclipse"
-	if mode in Maps.SOLAR:
-		return "Templo Solar"
+	if mode in Maps.ZENITE:
+		return "Cidadela do Zênite"
 	return "Fortaleza de Gelo"
 
 
 static func progression(mode: String, training: bool) -> String:
-	if mode in Maps.SOLAR:
-		return "Treino livre · Templo solar" if training else "Duelo · Arena solar fixa"
+	if mode in Maps.ZENITE:
+		if training:
+			return "Treino livre · Escolha qualquer fase"
+		return "Duelo · Próxima rodada: " + MAP_LABELS[Maps.next_zenite(mode)]
 	if mode not in Maps.ECLIPSE:
 		return "Treino livre · Salão congelado" if training else "Duelo · Salão congelado fixo"
 	if training:

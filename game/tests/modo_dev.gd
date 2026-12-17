@@ -52,7 +52,8 @@ func _test_dev_assets_present() -> void:
 	_check(Main.PixelScreen.world_resolution(Vector2i(3840, 1080), true) == Main.PixelScreen.OUTPUT, "Sem 4K forçado em janela baixa")
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
-	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_2", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual", "cidadela_zenite"], "Ordem do seletor local")
+	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_2", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual",
+			"zenite_1", "zenite_2", "zenite_3", "zenite_4", "zenite_5", "zenite_6", "zenite_7"], "Ordem do seletor local")
 	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza"] and DevMode.knight_density(opts) == 2.0, "Três desenhos e uma segunda skin em densidade dupla")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
@@ -178,32 +179,61 @@ func _test_eclipse_switch() -> void:
 
 
 func _test_cidadela_zenite() -> void:
-	var id := "cidadela_zenite"
-	_check(id in Maps.SOLAR and id in Maps.LAYOUTS and id in Maps.STARTS, "Cidadela do Zênite registrada em Maps.SOLAR")
-	_check(id not in Maps.LEVELS and id not in Maps.ARENAS, "Cidadela do Zênite fora das listas oficiais")
-	var rows: Array = Maps.LAYOUTS[id]
-	_check(rows.size() == 18 and rows.all(func(row: String) -> bool: return row.length() == 32), "Cidadela do Zênite: 32×18")
-	var grid := Maps.new(id)
-	_check(grid.fragile.size() <= 31 and grid.starts.size() == 4, "Cidadela do Zênite: máscara e 4 spawns")
-	_check(DevMode.level_id(id) == id and DevMode.arena_name(id) == "Templo Solar" and DevMode.MAP_LABELS[id] == "Cidadela do Zênite", "DevMode reconhece Cidadela do Zênite")
-	_check("solar" in DevMode.progression(id, true).to_lower() and "solar" in DevMode.progression(id, false).to_lower(), "Progressão de Cidadela do Zênite")
-	var bg_tex: Texture2D = load("res://dev/maps/cidadela_zenite/cidadela_zenite_bg.webp")
-	var blk_tex: Texture2D = load("res://dev/maps/cidadela_zenite/cidadela_zenite_blocks.png")
-	_check(bg_tex != null and bg_tex.get_size() == Vector2(972, 552), "Fundo pixel art de Cidadela do Zênite carregado")
-	_check(blk_tex != null and blk_tex.get_size() == Vector2(1920, 1080), "Camada de blocos de Cidadela do Zênite carregada")
+	_check(Maps.ZENITE.size() == 7, "Cidadela do Zênite possui exatamente 7 fases")
 	var sim := Arena.new()
-	sim.setup({"humans": 4, "bots": 0, "map": id, "target": 5})
-	_check(sim.state.level == id and sim.state.platforms == grid.blocks, "Arena inicia na Cidadela do Zênite")
-	var occupied := []
-	for f: Dictionary in sim.state.fighters:
-		var foot: Vector2 = f.pos + Vector2.DOWN * f.half.y
-		_check(foot not in occupied and grid.kind(foot) == Maps.STONE and not grid.blocked(f.pos, f.half), "Cidadela do Zênite: início seguro")
-		occupied.append(foot)
-	sim.setup({"humans": 1, "bots": 1, "map": "eclipse_1"})
-	_check(sim.switch_dev_level(id) and sim.state.level == id, "Troca ao vivo para Cidadela do Zênite")
-	_check(sim.switch_dev_level("eclipse_1") and sim.state.level == "eclipse_1", "Retorno ao vivo de Cidadela do Zênite")
+	sim.setup({"humans": 4, "bots": 0, "map": "zenite_1", "target": 7})
+	for i in Maps.ZENITE.size():
+		var id: String = Maps.ZENITE[i]
+		var next_id: String = Maps.ZENITE[(i + 1) % Maps.ZENITE.size()]
+		_check(id in Maps.LAYOUTS and id in Maps.STARTS, id + ": registrada em Maps")
+		_check(id not in Maps.LEVELS and id not in Maps.ARENAS, id + ": fora das listas oficiais")
+		_check(Maps.next_zenite(id) == next_id, id + ": next_zenite aponta para " + next_id)
+		_check(DevMode.level_id(id) == id and DevMode.arena_name(id) == "Cidadela do Zênite", id + ": DevMode")
+		_check(DevMode.MAP_LABELS[next_id] in DevMode.progression(id, false), id + ": progressão anuncia próxima rodada")
+		var rows: Array = Maps.LAYOUTS[id]
+		_check(rows.size() == 18 and rows.all(func(row: String) -> bool: return row.length() == 32), id + ": 32×18")
+		var grid := Maps.new(id)
+		_check(grid.fragile.size() <= 31 and grid.starts.size() == 4, id + ": máscara e 4 spawns")
+		var bg_tex: Texture2D = load("res://dev/maps/zenite/%s_bg.webp" % id)
+		var blk_tex: Texture2D = load("res://dev/maps/zenite/%s_blocks.png" % id)
+		_check(bg_tex != null and bg_tex.get_size() == Vector2(972, 552), id + ": fundo pixel art carregado")
+		_check(blk_tex != null and blk_tex.get_size() == Vector2(1920, 1080), id + ": blocos pixel art carregados")
+		if not grid.fragile.is_empty():
+			var brk_tex: Texture2D = load("res://dev/maps/zenite/%s_break.png" % id)
+			_check(brk_tex != null and brk_tex.get_width() == 480, id + ": atlas de blocos frágeis carregado")
+		_check(sim.state.level == id and sim.state.map == id and sim.state.platforms == grid.blocks, id + ": rodada em ordem")
+		var occupied := []
+		for f: Dictionary in sim.state.fighters:
+			var foot: Vector2 = f.pos + Vector2.DOWN * f.half.y
+			_check(foot not in occupied and grid.kind(foot) == Maps.STONE and not grid.blocked(f.pos, f.half), id + ": início seguro")
+			occupied.append(foot)
+		for _tick in R.COUNTDOWN:
+			sim.step([])
+		var winner := i % 2
+		for j in 4:
+			if j != winner:
+				sim.state.fighters[j].alive = false
+		sim.step([])
+		_check(sim.state.phase == "roundover" and sim.state.level == id, id + ": aguarda placar antes de rotacionar")
+		for _tick in R.ROUND_OVER:
+			sim.step([])
+	_check(sim.state.level == "zenite_1" and sim.state.fighters[0].score == 4 and sim.state.fighters[1].score == 3, "Cidadela do Zênite fecha o ciclo de 7 fases sem zerar placar")
+	# Test cracked tile collapse on zenite_6 and live switch
+	sim.setup({"humans": 1, "bots": 1, "map": "zenite_6"})
+	for _tick in R.COUNTDOWN + 1:
+		sim.step([])
+	var crack := sim._map.cracks[0]
+	sim.state.fighters[0].pos = (Vector2(crack) + Vector2(.5, 0)) * Maps.TILE - Vector2.DOWN * R.HALF.y
+	for _tick in R.CRACK_FUSE:
+		sim.step([])
+	_check(sim.state.broken != 0 and sim.state.platforms == Maps.platforms("zenite_6", sim.state.broken), "Câmara das Cinzas: laje trincada cede ao pisar")
+	_check(sim.switch_dev_level("zenite_1") and sim.state.level == "zenite_1", "Troca ao vivo entre fases Zênite")
+	_check(sim.switch_dev_level("eclipse_1") and sim.state.level == "eclipse_1", "Retorno ao vivo de Zênite para Eclipse")
+	sim.setup({"humans": 1, "bots": 0, "map": "zenite_4"})
+	sim._round()
+	_check(sim.state.training and sim.state.level == "zenite_4", "Treino livre no Zênite mantém a fase escolhida")
 	sim.setup({"humans": 2, "bots": 0, "map": "ice"})
-	_check(not sim.switch_dev_level(id) and sim.state.map == "ice", "Cidadela do Zênite bloqueada no Versus oficial")
+	_check(not sim.switch_dev_level("zenite_1") and sim.state.map == "ice", "Zênite bloqueada no Versus oficial")
 
 
 ## Regression: a preparation cel used to freeze during hitstop after the kill.
@@ -370,10 +400,12 @@ func _test_modo_dev_flow() -> void:
 		key.keycode = phase_keys[i]
 		app._input(key)
 		_check(app.state.level == Maps.ECLIPSE[i] and app.level.arena_id == app.state.level and app.level.blocks == app.state.platforms, "Tecla de fase %d" % (i + 1))
-	key.keycode = KEY_Z
-	app._input(key)
-	_check(app.state.level == "cidadela_zenite" and app.level.arena_id == "cidadela_zenite" and app.level.blocks == app.state.platforms, "Tecla Z abre Cidadela do Zênite")
-	_check(app.level.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and "Cidadela do Zênite" in app.hud.dev_banner, "Cidadela do Zênite com filtro nítido NEAREST e banner no HUD")
+	for i in Maps.ZENITE.size():
+		key.keycode = KEY_Z
+		app._input(key)
+		var zid: String = Maps.ZENITE[i]
+		_check(app.state.level == zid and app.level.arena_id == zid and app.level.blocks == app.state.platforms, "Tecla Z avança para " + zid)
+		_check(app.level.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and "Cidadela do Zênite" in app.hud.dev_banner, zid + ": filtro NEAREST e banner")
 	key.keycode = KEY_N
 	app._input(key)
 	_check(app.state.level == "ice_hall" and app.menu.dev_opts.map_mode == "nanobanana", "N abre a referência")

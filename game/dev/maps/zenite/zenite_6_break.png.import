@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://hcb4ej5n3api"
-path="res://.godot/imported/cidadela_zenite_blocks.png-7ba8a20dce2a88a345b29d954884eada.ctex"
+uid="uid://c7cd7vx6si7s0"
+path="res://.godot/imported/zenite_6_break.png-902c0b383872a8a51f567697a03e1581.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://dev/maps/cidadela_zenite/cidadela_zenite_blocks.png"
-dest_files=["res://.godot/imported/cidadela_zenite_blocks.png-7ba8a20dce2a88a345b29d954884eada.ctex"]
+source_file="res://dev/maps/zenite/zenite_6_break.png"
+dest_files=["res://.godot/imported/zenite_6_break.png-902c0b383872a8a51f567697a03e1581.ctex"]
 
 [params]
 

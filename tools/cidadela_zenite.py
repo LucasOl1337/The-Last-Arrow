@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Bake pixel-art layers for Cidadela do Zênite (Modo Dev).
+"""Bake pixel-art layers for all 7 stages of Cidadela do Zênite (Modo Dev).
 
-Reads the 32x18 grid for `cidadela_zenite` directly from `game/sim/maps.gd`
-so every solid stone block (`#`) and thin bronze one-way walkway (`-`) aligns
-1:1 with simulation collision.
+Reads each `zenite_1` .. `zenite_7` 32x18 grid directly from `game/sim/maps.gd`
+so every solid stone block (`#`), thin bronze one-way walkway (`-`), cracked
+ash-stone slab (`x`) and blastable crypt wall (`b`) aligns 1:1 with collision.
 
-Outputs in `game/dev/maps/cidadela_zenite/`:
-  cidadela_zenite_bg.webp     972x552 lossless pixel-art backdrop (WORLD + 2*MARGIN)
-  cidadela_zenite_blocks.png  1920x1080 crisp 2x nearest-neighbor HD pixel art
+Outputs in `game/dev/maps/zenite/`:
+  zenite_N_bg.webp     972x552 lossless pixel-art backdrop (WORLD + 2*MARGIN)
+  zenite_N_blocks.png  1920x1080 crisp 2x nearest-neighbor HD pixel art
+  zenite_N_break.png   8-column atlas of 60x60 HD tiles (when fragile tiles exist)
+
+Run from repository root:
+  python3 tools/cidadela_zenite.py [1 ... 7]
 """
 from __future__ import annotations
 
 import math
 import random
 import re
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC_BG = ROOT / "tools/sol_src/cidadela_zenite_bg.png"
-OUT = ROOT / "game/dev/maps/cidadela_zenite"
+SRC = ROOT / "tools/sol_src"
+OUT = ROOT / "game/dev/maps/zenite"
 MAPS_GD = ROOT / "game/sim/maps.gd"
 
 COLS, ROWS = 32, 18
@@ -28,7 +33,7 @@ MARGIN = 6
 W, H = COLS * T, ROWS * T
 BG_SIZE = (W + 2 * MARGIN, H + 2 * MARGIN)
 
-# Warm charcoal-obsidian palette matched directly to cidadela_zenite_bg_src.png
+# Unified warm charcoal-obsidian + solar gold palette across all 7 Zenite stages
 INK = (14, 11, 18, 255)
 OBS_DARK = (26, 22, 27, 255)
 STONE_SHD = (39, 33, 38, 255)
@@ -57,6 +62,23 @@ FLAME_ORG = (248, 144, 38, 255)
 FLAME_YEL = (255, 214, 78, 255)
 FLAME_CORE = (255, 248, 198, 255)
 
+# Stage-specific altar regions (cy_set, x_min, x_max) and decorative floor braziers [(cx, floor_row)]
+ALTAR_SPEC = {
+    1: ({14, 15}, 11, 20),
+    2: ({15}, 12, 19),
+    5: ({13}, 12, 19),
+    7: ({14, 15}, 10, 21),
+}
+BRAZIER_SPEC = {
+    1: [(10, 16), (21, 16)],
+    2: [(11, 16), (20, 16)],
+    3: [(1, 16), (30, 16)],
+    4: [(13, 16), (18, 16)],
+    5: [(1, 16), (30, 16)],
+    6: [(13, 16), (18, 16)],
+    7: [(6, 16), (25, 16)],
+}
+
 
 def read_grid(level_id: str) -> list[str]:
     text = MAPS_GD.read_text(encoding="utf-8")
@@ -66,17 +88,18 @@ def read_grid(level_id: str) -> list[str]:
     return rows
 
 
-def bake_bg() -> Image.Image:
-    bg = Image.open(SRC_BG).convert("RGB")
+def bake_bg(stage_num: int) -> Image.Image:
+    src = SRC / f"zenite_{stage_num}_bg_src.png"
+    bg = Image.open(src).convert("RGB")
     bg = ImageOps.fit(bg, BG_SIZE, method=Image.Resampling.LANCZOS)
     bg = bg.filter(ImageFilter.UnsharpMask(radius=1.0, percent=120, threshold=2))
     bg = ImageEnhance.Contrast(bg).enhance(1.04)
-    bg.save(OUT / "cidadela_zenite_bg.webp", lossless=True, method=6)
+    bg.save(OUT / f"zenite_{stage_num}_bg.webp", lossless=True, method=6)
     return bg
 
 
 def px(img: Image.Image, x: int, y: int, color: tuple[int, int, int, int]) -> None:
-    if 0 <= x < W and 0 <= y < H:
+    if 0 <= x < img.width and 0 <= y < img.height:
         img.putpixel((x, y), color)
 
 
@@ -91,6 +114,7 @@ def draw_stone_cell(
     right: bool,
     rng: random.Random,
     is_altar: bool = False,
+    altar_face_row: bool = False,
     keystone_side: int = 0,
 ) -> None:
     x0, y0 = cx * T, cy * T
@@ -104,10 +128,8 @@ def draw_stone_cell(
     for idx, (ry0, ry1) in enumerate(courses):
         if not up and idx == 0:
             continue
-        # Wide stone slabs (18..24 px wide) staggered per course & tile
         split = ((cx * 13 + cy * 17 + idx * 11) % 16) + 7
-        spans = [(0, split), (split, T)]
-        for s0, s1 in spans:
+        for s0, s1 in ((0, split), (split, T)):
             bx0 = x0 + s0
             bx1 = x0 + s1 - 1
             if bx1 - bx0 < 2:
@@ -125,7 +147,6 @@ def draw_stone_cell(
             d.line((bx0, by0, bx0, by1), fill=hi)
             d.line((bx0, by1, bx1, by1), fill=OBS_DARK)
             d.line((bx1, by0, bx1, by1), fill=OBS_DARK)
-            # Subtle weathered pixel chips / warm highlight flecks
             if rng.random() < 0.45 and bx1 - bx0 >= 6:
                 tx = rng.randint(bx0 + 2, bx1 - 2)
                 ty = rng.randint(by0 + 2, by1 - 2)
@@ -148,7 +169,6 @@ def draw_stone_cell(
             d.line((fx + 3, y0 + 8, fx + 3, y0 + 10), fill=frieze_hi)
             px(img, fx + 5, y0 + 8, GOLD_TRIM if is_altar else BRONZE_HI)
 
-        # Top landing rim (warm bronze-gold highlight for immediate visual clarity)
         d.line((x0, y0, x1, y0), fill=INK)
         d.line((x0, y0 + 1, x1, y0 + 1), fill=GOLD_TRIM if is_altar else BRONZE_HI)
         d.line((x0, y0 + 2, x1, y0 + 2), fill=BRONZE_MID if is_altar else STONE_WARM)
@@ -156,8 +176,8 @@ def draw_stone_cell(
         for gx in range(x0 + 2, x1 - 1, 5):
             px(img, gx, y0 + 1, GOLD_SPEC if is_altar else GOLD_TRIM)
 
-    # Ornate carved solar chevron & bronze border on the central altar face
-    if is_altar and cy == 14:
+    # Ornate carved solar chevron on top altar facade
+    if is_altar and altar_face_row and not up:
         mid_x = x0 + T // 2
         d.rectangle((x0 + 1, y0 + 15, x1 - 1, y1 - 2), fill=STONE_SHD)
         d.line((x0, y0 + 15, x1, y0 + 15), fill=BRONZE_DARK)
@@ -167,7 +187,6 @@ def draw_stone_cell(
         d.line((mid_x + 4, y0 + 17, mid_x, y0 + 21), fill=GOLD_TRIM)
         px(img, mid_x, y0 + 18, GOLD_SPEC)
 
-    # Exposed BOTTOM edge
     if not down:
         d.line((x0, y1 - 2, x1, y1 - 2), fill=BRONZE_DARK)
         d.line((x0, y1 - 1, x1, y1 - 1), fill=OBS_DARK)
@@ -175,7 +194,6 @@ def draw_stone_cell(
         for gx in range(x0 + 3, x1 - 2, 10):
             px(img, gx, y1 - 2, BRONZE_MID)
 
-    # Exposed LEFT / RIGHT edges
     if not left:
         d.line((x0, y0, x0, y1), fill=INK)
         d.line((x0 + 1, y0 + 1, x0 + 1, y1 - 1), fill=STONE_HI if not up else STONE_MID)
@@ -183,8 +201,8 @@ def draw_stone_cell(
         d.line((x1, y0, x1, y1), fill=INK)
         d.line((x1 - 1, y0 + 1, x1 - 1, y1 - 1), fill=OBS_DARK)
 
-    # Carved square bronze keystone block where long bronze catwalks anchor to stone galleries
-    if keystone_side != 0:
+    # Square bronze keystone boss where a bronze catwalk attaches to stone
+    if keystone_side != 0 and not up:
         kx0 = x1 - 11 if keystone_side > 0 else x0
         kx1 = kx0 + 11
         ky0, ky1 = y0, y0 + 15
@@ -195,10 +213,8 @@ def draw_stone_cell(
         d.rectangle((kx0 + 3, ky0 + 4, kx1 - 3, ky1 - 4), fill=OBS_DARK, outline=BRONZE_HI)
         mx, my = (kx0 + kx1) // 2, (ky0 + ky1) // 2
         px(img, mx, my, GOLD_SPEC)
-        px(img, mx - 1, my, GOLD_TRIM)
-        px(img, mx + 1, my, GOLD_TRIM)
-        px(img, mx, my - 1, GOLD_TRIM)
-        px(img, mx, my + 1, GOLD_TRIM)
+        for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            px(img, mx + ox, my + oy, GOLD_TRIM)
 
 
 def draw_oneway_span(
@@ -232,21 +248,65 @@ def draw_oneway_span(
         d.rectangle((mx - 2, by + 5, mx + 2, by + 7), fill=INK)
         d.line((mx - 1, by + 6, mx + 1, by + 6), fill=BRONZE_MID)
 
-    # End brackets (extra triangular iron bracket on standalone floating steps)
     for edge_x, side in [(ax, 1), (bx - 4, -1)]:
         d.rectangle((edge_x, by, edge_x + 4, by + 8), fill=INK)
         d.rectangle((edge_x + 1, by + 1, edge_x + 3, by + 7), fill=BRONZE_MID)
         px(img, edge_x + 2, by + 2, GOLD_SPEC)
         px(img, edge_x + 2, by + 5, BRONZE_HI)
         if not touch_left and not touch_right:
-            # Small under-strut on floating bronze side steps
             sx = edge_x + (3 if side == 1 else 1)
             d.line((sx, by + 8, sx + side * 4, by + 12), fill=INK, width=2)
             d.line((sx, by + 8, sx + side * 3, by + 11), fill=BRONZE_MID, width=1)
 
 
+def draw_fragile_tile(kind: str, rng: random.Random) -> Image.Image:
+    """Crisp 30x30 pixel-art fragile tile (`x` cracked ash-stone or `b` blastable crypt wall)."""
+    tile = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+    d = ImageDraw.Draw(tile)
+    if kind == "x":
+        # Cracked volcanic ash-stone with glowing ember fissures (breaks underfoot)
+        d.rectangle((0, 0, T - 1, T - 1), fill=STONE_SHD, outline=INK)
+        d.rectangle((1, 3, T - 2, T - 2), fill=STONE_BASE)
+        # Fiery warning top lip
+        d.line((1, 1, T - 2, 1), fill=FLAME_YEL)
+        d.line((1, 2, T - 2, 2), fill=FLAME_ORG)
+        d.line((1, T - 2, T - 2, T - 2), fill=OBS_DARK)
+        # Jagged glowing ember fault lines
+        s = rng.randint(10, 19)
+        main_crack = [(s, 1), (s - 3, 8), (s + 2, 14), (s - 2, 21), (s + 1, T - 2)]
+        branch_l = [(s - 3, 8), (6, 12), (2, 10)]
+        branch_r = [(s + 2, 14), (22, 17), (27, 15)]
+        for path in (main_crack, branch_l, branch_r):
+            d.line(path, fill=INK, width=3)
+            d.line(path, fill=FLAME_RED, width=2)
+            d.line(path, fill=FLAME_YEL, width=1)
+        px(tile, s, 2, FLAME_CORE)
+        px(tile, s + 2, 14, FLAME_CORE)
+    else:
+        # Blastable bronze-braced solar crypt masonry (`b`)
+        d.rectangle((0, 0, T - 1, T - 1), fill=OBS_DARK, outline=INK)
+        d.rectangle((1, 1, T - 2, T - 2), fill=BRONZE_DARK, outline=BRONZE_MID)
+        # Vertical iron-bronze crypt bars
+        for bx in (5, 11, 17, 23):
+            d.rectangle((bx, 2, bx + 2, T - 3), fill=STONE_MID, outline=INK)
+            d.line((bx + 1, 3, bx + 1, T - 4), fill=BRONZE_HI)
+        # Diagonal cross-braces
+        d.line((2, 2, T - 3, T - 3), fill=INK, width=5)
+        d.line((2, T - 3, T - 3, 2), fill=INK, width=5)
+        d.line((3, 3, T - 4, T - 4), fill=BRONZE_MID, width=3)
+        d.line((3, T - 4, T - 4, 3), fill=BRONZE_MID, width=3)
+        d.line((3, 3, T - 4, T - 4), fill=GOLD_TRIM, width=1)
+        d.line((3, T - 4, T - 4, 3), fill=GOLD_TRIM, width=1)
+        # Central glowing solar diamond boss
+        mid = T // 2
+        for r, col in ((7, INK), (5, FLAME_RED), (3, GOLD_TRIM), (1, FLAME_CORE)):
+            d.polygon([(mid, mid - r), (mid + r, mid), (mid, mid + r), (mid - r, mid)], fill=col)
+        for rx, ry in ((3, 3), (T - 4, 3), (3, T - 4), (T - 4, T - 4)):
+            px(tile, rx, ry, GOLD_SPEC)
+    return tile
+
+
 def draw_hanging_chain(img: Image.Image, x: int, y_top: int, length: int) -> None:
-    """Crisp bronze vertical chain hanging beneath overhanging stone galleries."""
     for dy in range(0, length, 5):
         y = y_top + dy
         if (dy // 5) % 2 == 0:
@@ -266,7 +326,6 @@ def draw_hanging_chain(img: Image.Image, x: int, y_top: int, length: int) -> Non
 
 
 def draw_catenary_chain(img: Image.Image, x0: int, x1: int, y0: int, sag: int) -> None:
-    """Curved bronze chain looping beneath a stone gallery overhang."""
     span = max(1, x1 - x0)
     for x in range(x0, x1 + 1, 2):
         t = (x - x0) / span
@@ -280,7 +339,6 @@ def draw_catenary_chain(img: Image.Image, x0: int, x1: int, y0: int, sag: int) -
 
 
 def draw_corbel_arch(d: ImageDraw.ImageDraw, x_wall: int, y_top: int, facing: int) -> None:
-    """Stepped stone corbel bracket under gallery overhangs."""
     steps = [(18, 4), (13, 9), (8, 15), (4, 22)]
     for width, height in steps:
         if facing > 0:
@@ -294,7 +352,6 @@ def draw_corbel_arch(d: ImageDraw.ImageDraw, x_wall: int, y_top: int, facing: in
 
 
 def draw_brazier(img: Image.Image, d: ImageDraw.ImageDraw, cx_px: int, floor_y: int) -> None:
-    """Heroic decorative lit solar brazier resting on solid floor at (cx_px, floor_y)."""
     flame_cy = floor_y - 24
     for dy in range(-20, 14):
         for dx in range(-20, 21):
@@ -308,7 +365,6 @@ def draw_brazier(img: Image.Image, d: ImageDraw.ImageDraw, cx_px: int, floor_y: 
                         if cur[3] == 0:
                             img.putpixel((tx, ty), (250, 148, 42, alpha))
 
-    # Pedestal & wide ornate bronze bowl (seated flush at floor_y - 1)
     d.rectangle((cx_px - 8, floor_y - 4, cx_px + 8, floor_y - 1), fill=STONE_MID, outline=INK)
     d.line((cx_px - 7, floor_y - 3, cx_px + 7, floor_y - 3), fill=STONE_HI)
     d.rectangle((cx_px - 5, floor_y - 9, cx_px + 5, floor_y - 4), fill=BRONZE_DARK, outline=INK)
@@ -327,7 +383,6 @@ def draw_brazier(img: Image.Image, d: ImageDraw.ImageDraw, cx_px: int, floor_y: 
     d.line((cx_px - 9, floor_y - 14, cx_px + 9, floor_y - 14), fill=GOLD_SPEC)
     d.line((cx_px - 7, floor_y - 12, cx_px + 7, floor_y - 12), fill=BRONZE_DARK)
 
-    # Tall vivid pixel-art solar flame
     flame_art = [
         "......r......",
         ".....ror.....",
@@ -349,15 +404,18 @@ def draw_brazier(img: Image.Image, d: ImageDraw.ImageDraw, cx_px: int, floor_y: 
         for rx, ch in enumerate(line):
             if ch != ".":
                 px(img, cx_px + rx - half_w, top_y + ry, cmap[ch])
-    # Subtle outline & rising golden sparks
     px(img, cx_px - 4, top_y - 2, FLAME_YEL)
     px(img, cx_px + 5, top_y - 4, FLAME_ORG)
     px(img, cx_px + 1, top_y - 7, FLAME_CORE)
     px(img, cx_px - 2, top_y - 10, FLAME_YEL)
 
 
-def bake_blocks(rows: list[str]) -> Image.Image:
-    rng = random.Random(20261217)
+def bake_stage(stage_num: int) -> None:
+    level = f"zenite_{stage_num}"
+    rows = read_grid(level)
+    bg = bake_bg(stage_num)
+
+    rng = random.Random(20261217 + stage_num * 97)
     decor = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     solid_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d_dec = ImageDraw.Draw(decor)
@@ -366,7 +424,7 @@ def bake_blocks(rows: list[str]) -> Image.Image:
     def at(x: int, y: int) -> str:
         return rows[y % ROWS][x % COLS]
 
-    # 1. Under-platform pixel drop-shadow & decorative corbels/chains
+    # 1. Drop-shadows beneath exposed stone overhangs + automatic corbels & chains
     for cy in range(ROWS):
         for cx in range(COLS):
             if at(cx, cy) == "#" and at(cx, cy + 1) != "#":
@@ -374,36 +432,56 @@ def bake_blocks(rows: list[str]) -> Image.Image:
                 for step, alpha in enumerate((125, 80, 38)):
                     d_dec.line((x0, y_bot + step, x0 + T - 1, y_bot + step), fill=(10, 8, 16, alpha))
 
-    draw_corbel_arch(d_dec, 0, 7 * T, +1)
-    draw_corbel_arch(d_dec, W - 1, 7 * T, -1)
-    draw_corbel_arch(d_dec, 0, 12 * T, +1)
-    draw_corbel_arch(d_dec, W - 1, 12 * T, -1)
+    # Automatic side corbels & hanging chains under wide horizontal stone overhangs
+    for cy in range(2, ROWS - 3):
+        if at(0, cy) == "#" and at(0, cy + 1) == "." and at(0, cy + 2) == ".":
+            draw_corbel_arch(d_dec, 0, (cy + 1) * T, +1)
+        if at(COLS - 1, cy) == "#" and at(COLS - 1, cy + 1) == "." and at(COLS - 1, cy + 2) == ".":
+            draw_corbel_arch(d_dec, W - 1, (cy + 1) * T, -1)
+        cx = 0
+        while cx < COLS:
+            if at(cx, cy) != "#":
+                cx += 1
+                continue
+            end = cx + 1
+            while end < COLS and at(end, cy) == "#":
+                end += 1
+            span = end - cx
+            clear_below = all(at(x, cy + 1) == "." and at(x, cy + 2) == "." for x in range(cx, end))
+            if clear_below and span >= 5:
+                # Hanging bronze chains near exposed inner corners
+                if cx == 0 and end < COLS:
+                    draw_hanging_chain(decor, (end - 1) * T + 12, (cy + 1) * T, 24)
+                    if span >= 6:
+                        draw_catenary_chain(decor, 18, (end - 2) * T + 20, (cy + 1) * T + 1, 13)
+                elif end == COLS and cx > 0:
+                    draw_hanging_chain(decor, cx * T + 18, (cy + 1) * T, 24)
+                    if span >= 6:
+                        draw_catenary_chain(decor, (cx + 2) * T - 20, W - 18, (cy + 1) * T + 1, 13)
+                else:
+                    draw_hanging_chain(decor, cx * T + 10, (cy + 1) * T, 20)
+                    draw_hanging_chain(decor, (end - 1) * T + 20, (cy + 1) * T, 20)
+            cx = end
 
-    for chain_x, y_row, length in [
-        (7 * T + 12, 7 * T, 25),
-        (24 * T + 18, 7 * T, 25),
-        (8 * T + 12, 12 * T, 30),
-        (23 * T + 18, 12 * T, 30),
-    ]:
-        draw_hanging_chain(decor, chain_x, y_row, length)
+    # 2. Solid stone cells (`#`) and fragile cells (`b`, `x`)
+    altar_rows, altar_x0, altar_x1 = ALTAR_SPEC.get(stage_num, (set(), -1, -1))
+    altar_top_row = min(altar_rows) if altar_rows else -1
 
-    draw_catenary_chain(decor, 18, 6 * T - 6, 7 * T + 1, 13)
-    draw_catenary_chain(decor, 26 * T + 6, W - 18, 7 * T + 1, 13)
-    draw_catenary_chain(decor, 18, 7 * T - 6, 12 * T + 1, 15)
-    draw_catenary_chain(decor, 25 * T + 6, W - 18, 12 * T + 1, 15)
-
-    # 2. Solid stone cells (`#`)
+    fragile_tiles: list[Image.Image] = []
     for cy in range(ROWS):
         for cx in range(COLS):
-            if at(cx, cy) != "#":
+            ch = at(cx, cy)
+            if ch in ("x", "b"):
+                fragile_tiles.append(draw_fragile_tile(ch, rng))
                 continue
-            is_altar = cy in (14, 15) and 11 <= cx <= 20
+            if ch != "#":
+                continue
+            is_altar = cy in altar_rows and altar_x0 <= cx <= altar_x1
             keystone_side = 0
-            if cy in (6, 11):
-                if cx < COLS - 1 and at(cx + 1, cy) == "-":
-                    keystone_side = +1
-                elif cx > 0 and at(cx - 1, cy) == "-":
-                    keystone_side = -1
+            if cx < COLS - 1 and at(cx + 1, cy) == "-":
+                keystone_side = +1
+            elif cx > 0 and at(cx - 1, cy) == "-":
+                keystone_side = -1
             draw_stone_cell(
                 solid_layer,
                 d_sol,
@@ -415,10 +493,11 @@ def bake_blocks(rows: list[str]) -> Image.Image:
                 right=at(cx + 1, cy) == "#",
                 rng=rng,
                 is_altar=is_altar,
+                altar_face_row=(cy == altar_top_row),
                 keystone_side=keystone_side,
             )
 
-    # 3. One-way bronze/wood catwalk spans (`-`)
+    # 3. Thin bronze one-way catwalk spans (`-`)
     for cy in range(ROWS):
         cx = 0
         while cx < COLS:
@@ -428,30 +507,43 @@ def bake_blocks(rows: list[str]) -> Image.Image:
             end = cx + 1
             while end < COLS and at(end, cy) == "-":
                 end += 1
-            touch_left = cx > 0 and at(cx - 1, cy) == "#"
-            touch_right = end < COLS and at(end, cy) == "#"
+            touch_left = cx > 0 and at(cx - 1, cy) in ("#", "x", "b")
+            touch_right = end < COLS and at(end, cy) in ("#", "x", "b")
             draw_oneway_span(solid_layer, d_sol, cx, end, cy, touch_left, touch_right)
             cx = end
 
-    # 4. Two heroic decorative solar braziers flanking the central altar on Row 16 floor
-    draw_brazier(decor, d_dec, 10 * T + T // 2, 16 * T)
-    draw_brazier(decor, d_dec, 21 * T + T // 2, 16 * T)
+    # 4. Decorative floor braziers (strictly verified on solid floor with open air above)
+    for bx, by in BRAZIER_SPEC.get(stage_num, []):
+        assert at(bx, by) == "#" and at(bx, by - 1) == ".", f"Bad brazier spot {(bx, by)} in {level}"
+        draw_brazier(decor, d_dec, bx * T + T // 2, by * T)
 
     final_logical = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     final_logical.alpha_composite(decor)
     final_logical.alpha_composite(solid_layer)
-
     hd = final_logical.resize((W * 2, H * 2), Image.Resampling.NEAREST)
-    hd.save(OUT / "cidadela_zenite_blocks.png", compress_level=6)
-    return final_logical
+    hd.save(OUT / f"{level}_blocks.png", compress_level=6)
+
+    # 5. Fragile atlas (`zenite_N_break.png`) in exact reading order of Maps.fragile
+    assert len(fragile_tiles) <= 31, f"{level} has {len(fragile_tiles)} fragile tiles (> 31)"
+    break_path = OUT / f"{level}_break.png"
+    if fragile_tiles:
+        atlas_rows = math.ceil(len(fragile_tiles) / 8)
+        atlas = Image.new("RGBA", (8 * T, atlas_rows * T), (0, 0, 0, 0))
+        for idx, tile in enumerate(fragile_tiles):
+            atlas.paste(tile, ((idx % 8) * T, (idx // 8) * T))
+        atlas_hd = atlas.resize((atlas.width * 2, atlas.height * 2), Image.Resampling.NEAREST)
+        atlas_hd.save(break_path, compress_level=6)
+    elif break_path.exists():
+        break_path.unlink()
+
+    print(f"{level}: bg={bg.size} blocks={hd.size} fragile={len(fragile_tiles)}", flush=True)
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
-    rows = read_grid("cidadela_zenite")
-    bg = bake_bg()
-    blocks = bake_blocks(rows)
-    print(f"Baked cidadela_zenite_bg.webp {bg.size} and cidadela_zenite_blocks.png {(blocks.width * 2, blocks.height * 2)}")
+    nums = [int(a) for a in sys.argv[1:]] if len(sys.argv) > 1 else list(range(1, 8))
+    for num in nums:
+        bake_stage(num)
 
 
 if __name__ == "__main__":

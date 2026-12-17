@@ -96,6 +96,8 @@ func _round() -> void:
 		_campaign.stage()
 	elif state.round > 1 and not state.training and state.map in Maps.ECLIPSE:
 		state.map = Maps.next_eclipse(state.map)
+	elif state.round > 1 and not state.training and state.map in Maps.ZENITE:
+		state.map = Maps.next_zenite(state.map)
 	_reset_field()
 	if _campaign:
 		_wave()
@@ -108,7 +110,7 @@ func _round() -> void:
 func switch_dev_level(id: String) -> bool:
 	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.level:
 		return false
-	var allowed := func(m: String) -> bool: return m == "ice_hall" or m in Maps.ECLIPSE or m in Maps.SOLAR
+	var allowed := func(m: String) -> bool: return m == "ice_hall" or m in Maps.ECLIPSE or m in Maps.ZENITE
 	if not allowed.call(id) or not allowed.call(state.map):
 		return false
 	state.map = id
