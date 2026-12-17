@@ -460,7 +460,7 @@ func _test_modo_dev_flow() -> void:
 		app._input(zkey)
 		var zid: String = Maps.ZENITE[i]
 		_check(app.state.level == zid and app.level.arena_id == zid and app.level.blocks == app.state.platforms, "Tecla Z avança para " + zid)
-		_check(app.level.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and "Cidadela do Zênite" in app.hud.dev_banner, zid + ": filtro NEAREST e banner")
+		_check(app.level.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and DevMode.MAP_LABELS[zid] in app.hud.dev_banner, zid + ": filtro NEAREST e banner")
 	zkey.keycode = KEY_2
 	app._input(zkey)
 	app.menu.dev_opts.show_banner = false

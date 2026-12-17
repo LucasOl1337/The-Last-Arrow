@@ -6,8 +6,8 @@
 - **Base da linha Godot 4.7.2 usada para recorte:** `cbd25ea` (ponto de divergência entre `origin/main` e `main` local) e `11bfe96` (início da linha Godot 0.5.1 / 0.9.3).
 - **Versão anterior em `game/project.godot`:** `0.9.3` → **Versão deste release:** `0.9.4`.
 - **Integração realizada:**
-  - `origin/main` (`7aab770` — Regente v2 no Modo Dev) integrado via merge preservando o elenco enxuto aprovado (`mizu`, `storm`, `kaisa`, `guts`, `vyra`, `ferro`, `breu`, `regente`, sem reintroduzir os 15 protótipos removidos em `6677f86`).
-  - Entregas locais consolidadas em `main`: promoção da Cidade do Eclipse ao Versus/LAN oficial (4K UHD + protocolo `0x544c410a`), integração da Kai'Sa 4×, Laboratório de SFX + 4 kits estéreo padrão League of Legends (`lol_yasuo`, `lol_agua`, `lol_sombra`, `lol_arcade`).
+  - `origin/main` (`7aab770` — Regente v2; e `060d66e` — Cidadela do Zênite com 7 fases rotativas + Sol Eclipse Dourado animado no Modo Dev) integrado via merge preservando o elenco enxuto aprovado (`mizu`, `storm`, `kaisa`, `guts`, `vyra`, `ferro`, `breu`, `regente`, `sol`, sem reintroduzir os 15 protótipos removidos em `6677f86` nem `eclipse_2`).
+  - Entregas locais consolidadas em `main`: promoção da Cidade do Eclipse ao Versus/LAN oficial (4K UHD + protocolo `0x544c410a`), integração da Kai'Sa 4×, Laboratório de SFX + 4 kits estéreo padrão League of Legends (`lol_yasuo`, `lol_agua`, `lol_sombra`, `lol_arcade`), Cidadela do Zênite (7 fases) e Sol (11 clipes animados).
 
 ## Cobertura de Agentes e Sessões
 
@@ -20,7 +20,7 @@
 | **Hermes** | Encontrado (referência indireta) | `~/.hermes/state.db` e despachos de 14–15/12/2026 mencionam o projeto em relatórios operacionais; sem commits diretos atribuídos. |
 | **Grok** | Nenhuma sessão relacionada encontrada | Diretório `~/.grok` presente, sem sessões recentes vinculadas a `The-Last-Arrow`. |
 | **Orca** | Fonte indisponível | `~/.orca` ausente neste ambiente. |
-| **GitHub / `pc-isa`** | Encontrado (alta confiança) | Commit `7aab770` (`origin/main`, Regente v2) e `cbd25ea` (`pc-isa/main`). |
+| **GitHub / `pc-isa`** | Encontrado (alta confiança) | Commits `7aab770` (Regente v2), `060d66e` (Cidadela do Zênite + Sol) e `cbd25ea` (`pc-isa/main`). |
 
 ## Exclusões e Frentes Paralelas Preservadas
 
@@ -36,11 +36,13 @@
 - `controls.gd`: **265 verificações, 0 falhas**
 - `dev_comparison.gd`: **0 falhas**
 - `encounters.gd`, `feel.gd` (260/0), `framing.gd` (28/0), `hero_cards.gd` (0), `ice_column.gd` (ok)
-- `modo_dev.gd`: **2007 verificações, 0 falhas** (inclui Kai'Sa, Regente, Laboratório de SFX e troca ao vivo)
+- `modo_dev.gd`: **2221 verificações, 0 falhas** (inclui Kai'Sa, Regente, Sol, Cidadela do Zênite 7 fases, R3 debounce, Laboratório de SFX e troca ao vivo)
 - `net_duel.gd` (43/0), `net_protocol.gd` (**39180/0**), `net_scene.gd` (20/0)
-- `platform_drop.gd` (33/0), `replay.gd` (20/0), `sim_balance.gd`, `sim_combat.gd` (49/0), `sim_mechanics.gd` (**2429/0**), `sim_terrain.gd` (**798/0**)
+- `platform_drop.gd` (33/0), `replay.gd` (20/0), `sim_balance.gd`, `sim_combat.gd` (49/0), `sim_mechanics.gd` (**3003/0**), `sim_terrain.gd` (**798/0**)
 - `sim_curtain.gd`: **1 falha preexistente** (744 verificações; bots em mapas experimentais Dev + `eclipse_1`/`ice_hall`/`rift5` encostam na cortina — comportamento preexistente registrado como risco residual).
-- `swarm.gd`, `tools/test-session.sh`, `tools/test-network.sh`, `tools/build-linux.sh` (`TLA_SMOKE` + `pad_session.gd` + verificação Steam depot) e `tools/instalar-linux.sh`: executados e confirmados antes da publicação.
+- `tools/test-session.sh`: **88 + 133 verificações, 0 falhas**.
+- `tools/test-network.sh`: host sobe e escuta em `10.203.47.1` após ajuste do fluxo de 3 etapas em `tools/lan-peer.gd`, mas a verificação de spawn do `guest` em `lan-peer.gd` (`guest.pos.x > 1410`) ainda assume o antigo mapa padrão `moss` (atual: `ice`) — registrado como risco residual de teste (o protocolo e duelo LAN seguem cobertos por `net_protocol.gd`, `net_duel.gd` e `net_scene.gd` com 0 falhas).
+- `tools/build-linux.sh` (`TLA_SMOKE` + `pad_session.gd` + verificação Steam depot) e `tools/instalar-linux.sh`: executados e confirmados antes da publicação.
 
 ## Migrations, Deploy e Infraestrutura
 

@@ -1,13 +1,13 @@
 # The Last Arrow v0.9.4 (17/12/2026)
 
-Atualização principal da versão Godot 4.7.2: **Cidade do Eclipse** estreia como arena oficial no Versus e LAN em 4K, o **Modo Dev** ganha o **Laboratório de SFX** com 4 kits estéreo padrão League of Legends para a Mizu e reúne os novos arquétipos jogáveis (Vyra, Cavaleiro Negro em 4 pipelines e Regente) com comparador sincronizado de animações.
+Atualização principal da versão Godot 4.7.2: **Cidade do Eclipse** estreia como arena oficial no Versus e LAN em 4K, o **Modo Dev** ganha o **Laboratório de SFX** com 4 kits estéreo padrão League of Legends para a Mizu, a **Cidadela do Zênite** (7 fases rotativas) e os novos arquétipos jogáveis (**Vyra**, **Cavaleiro Negro** em 4 pipelines, **Regente** e **Sol**) com comparador sincronizado de animações.
 
 ## Novidades
 
 - **Cidade do Eclipse no Versus e LAN oficiais** — As quatro fases de Eclipse (Muralhas, Rosácea, Abismo e Eclipse) saem do laboratório para o mapa-múndi oficial, com rotação automática por rodada e renderização em 4K nativo quando disponíveis no monitor.
 - **Laboratório de SFX e 4 kits estéreo para a Mizu (Modo Dev)** — Mesa de som interativa acessível pela Pausa e em Testes rápidos, além de troca instantânea no meio da partida (`View/Share` no controle ou teclas `8`/`9`) entre quatro variações estéreo full-spectrum (`LoL · Lâmina & Vento`, `LoL · Maré & Aço`, `LoL · Sombra & Precisão` e `LoL · Impacto Pesado`) comparáveis lado a lado com o áudio original.
-- **Novos arquétipos jogáveis no Modo Dev** — **Vyra** (Caçadora de Jade), **Cavaleiro Negro** (Ferro Negro, Breu, Guts e Kai'Sa em alta definição 4×) e **Regente** (máscara dourada e arco flutuante) entram isolados no Modo Dev sem alterar o elenco oficial (Mizu e Storm Dragon).
-- **Seis arenas em teste e comparador de animações** — Porto das Lanternas, Biblioteca Invertida, Deserto de Sal, Torre do Relógio, Minas de Vidro e Cemitério de Navios chegam para playtest no Modo Dev, acompanhados de um comparador sincronizado quadro a quadro entre quaisquer dois personagens.
+- **Novos arquétipos jogáveis no Modo Dev** — **Vyra** (Caçadora de Jade), **Cavaleiro Negro** (Ferro Negro, Breu, Guts e Kai'Sa em alta definição 4×), **Regente** (máscara dourada e arco flutuante) e **Sol** (Eclipse Dourado, com 11 clipes animados básicos) entram isolados no Modo Dev sem alterar o elenco oficial (Mizu e Storm Dragon).
+- **Cidadela do Zênite (7 fases) e seis arenas em teste** — A Cidadela do Zênite (7 fases rotativas acessíveis também pela tecla `Z`), seis novas arenas de playtest (Porto das Lanternas, Biblioteca Invertida, Deserto de Sal, Torre do Relógio, Minas de Vidro e Cemitério de Navios) e um comparador sincronizado quadro a quadro chegam ao Modo Dev.
 
 ## Melhorias
 
