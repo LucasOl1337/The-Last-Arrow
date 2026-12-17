@@ -37,7 +37,8 @@ func run() -> void:
 	app.menu._activate("lan")
 	if host:
 		app.menu._activate("host")
-		app.menu._activate("go")
+		while app.menu.page in ["archers", "rules", "world"]:
+			app.menu._activate("go")
 		if not app.menu.status.contains(SERVER):
 			finish(false, "Endereço ausente na tela de espera")
 			return

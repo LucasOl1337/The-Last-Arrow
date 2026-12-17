@@ -1,0 +1,95 @@
+{
+  "product": "The Last Arrow",
+  "version": "v0.9.4",
+  "date": "17 DEZ 2026",
+  "brand": "LucasOl",
+  "eyebrow": "Notas da atualização",
+  "sections": [
+    {
+      "category": "novidades",
+      "items": [
+        {
+          "title": "Cidade do Eclipse no Versus e LAN oficiais",
+          "benefit": "As quatro fases de Eclipse (Muralhas, Rosácea, Abismo e Eclipse) agora aparecem no mapa-múndi oficial com rotação por rodada e renderização 4K.",
+          "area": "Arenas"
+        },
+        {
+          "title": "Laboratório de SFX e 4 kits estéreo para a Mizu",
+          "benefit": "O Modo Dev ganhou mesa de som interativa na pausa e troca ao vivo na arena (View/Share ou tecla 8) entre quatro kits estéreo padrão League of Legends.",
+          "area": "Áudio · Dev"
+        },
+        {
+          "title": "Novos arquétipos jogáveis no Modo Dev",
+          "benefit": "Vyra (Caçadora de Jade), Cavaleiro Negro (Ferro Negro, Breu, Guts e Kai'Sa em 4×) e Regente entram isolados no Modo Dev sem alterar o elenco oficial.",
+          "area": "Modo Dev"
+        },
+        {
+          "title": "Seis arenas em teste e comparador de animações",
+          "benefit": "Seis arenas experimentais e um comparador sincronizado lado a lado permitem avaliar arte, proporção e quadros direto no jogo.",
+          "area": "Modo Dev"
+        }
+      ]
+    },
+    {
+      "category": "melhorias",
+      "items": [
+        {
+          "title": "Modo Dev unificado ao fluxo do Versus",
+          "benefit": "Seleção individual por assento, atalhos L3/R3 para alternar herói e mapa na arena e painel de Testes rápidos acessível pela pausa.",
+          "area": "Modo Dev"
+        },
+        {
+          "title": "Remakes visuais calibrados na escala real",
+          "benefit": "Storm Dragon, Vyra, Guts, Ferro Negro e Breu foram recalibrados em escala, passada e recorte limpo com transparência nativa.",
+          "area": "Arte"
+        },
+        {
+          "title": "Diferenciação sonora por arma",
+          "benefit": "Lâmina da Mizu, descarga do Storm Dragon, adagas da Vyra e espada colossal/besta do Cavaleiro receberam timbres próprios.",
+          "area": "Áudio"
+        },
+        {
+          "title": "Esquiva direcional e física de plataforma refinada",
+          "benefit": "Dash em oito direções com rastro por herói, ações liberadas na esquiva e descida intencional de plataformas durante o duelo.",
+          "area": "Combate"
+        }
+      ]
+    },
+    {
+      "category": "correcoes",
+      "items": [
+        {
+          "title": "Atalho R3 sem duplo avanço no controle",
+          "benefit": "Proteção contra repique mecânico garante que cada aperto no R3 avance exatamente um mapa por vez no Modo Dev.",
+          "area": "Controles"
+        },
+        {
+          "title": "Colisão na coluna de gelo e explosões",
+          "benefit": "Flechas especiais e bombas respeitam corretamente os blocos de gelo e o contato inicial do golpe corpo a corpo.",
+          "area": "Simulação"
+        },
+        {
+          "title": "Elenco experimental enxuto no Modo Dev",
+          "benefit": "Quinze protótipos rejeitados foram removidos do seletor para manter apenas os personagens ativos em validação.",
+          "area": "Modo Dev"
+        }
+      ]
+    },
+    {
+      "category": "sistemas",
+      "items": [
+        {
+          "title": "Protocolo LAN atualizado para novas arenas",
+          "benefit": "A versão de rede foi atualizada para sincronizar as quatro fases da Cidade do Eclipse entre anfitrião e convidado.",
+          "area": "Rede LAN"
+        },
+        {
+          "title": "Isolamento de áudio e bancada para testes",
+          "benefit": "Verificações headless e capturas agora isolam áudio e display para validar a build sem interferir na sessão local.",
+          "area": "Qualidade"
+        }
+      ]
+    }
+  ],
+  "footer": "Notas completas: github.com/LucasOl1337/The-Last-Arrow/releases/tag/v0.9.4"
+}
