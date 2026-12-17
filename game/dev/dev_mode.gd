@@ -1,10 +1,10 @@
 extends RefCounted
 
-## Only the laboratory loads these texture sets. The axes are independent:
-## comparing a map never swaps the player's artwork (and vice versa).
-const DEV_ROSTER := ["mizu", "storm", "knight", "vyra", "isa"]
+## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
+const DEV_ROSTER := ["mizu", "storm", "grifo", "vyra", "ferro", "breu", "onix", "cinza", "orla6", "orla16",
+	"isa_brasa", "isa_musgo", "isa_sol", "isa_ameixa", "isa_coral", "isa_cinza", "isa_ambar", "isa_veneno", "isa_rubi", "isa_ferrugem"]
 const Maps := preload("res://sim/maps.gd")
-const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual"]
+const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
 	"eclipse_1": "Fase 1/4 · Muralhas",
 	"eclipse_3": "Fase 2/4 · Rosácea",
@@ -16,8 +16,9 @@ const MAP_LABELS := {
 	"torre_do_relogio": "Torre do Relógio",
 	"minas_de_vidro": "Minas de Vidro",
 	"cemiterio_de_navios": "Cemitério de Navios",
-	"nanobanana": "Nano Banana 3 · Original",
-	"atual": "Mapa oficial",
+	"nanobanana": "Gelo · Nano Banana",
+	"atual": "Salão de Gelo",
+	"ice": "Fortaleza de Gelo",
 }
 const ORLA := ["orla6", "orla16"]
 const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"] + ORLA + ["grifo"]
@@ -33,28 +34,53 @@ const ISA_TINTS := {
 	"coral": Color("ff7ea8"), "cinza": Color("cfd6dc"), "ambar": Color("e09145"), "veneno": Color("8ce838"),
 	"rubi": Color("e83850"), "ferrugem": Color("d97036"),
 }
-# The two finishes of the warden are one cast member, not separate designs.
+
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
 const GRIFO := preload("res://dev/cast/grifo_atlas.gd").CLIPS
 const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
-const HINT_PAD := "[R3] Mapa  ·  [L3] A/B  ·  [Share/View] Skin/Arqueiro  ·  [Start] Pausa"
-const HINT_KEYS := "[1–4] Fases · [N] Nano · [O] Oficial · [Tab] A/B · [5] Orla · [6] Skin · [8] Isa · [7] Faixa · [Esc] Pausa"
-
-static func hints(opts: Dictionary, pad: bool) -> String:
-	if knight_key(opts) in ORLA:
-		return ("[L3] Trocar corrida · [Share/View] Skin · [R3] Mapa · [Start] Pausa" if pad else
-			"[5/Tab] Trocar corrida · [6] Skin · [1–4] Fases · [7] Faixa · [Esc] Pausa")
-	return HINT_PAD if pad else HINT_KEYS
 static var _images := {}
+
+static func base_hero(id: String) -> String:
+	if id in KNIGHT_PIPELINES:
+		return "knight"
+	if id.begins_with("isa_"):
+		return "isa"
+	return id
+
+static func label(id: String) -> String:
+	if id.begins_with("isa_"):
+		return ISA_LABELS[id.trim_prefix("isa_")]
+	if id in ORLA:
+		return "Orla · 6" if id == ORLA[0] else "Orla · 16"
+	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "vyra":"Vyra"}.get(id, id))
+
+static func for_pick(id: String) -> Dictionary:
+	if id in KNIGHT_PIPELINES:
+		return {"knight_pipeline": id}
+	if id.begins_with("isa_"):
+		return {"isa_archer": id.trim_prefix("isa_")}
+	return {}
+
+static func for_slot(opts: Dictionary, slot: int) -> Dictionary:
+	var picks: Array = opts.get("picks", [])
+	if slot < 0 or slot >= picks.size():
+		return opts
+	return opts.merged(for_pick(picks[slot]), true)
+
+static func hints(pad: bool) -> String:
+	if pad:
+		return "[R3] Próximo mapa · [L3] Mapa A/B · [Share/View] Faixa · [Start] Pausa"
+	return "[1–4] Eclipse · [N/O] Gelo · [Tab] Mapa A/B · [7] Faixa · [Esc] Pausa"
+
 
 
 static func default_options() -> Dictionary:
 	return {"map_mode": MAP_MODES[0], "knight_pipeline": KNIGHT_PIPELINES[0],
 		"isa_archer": ISA_ARCHERS[0],
-		"previous_field": "knight_pipeline", "previous_choice": KNIGHT_PIPELINES[1], "show_banner": true}
+		"previous_choice": "ice", "show_banner": false, "picks": []}
 
 
 static func _image(path: String) -> Texture2D:
@@ -70,7 +96,7 @@ static func unload() -> void:
 ## Only the two ice hall finishes share collision geometry. Landscape draws
 ## every Eclipse stage directly from its layout ID and broken-cell mask.
 static func level_id(mode: String) -> String:
-	return mode if mode in Maps.ECLIPSE or mode in Maps.DEV_MAPS else "ice_hall"
+	return mode if mode == "ice" or mode in Maps.ECLIPSE or mode in Maps.DEV_MAPS else "ice_hall"
 
 
 static func arena_name(mode: String) -> String:
@@ -80,6 +106,8 @@ static func arena_name(mode: String) -> String:
 
 
 static func progression(mode: String, training: bool) -> String:
+	if mode == "ice":
+		return "Fortaleza de Gelo · 7 salões congelados"
 	if mode not in Maps.ECLIPSE and mode not in Maps.DEV_MAPS:
 		return "Treino livre · Salão congelado" if training else "Duelo · Salão congelado fixo"
 	if training:
@@ -198,8 +226,8 @@ static func select(opts: Dictionary, field: String, choice: String) -> Dictionar
 	if opts.get(field) == choice:
 		return opts
 	var next := opts.duplicate()
-	next.previous_field = field
-	next.previous_choice = opts.get(field, "")
+	if field == "map_mode":
+		next.previous_choice = opts.map_mode
 	next[field] = choice
 	return next
 
@@ -212,10 +240,4 @@ static func cycle(opts: Dictionary, field: String, step := 1) -> Dictionary:
 
 
 static func swap(opts: Dictionary) -> Dictionary:
-	if knight_key(opts) in ORLA:
-		return select(opts, "knight_pipeline", ORLA[1] if knight_key(opts) == ORLA[0] else ORLA[0])
-	return select(opts, opts.previous_field, opts.previous_choice)
-
-
-static func summary(opts: Dictionary) -> String:
-	return "%s  ·  Isa: %s  ·  %s" % [KNIGHT_LABELS[knight_key(opts)], isa_label(opts), MAP_LABELS[opts.map_mode]]
+	return select(opts, "map_mode", opts.previous_choice)
