@@ -160,6 +160,18 @@ const JITTER := {
 	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
 	"pickup": 0.04, "clash": 0.04, "parry": 0.04,
 }
+# Modo Dev SFX kits (game/dev/sfx/<kit>/) all peak at -1 dBFS, so calibrated gains
+# prevent clipping (especially mizu_shoot whose legacy wav peaked near -28.8 dBFS).
+const DEV_SFX_COUNTS := {
+	"mizu_melee": 2, "mizu_ult": 2, "echo": 2, "mizu_dash": 2, "mizu_shoot": 2,
+	"jump": 3, "pickup": 3, "chest_open": 2, "parry": 2, "navigate": 2, "accept": 2,
+}
+const DEV_GAIN := {
+	"mizu_shoot": -12.0, "mizu_dash": -13.5, "mizu_melee": -11.0,
+	"mizu_ult": -10.0, "mizu": -10.0, "echo": -12.0,
+	"jump": -16.5, "pickup": -15.5, "chest_open": -12.0, "parry": -11.5,
+	"navigate": -18.5, "accept": -15.0,
+}
 # Decisive cues protected from voice stealing when all combat voices are busy.
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
@@ -219,6 +231,9 @@ var _voice_age: Array[int] = []
 var _serial := 1
 var _cues := CLIPS.duplicate()
 var _banks := {}
+var _dev_sfx_kit := "atual"
+var _dev_banks := {}
+var _dev_kit_cache := {}
 var _last_pick := {}
 var _rng := RandomNumberGenerator.new()
 var _next := 0
@@ -300,6 +315,34 @@ func set_quiet(quiet: bool) -> void:
 	_quiet = quiet
 
 
+func set_dev_sfx_kit(kit_id: String) -> void:
+	var target := kit_id if kit_id != "" else "atual"
+	if target == _dev_sfx_kit:
+		return
+	_dev_sfx_kit = target
+	_dev_banks.clear()
+	if target == "atual":
+		return
+	if not _dev_kit_cache.has(target):
+		var loaded := {}
+		for cue in DEV_SFX_COUNTS:
+			var list: Array = []
+			for i in range(1, int(DEV_SFX_COUNTS[cue]) + 1):
+				var path := "res://dev/sfx/%s/%s_%d.ogg" % [target, cue, i]
+				if ResourceLoader.exists(path):
+					var stream := load(path)
+					if stream != null:
+						list.append(stream)
+			if not list.is_empty():
+				loaded[cue] = list
+		_dev_kit_cache[target] = loaded
+	_dev_banks = _dev_kit_cache[target].duplicate()
+
+
+func dev_sfx_kit() -> String:
+	return _dev_sfx_kit
+
+
 func _process(dt: float) -> void:
 	var target := linear_to_db(maxf(.0001, _volume * (.11 if _quiet else .24)))
 	_music.volume_db = move_toward(_music.volume_db, target, dt * 74.0)
@@ -323,6 +366,18 @@ func is_cue(stream: AudioStream, id: String) -> bool:
 
 
 func _pick_stream(id: String) -> AudioStream:
+	var canonical: String = ALIASES.get(id, id)
+	var dev_key := id if _dev_banks.has(id) else (canonical if _dev_banks.has(canonical) else "")
+	if dev_key != "":
+		var dlist: Array = _dev_banks[dev_key]
+		if dlist.size() <= 1:
+			return dlist[0]
+		var dprev: int = _last_pick.get("dev:" + dev_key, -1)
+		var dindex := _rng.randi_range(0, dlist.size() - 1)
+		if dindex == dprev:
+			dindex = (dindex + 1) % dlist.size()
+		_last_pick["dev:" + dev_key] = dindex
+		return dlist[dindex]
 	if not _banks.has(id):
 		return _cues[id]
 	var list: Array = _banks[id]
@@ -445,7 +500,10 @@ func play(id: String, pitch := 1.0, gain := 0.0) -> void:
 	var final_pitch := pitch * (1.0 + _rng.randf_range(-jitter, jitter)) if jitter > 0.0 else pitch
 	player.stream = _pick_stream(id)
 	player.pitch_scale = maxf(0.25, final_pitch)
-	player.volume_db = GAIN.get(id, GAIN.get(canonical, -15.0)) + gain + linear_to_db(_sfx)
+	var base_gain: float = GAIN.get(id, GAIN.get(canonical, -15.0))
+	if _dev_banks.has(id) or _dev_banks.has(canonical):
+		base_gain = DEV_GAIN.get(id, DEV_GAIN.get(canonical, base_gain))
+	player.volume_db = base_gain + gain + linear_to_db(_sfx)
 	player.play()
 
 

@@ -3,6 +3,7 @@ extends "res://ui/palette.gd"
 const Players := preload("res://controls/players.gd")
 const PadCheck := preload("res://ui/pad_check.gd")
 const Comparison := preload("res://dev/comparison.gd")
+const SfxLab := preload("res://dev/sfx_lab.gd")
 const Preferences := preload("res://ui/preferences.gd")
 const Rules := preload("res://sim/rules.gd")
 const TITLE_LETTERS := preload("res://art/ui/px/lettering.png")
@@ -19,6 +20,7 @@ const DEFAULT_MATCH := {
 }
 const PAGE_FOCUS := {
 	"title": "versus", "archers": "p0", "rules": "go", "world": "go", "compare": "cmp_a", "tests": "test_slot",
+	"sfx_lab": "cue_mizu_melee",
 	"settings": "layout", "guide": "back", "pause": "continue", "result": "again",
 	"lan": "host", "waiting": "back", "confirm": "back", "credits": "back", "test_pad": "back",
 }
@@ -78,10 +80,12 @@ var dev_opts := DevMode.default_options():
 		if dev_mode:
 			config.map = DevMode.level_id(value.map_mode)
 var comparison := Comparison.new()
+var sfx_lab := SfxLab.new()
 var _test_return := "rules"
 var _test_slot := 0
 var _test_picks := []
 var _test_map := ""
+var _test_sfx := "atual"
 var _test_banner := false
 var _before_dev: Dictionary = {}
 
@@ -403,8 +407,10 @@ func open(next: String, hint := "") -> void:
 		config = _before_dev
 		_before_dev = {}
 		dev_mode = false
+		command.emit("dev_sfx")
 	elif next == "title":
 		dev_mode = false
+		command.emit("dev_sfx")
 	if next == "title" and not _before_campaign.is_empty():
 		config = _before_campaign
 		_before_campaign = {}
@@ -460,6 +466,8 @@ func _process(dt: float) -> void:
 			_key(_repeat_action)
 		if page == "compare" and comparison.tick(dt):
 			queue_redraw()
+		if page == "sfx_lab" and sfx_lab.tick(dt):
+			queue_redraw()
 		# A modest animation rate keeps the static interfaces economical.
 		if page in ["title", "world"] or _clock - _entry_time < .4:
 			queue_redraw()
@@ -499,6 +507,7 @@ func _draw() -> void:
 		"guide": _guide()
 		"pause": _pause()
 		"compare": comparison.draw(self)
+		"sfx_lab": sfx_lab.draw(self)
 		"tests": _tests()
 		"result": _result()
 		"lan", "waiting": _network()
@@ -1207,16 +1216,18 @@ func _dialog(title: String, sub: String, top: float, height: float, w := 204.0) 
 
 
 func _tests() -> void:
-	_heading("Testes rápidos", "Escolha um participante para testar outro personagem ou comparar animações.")
+	_heading("Testes rápidos", "Troque personagem, mapa ou kit de efeitos sonoros em tempo real.")
 	var who := ("P%d" if _test_slot < config.humans else "BOT %d") % (_test_slot + 1)
-	_row("test_slot", "Participante", who, Rect2(80, 60, 320, 19), 174)
-	_row("test_pick", "Personagem", DevMode.label(_test_picks[_test_slot]), Rect2(80, 83, 320, 19), 174)
-	_row("test_map", "Mapa", DevMode.MAP_LABELS[_test_map], Rect2(80, 106, 320, 19), 174)
-	_row("test_banner", "Faixa de atalhos", "Sim" if _test_banner else "Não", Rect2(80, 129, 320, 19), 174)
-	_button("compare", "Comparar animações", Rect2(80, 156, 320, 21))
-	write(DevMode.hints(using_pad), 240, 198, HINT, 1, CENTER)
+	_row("test_slot", "Participante", who, Rect2(80, 56, 320, 19), 174)
+	_row("test_pick", "Personagem", DevMode.label(_test_picks[_test_slot]), Rect2(80, 78, 320, 19), 174)
+	_row("test_map", "Mapa", DevMode.MAP_LABELS[_test_map], Rect2(80, 100, 320, 19), 174)
+	_row("test_sfx", "Kit de SFX", DevMode.sfx_label(_test_sfx), Rect2(80, 122, 320, 19), 174)
+	_row("test_banner", "Faixa de atalhos", "Sim" if _test_banner else "Não", Rect2(80, 144, 320, 19), 174)
+	_button("compare", "Comparar animações", Rect2(80, 169, 156, 20))
+	_button("sfx_lab", "Laboratório de SFX", Rect2(244, 169, 156, 20))
+	write(DevMode.hints(using_pad), 240, 204, HINT, 1, CENTER)
 	if _restart_test():
-		write("Mudar de classe reinicia a partida e zera os pontos.", 240, 218, GOLD, 1, CENTER)
+		write("Mudar de classe reinicia a partida e zera os pontos.", 240, 219, GOLD, 1, CENTER)
 	_button("back", "Voltar", Rect2(80, 233, 95, 20))
 	_button("apply_test", "Reiniciar partida" if _restart_test() else "Aplicar", Rect2(204, 233, 196, 20), true)
 
@@ -1228,10 +1239,12 @@ func _restart_test() -> bool:
 
 func _pause() -> void:
 	if dev_mode:
-		_dialog("Pausa", status if status else DevMode.MAP_LABELS[dev_opts.map_mode], 34, 202, 246)
-		for i in 5:
-			_button(["continue","tests","guide","settings","home"][i], ["Continuar","Testes rápidos","Como jogar","Opções","Sair da partida"][i],
-					Rect2(156, 94 + 24 * i, 168, 19), i == 0)
+		var dev_sub := status if status else "%s · %s" % [DevMode.MAP_LABELS[dev_opts.map_mode], DevMode.sfx_label(dev_opts.get("sfx_kit", "atual"))]
+		_dialog("Pausa", dev_sub, 24, 218, 256)
+		var ids := ["continue", "sfx_lab", "tests", "guide", "settings", "home"]
+		var labels := ["Continuar", "Laboratório de SFX", "Testes rápidos", "Como jogar", "Opções", "Sair da partida"]
+		for i in ids.size():
+			_button(ids[i], labels[i], Rect2(156, 86 + 24 * i, 168, 19), i == 0)
 		return
 	var sub := "O outro jogador continua na arena." if in_duel else "O combate espera por você."
 	_dialog("Duelo em rede" if in_duel else "Pausa", status if status else sub, 56, 158)
@@ -1481,6 +1494,10 @@ func _adjust(id: String, direction: int) -> void:
 			config.map = "rift%d" % config.stage
 	elif page == "compare":
 		comparison.adjust(id, direction)
+	elif page == "sfx_lab" and id == "sfx_kit":
+		dev_opts = DevMode.cycle(dev_opts, "sfx_kit", direction)
+		_test_sfx = dev_opts.get("sfx_kit", "atual")
+		command.emit("dev_sfx")
 	elif dev_mode and page == "world" and id == "dev_map":
 		dev_opts = DevMode.cycle(dev_opts, "map_mode", direction)
 	elif page == "tests":
@@ -1488,6 +1505,10 @@ func _adjust(id: String, direction: int) -> void:
 			"test_slot": _test_slot = posmod(_test_slot + direction, config.humans + config.bots)
 			"test_pick": _test_picks[_test_slot] = _cycle(DevMode.DEV_ROSTER, _test_picks[_test_slot], direction)
 			"test_map": _test_map = _cycle(DevMode.MAP_MODES, _test_map, direction)
+			"test_sfx":
+				_test_sfx = _cycle(DevMode.SFX_KITS, _test_sfx, direction)
+				dev_opts = DevMode.select(dev_opts, "sfx_kit", _test_sfx)
+				command.emit("dev_sfx")
 			"test_banner": _test_banner = not _test_banner
 	elif page == "rules":
 		match id:
@@ -1551,6 +1572,10 @@ func _back() -> void:
 		"compare":
 			open("tests")
 			focus = "compare"
+		"sfx_lab":
+			var target := sfx_lab.return_page
+			open(target)
+			focus = "sfx_lab"
 		"tests":
 			open(_test_return)
 			focus = "tests"
@@ -1568,6 +1593,13 @@ func _back() -> void:
 
 
 func _activate(id: String) -> void:
+	if page == "sfx_lab" and id.begins_with("cue_"):
+		var cue := sfx_lab.cue_for_id(id)
+		if cue != "":
+			sfx_lab.mark_played(cue)
+			command.emit("sfx_preview:" + cue)
+			queue_redraw()
+		return
 	command.emit("accept")
 	match id:
 		"versus", "play": _versus_setup()
@@ -1578,14 +1610,17 @@ func _activate(id: String) -> void:
 			_test_slot = 0
 			_test_picks = config.characters.duplicate()
 			_test_map = dev_opts.map_mode
+			_test_sfx = dev_opts.get("sfx_kit", "atual")
 			_test_banner = dev_opts.show_banner
 			open("tests")
 		"apply_test":
 			var restart := _restart_test()
 			config.characters = _test_picks.duplicate()
 			dev_opts = DevMode.select(dev_opts, "map_mode", _test_map)
+			dev_opts = DevMode.select(dev_opts, "sfx_kit", _test_sfx)
 			dev_opts.show_banner = _test_banner
 			dev_opts.picks = config.characters.duplicate()
+			command.emit("dev_sfx")
 			_back()
 			if _test_return == "pause":
 				command.emit("start" if restart else "dev_visuals")
@@ -1593,6 +1628,10 @@ func _activate(id: String) -> void:
 			var other := 1 if _test_slot == 0 else 0
 			comparison.open(_test_picks[_test_slot], _test_picks[other])
 			open("compare")
+		"sfx_lab":
+			sfx_lab.open(page)
+			open("sfx_lab")
+			command.emit("dev_sfx")
 		"guide", "settings", "credits", "lan", "test_pad": open(id)
 		"guide_table":
 			_guide_table = not _guide_table
@@ -1669,8 +1708,21 @@ func _key(action: String) -> void:
 	if action == "quick" and page in ["archers", "rules", "world"]:
 		_activate("go")
 		return
+	if page == "sfx_lab":
+		if focus == "sfx_kit" and action in ["left", "right"]:
+			_adjust("sfx_kit", -1 if action == "left" else 1)
+			return
+		if action in ["up", "down", "left", "right"]:
+			_set_focus(sfx_lab.next_focus(focus, action))
+			return
+		if action in ["confirm", "quick"]:
+			if focus == "sfx_kit":
+				_adjust("sfx_kit", 1)
+			else:
+				_activate(focus)
+			return
 	if page in ["compare", "tests"] and action in ["up", "down"]:
-		var order := ["cmp_a", "cmp_b", "clip", "speed", "step", "back"] if page == "compare" else ["test_slot", "test_pick", "test_map", "test_banner", "compare", "apply_test", "back"]
+		var order := ["cmp_a", "cmp_b", "clip", "speed", "step", "back"] if page == "compare" else ["test_slot", "test_pick", "test_map", "test_sfx", "test_banner", "compare", "sfx_lab", "apply_test", "back"]
 		_set_focus(_cycle(order, focus, 1 if action == "down" else -1))
 		return
 	if page == "world" and dev_mode and action in ["left", "right"]:
@@ -1819,6 +1871,12 @@ func handle_event(e: InputEvent) -> void:
 			KEY_ESCAPE, KEY_BACKSPACE: _key("back")
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _key("confirm")
 			KEY_F5: _key("quick")
+			KEY_8:
+				if page == "sfx_lab":
+					_adjust("sfx_kit", 1)
+			KEY_9:
+				if page == "sfx_lab":
+					_adjust("sfx_kit", -1)
 	elif e is InputEventJoypadButton:
 		_pad_button(e)
 	elif e is InputEventJoypadMotion:
@@ -2093,4 +2151,10 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_Y:
 				if page == "settings":
 					_activate("test_pad")
+			JOY_BUTTON_LEFT_SHOULDER:
+				if page == "sfx_lab":
+					_adjust("sfx_kit", -1)
+			JOY_BUTTON_RIGHT_SHOULDER:
+				if page == "sfx_lab":
+					_adjust("sfx_kit", 1)
 			JOY_BUTTON_START: _key("quick")

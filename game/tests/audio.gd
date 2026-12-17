@@ -229,6 +229,32 @@ func _voice_policy(audio: Mixer) -> void:
 	audio._next = 0
 
 
+func _dev_sfx_kits(audio: Mixer) -> void:
+	var kits := ["camadas_lol", "foley_puro", "ionia_musical", "flow_cinema"]
+	var mizu_view := {"mode":"versus", "phase":"playing", "map":"ice_hall",
+			"fighters":[{"hero":"mizu", "id":0, "grounded":true, "alive":true}]}
+	for kit in kits:
+		audio.set_dev_sfx_kit(kit)
+		_check(audio.dev_sfx_kit() == kit, "Kit SFX ativo: " + kit)
+		for cue in Mixer.DEV_SFX_COUNTS:
+			_check(audio._dev_banks.has(cue) and audio._dev_banks[cue].size() == Mixer.DEV_SFX_COUNTS[cue],
+					"Banco Dev completo: %s/%s" % [kit, cue])
+		for p in audio._pool:
+			p.stop()
+		audio._next = 0
+		bus.clear_buffer()
+		audio.record([{"type":"melee", "actor":0}, {"type":"ult", "actor":0},
+				{"type":"shoot", "actor":0, "kind":"normal"}, {"type":"pickup", "actor":0}], mizu_view)
+		_check(audio._pool[0].stream != Mixer.CLIPS.mizu_melee, "Kit %s substitui mizu_melee" % kit)
+		_check(audio._pool[1].stream not in Mixer.SFX_BANKS.mizu_ult, "Kit %s substitui mizu_ult" % kit)
+		_check(audio._pool[2].stream != Mixer.CLIPS.mizu_shoot, "Kit %s substitui mizu_shoot" % kit)
+		await create_timer(.35).timeout
+		var peak := _peak()
+		_check(peak > .01 and peak <= .95, "Kit %s audível sem clipping (pico %.3f)" % [kit, peak])
+	audio.set_dev_sfx_kit("atual")
+	_check(audio.dev_sfx_kit() == "atual" and audio._dev_banks.is_empty(), "Voltar ao kit atual restaura áudio oficial")
+
+
 func _run() -> void:
 	if DisplayServer.get_name() != "headless":
 		printerr("Use --headless para o teste de áudio")
@@ -291,6 +317,7 @@ func _run() -> void:
 	await _swarm_burst(audio)
 	await _campaign(audio)
 	_voice_policy(audio)
+	await _dev_sfx_kits(audio)
 	var cursor := audio._next
 	var front := audio._front
 	prefs.muted = true

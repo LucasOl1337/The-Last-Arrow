@@ -21,6 +21,21 @@ const MAP_LABELS := {
 }
 const KNIGHT_PIPELINES := ["ferro", "breu", "guts"]
 const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "guts": "Guts"}
+const SFX_KITS := ["atual", "camadas_lol", "foley_puro", "ionia_musical", "flow_cinema"]
+const SFX_LABELS := {
+	"atual": "Atual (Original)",
+	"camadas_lol": "Téc. 1 · Camadas LoL",
+	"foley_puro": "Téc. 2 · Foley Direto",
+	"ionia_musical": "Téc. 3 · Híbrido Ionia",
+	"flow_cinema": "Téc. 4 · Flow + Estúdio",
+}
+const SFX_DESCRIPTIONS := {
+	"atual": "Referência original do jogo para comparação direta A/B.",
+	"camadas_lol": "3 camadas Riot/LoL (ataque + corpo + água) via ElevenLabs + EQ anti-fadiga.",
+	"foley_puro": "Foley orgânico em passe único (ElevenLabs Sound v2 curado por escuta).",
+	"ionia_musical": "Foley + micro-stems musicais japoneses (koto/shakuhachi via ElevenLabs Music).",
+	"flow_cinema": "Stems acústicos do Google Flow Music (Lyria 4) + núcleos ElevenLabs de impacto.",
+}
 
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
@@ -36,6 +51,9 @@ static func base_hero(id: String) -> String:
 static func label(id: String) -> String:
 	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "vyra":"Vyra"}.get(id, id))
 
+static func sfx_label(kit_id: String) -> String:
+	return SFX_LABELS.get(kit_id, SFX_LABELS["atual"])
+
 static func for_pick(id: String) -> Dictionary:
 	if id in KNIGHT_PIPELINES:
 		return {"knight_pipeline": id}
@@ -49,14 +67,14 @@ static func for_slot(opts: Dictionary, slot: int) -> Dictionary:
 
 static func hints(pad: bool) -> String:
 	if pad:
-		return "[L3] Próximo personagem · [R3] Próximo mapa · [Share/View] Faixa · [Start] Pausa"
-	return "[1–4] Eclipse · [N/O] Gelo · [Tab] Próximo personagem · [7] Faixa · [Esc] Pausa"
+		return "[L3] Herói · [R3] Mapa · [View/Share] Kit SFX · [Start] Pausa"
+	return "[1–4] Eclipse · [Tab] Herói · [8] Kit SFX · [7] Faixa · [Esc] Pausa"
 
 
 
 static func default_options() -> Dictionary:
 	return {"map_mode": MAP_MODES[0], "knight_pipeline": KNIGHT_PIPELINES[0],
-		"previous_choice": "ice", "show_banner": false, "picks": []}
+		"previous_choice": "ice", "show_banner": false, "picks": [], "sfx_kit": SFX_KITS[0]}
 
 
 static func _image(path: String) -> Texture2D:
@@ -151,7 +169,7 @@ static func select(opts: Dictionary, field: String, choice: String) -> Dictionar
 
 
 static func cycle(opts: Dictionary, field: String, step := 1) -> Dictionary:
-	var choices: Array = MAP_MODES if field == "map_mode" else KNIGHT_PIPELINES
+	var choices: Array = MAP_MODES if field == "map_mode" else (SFX_KITS if field == "sfx_kit" else KNIGHT_PIPELINES)
 	var current: String = opts.get(field, choices[0])
 	var index := posmod(choices.find(current) + step, choices.size())
 	return select(opts, field, choices[index])

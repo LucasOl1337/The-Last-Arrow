@@ -397,6 +397,29 @@ func _test_modo_dev_flow() -> void:
 	_check(app.state.map == "ice" and app.menu.dev_opts.map_mode == "ice", "Salão sorteado mantém Fortaleza")
 	app._handle_dev_shortcut(r3_down, false, true)
 	_check(app.state.map == "eclipse_1", "Da Fortaleza para Eclipse")
+	# Live in-match SFX kit cycling via Back/View (gamepad) and KEY_8 (keyboard), plus SFX Lab screen
+	_check(app.menu.dev_opts.sfx_kit == "atual" and app.audio.dev_sfx_kit() == "atual", "Modo Dev inicia no kit SFX atual")
+	var back_btn := InputEventJoypadButton.new()
+	back_btn.device = 0
+	back_btn.button_index = JOY_BUTTON_BACK
+	back_btn.pressed = true
+	app._handle_dev_shortcut(back_btn, false, true)
+	_check(app.menu.dev_opts.sfx_kit == "camadas_lol" and app.audio.dev_sfx_kit() == "camadas_lol", "View/Share troca para Kit 1 Camadas LoL ao vivo")
+	_check("Camadas LoL" in app.hud.message, "Toast HUD mostra o kit SFX ativo")
+	var k8 := InputEventKey.new()
+	k8.keycode = KEY_8
+	k8.pressed = true
+	app._handle_dev_shortcut(k8, true, false)
+	_check(app.menu.dev_opts.sfx_kit == "foley_puro" and app.audio.dev_sfx_kit() == "foley_puro", "Tecla 8 avança para Kit 2 Foley Direto")
+	app._pause()
+	app.menu._activate("sfx_lab")
+	_check(app.menu.page == "sfx_lab", "Pausa Dev abre Laboratório de SFX diretamente")
+	app.menu._adjust("sfx_kit", 1)
+	_check(app.menu.dev_opts.sfx_kit == "ionia_musical" and app.audio.dev_sfx_kit() == "ionia_musical", "Laboratório de SFX troca para Téc. 3 Híbrido Ionia")
+	app.menu._activate("cue_mizu_ult")
+	_check(app.menu.sfx_lab.last_cue == "mizu_ult" and app.menu.sfx_lab.plays == 1, "Botão de cue dispara preview no Laboratório de SFX")
+	app.menu._back()
+	_check(app.menu.page == "pause", "Voltar do Laboratório de SFX retorna para Pausa")
 	app._home()
 	app.menu._activate("dev")
 	app.menu._confirm_archer(0)
@@ -414,6 +437,7 @@ func _test_modo_dev_flow() -> void:
 	app._home()
 	await process_frame
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
+	_check(app.audio.dev_sfx_kit() == "atual", "Voltar ao título restaura o kit oficial de áudio")
 	_check(app.menu.config.characters == Main.Menu.DEFAULT_MATCH.characters and app.hud.dev_opts.is_empty(), "Elenco oficial intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout

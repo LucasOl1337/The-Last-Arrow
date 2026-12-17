@@ -124,6 +124,9 @@ func _ready() -> void:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", arg.substr(10))
 			elif arg.begins_with("--dev-pipe=") and arg.substr(11) in DevMode.KNIGHT_PIPELINES:
 				menu.config.characters[0] = arg.substr(11)
+			elif arg.begins_with("--dev-sfx=") and arg.substr(10) in DevMode.SFX_KITS:
+				menu.dev_opts = DevMode.select(menu.dev_opts, "sfx_kit", arg.substr(10))
+				audio.set_dev_sfx_kit(menu.dev_opts.sfx_kit)
 		if "--dev-play" in args:
 			var options := menu.config.duplicate(true)
 			options.seed = 42
@@ -318,10 +321,17 @@ func _input(event: InputEvent) -> void:
 
 
 func _command(action: String) -> void:
+	if action.begins_with("sfx_preview:"):
+		audio.play(action.substr(12))
+		return
 	match action:
 		"accept", "navigate": audio.play(action)
 		"preferences": _apply_preferences()
 		"dev_visuals": _apply_dev_visuals()
+		"dev_sfx":
+			audio.set_dev_sfx_kit(menu.dev_opts.get("sfx_kit", "atual") if menu.dev_mode else "atual")
+			if dev_active:
+				_apply_dev_visuals()
 		"exit": _quit()
 		"start":
 			var config := menu.config.duplicate(true)
@@ -394,6 +404,7 @@ func _home() -> void:
 	curtain.reset()
 	hud.reset()
 	replay.reset()
+	audio.set_dev_sfx_kit("atual")
 	audio.set_quiet(true)
 	field.hide()
 	hud.hide()
@@ -614,6 +625,7 @@ func _process(dt: float) -> void:
 
 func _apply_dev_visuals() -> void:
 	if not dev_active:
+		audio.set_dev_sfx_kit("atual")
 		level.set_dev_override([], false)
 		cast.dev_opts = {}
 		hud.dev_opts = {}
@@ -621,6 +633,7 @@ func _apply_dev_visuals() -> void:
 		hud.dev_hints = ""
 		return
 	var opts: Dictionary = menu.dev_opts
+	audio.set_dev_sfx_kit(opts.get("sfx_kit", "atual"))
 	var id := DevMode.level_id(opts.map_mode)
 	var changed: bool = active_config.map != id
 	if changed:
@@ -645,7 +658,7 @@ func _apply_dev_visuals() -> void:
 	cast.dev_opts = opts.duplicate(true)
 	hud.dev_opts = cast.dev_opts
 	if opts.show_banner:
-		hud.dev_banner = "MODO DEV  ·  " + DevMode.MAP_LABELS[opts.map_mode]
+		hud.dev_banner = "MODO DEV  ·  " + DevMode.MAP_LABELS[opts.map_mode] + "  ·  " + DevMode.sfx_label(opts.get("sfx_kit", "atual"))
 		hud.dev_hints = DevMode.hints(menu.using_pad)
 	else:
 		hud.dev_banner = ""
@@ -694,6 +707,8 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			KEY_7:
 				menu.dev_opts.show_banner = not menu.dev_opts.get("show_banner", true)
 				changed = true
+			KEY_8, KEY_9:
+				return _cycle_dev_sfx(1 if event.keycode == KEY_8 else -1)
 	elif pad:
 		if event.button_index == JOY_BUTTON_LEFT_STICK:
 			return _next_dev_pick(maxi(0, players.pad_slot(event.device)))
@@ -701,8 +716,7 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			menu.dev_opts = DevMode.cycle(menu.dev_opts, "map_mode", 1)
 			changed = true
 		elif event.button_index == JOY_BUTTON_BACK:
-			menu.dev_opts.show_banner = not menu.dev_opts.show_banner
-			changed = true
+			return _cycle_dev_sfx(1)
 	if changed:
 
 		audio.play("navigate")
@@ -727,6 +741,16 @@ func _next_dev_pick(slot: int) -> bool:
 	_apply_dev_visuals()
 	hud.notify_player(DevMode.label(pick))
 	audio.play("navigate")
+	return true
+
+
+func _cycle_dev_sfx(step: int) -> bool:
+	menu.dev_opts = DevMode.cycle(menu.dev_opts, "sfx_kit", step)
+	var kit: String = menu.dev_opts.get("sfx_kit", "atual")
+	audio.set_dev_sfx_kit(kit)
+	_apply_dev_visuals()
+	hud.notify_player("SFX · " + DevMode.sfx_label(kit))
+	audio.play("accept")
 	return true
 
 func _advance_replay(dt: float) -> void:
