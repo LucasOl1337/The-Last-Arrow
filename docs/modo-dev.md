@@ -8,6 +8,10 @@ No título, entre em **Modo Dev**, confirme o Cavaleiro Negro e avance para **Op
 - O personagem responde sem atravessar o cenário. Os controles destacados seguem o esquema escolhido em Opções, inclusive os gatilhos. Experimente os dois analógicos, agachar, pular, mirar, soltar o disparo, esquivar, golpear e usar o poder. **Círculo/B** demonstra o golpe. **Options/Menu (Start)** volta sem desfazer a confirmação.
 - No PC, o guia demonstra as teclas de P1 e a mira do mouse nos esquemas que a utilizam. **Tab** alterna entre demonstração e tabela de comandos de P1, P2 e controle. **Esc** volta. O diagnóstico de dispositivos e vibração continua em **Opções → Testar controles**.
 
+## Orla · teste de corrida
+
+Confirme o Cavaleiro e, em **Opções Dev → Cavaleiro**, use esquerda a partir de Ferro para **Orla · Articulada** (16 poses), ou mais uma vez para **Orla · Ilustrada** (6). Na arena e na pausa, **5** entra direto no teste. Com Orla ativa, **L3**, **Tab** ou **5** troca as duas corridas sem interromper a passada. **Share/View** ou **6** percorre todos os desenhos. O comparador mostra as duas Orlas ao lado de Mizu e Ferro. O repouso é comum; as outras ações usam o desenho de Ferro Negro. A física é a do Cavaleiro.
+
 ## Comparar animações
 
 Use **cima/baixo** para escolher Ação, Ritmo, Quadro, Usar ou Voltar. Ajuste com **esquerda/direita**. Ritmo alterna entre normal, metade, um quarto e quadro a quadro. Alterar Quadro pausa a reprodução; volte a Ritmo para retomá-la.
@@ -18,10 +22,10 @@ Mizu é uma referência visual, não uma terceira opção de acabamento. O ciclo
 
 | Na arena | Controle | Teclado |
 |---|---|---|
-| Ferro Negro → Breu → Ônix → Cinza Lunar | Share/View (com Cavaleiro) | 6 |
+| Ferro Negro → Breu → Ônix → Cinza Lunar → Orla ilustrada → Orla articulada | Share/View (com Cavaleiro) | 6 |
 | Arqueiros Isa (Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi, Ferrugem) | Share/View (com Arqueiro Isa) ou Opções Dev | 8 |
 | Trocar mapa | R3, em ciclo | 1–4 (Cidade), N (Nano), O (oficial) |
-| A/B da última categoria alterada | L3 | Tab |
+| A/B da última categoria alterada (com Orla: troca a corrida) | L3 | Tab |
 | Pausar | Start | Esc |
 | Mostrar/ocultar a faixa | — | 7 |
 

@@ -52,7 +52,7 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "nanobanana", "atual"], "Ordem do seletor local sem Incêndio")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza"] and DevMode.knight_density(opts) == 2.0, "Três desenhos e uma segunda skin em densidade dupla")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "onix", "cinza", "orla6", "orla16"] and DevMode.knight_density(opts) == 2.0, "Acabamentos do Cavaleiro e duas corridas da Orla")
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -66,6 +66,7 @@ func _test_dev_assets_present() -> void:
 		_check(tex != null and tex.get_width() > 256, "Folha carregada: " + pipe)
 		_check(DevMode.portrait(opts).get_size() == Vector2(640, 640), "Retrato de " + pipe)
 		for req in ["idle", "walk", "jump", "fall", "crouch", "land", "wall", "air_dash", "ult_air_dash", "air_melee", "ult_air_melee", "dash", "melee", "death", "ult_idle", "ult_walk", "ult_melee", "ult_fall", "ult_jump", "ult_land", "ult_dash", "ult_crouch", "ult_wall", "aim", "shoot", "aim_up", "aim_high", "aim_low", "aim_down", "shoot_up", "shoot_high", "shoot_low", "shoot_down"]:
+			tex = DevMode.knight_texture(opts, req)
 			_check(clips.has(req) and clips[req].size() >= 4, "Clipe %s em %s" % [req, pipe])
 			for frame in clips[req]:
 				_check(frame.size() == 6 and frame[0] >= 0 and frame[1] >= 0 and frame[2] > 0 and frame[3] > 0 and frame[0] + frame[2] <= tex.get_width() and frame[1] + frame[3] <= tex.get_height(), "Recorte %s/%s" % [pipe, req])
@@ -76,7 +77,14 @@ func _test_dev_assets_present() -> void:
 			for frame: Array in clips[key]:
 				var rect := Main.Menu._review_rect(key, frame, opts, 72)
 				_check(Rect2(18, 61, 108, 89).encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
-		_check(clips.walk.size() == 8 and clips.ult_walk.size() == 8, "Dois passos com quatro fases por perna")
+		var steps := 6 if pipe == "orla6" else (16 if pipe == "orla16" else 8)
+		_check(clips.walk.size() == steps and clips.ult_walk.size() == steps, "Passada: " + pipe)
+		if pipe in DevMode.ORLA:
+			_check(DevMode.knight_texture(opts, "run") == DevMode.knight_texture(opts, "idle") and DevMode.knight_density(opts, "run") == 4.0, "Orla em repouso e corrida")
+			_check(DevMode.knight_texture(opts, "dash") == DevMode.knight_texture({}) and clips.dash == DevMode.ATLAS.dash, "Esquiva usa o desenho de Ferro")
+			for i in steps:
+				var time := (i + .5) * Main.Cast.knight_duration("walk") / steps
+				_check(Main.Cast._pose({"hero":"knight"}, "run", time, true, clips) == clips.walk[i], "Passada completa: " + pipe)
 		var f := {"hero":"knight", "berserk":1.0}
 		for action: String in ["jump", "fall", "land", "crouch", "wall", "dash"]:
 			_check(Main.Cast._pose(f, action, 0.0, false, clips) == clips["ult_" + action][0], "Fúria: " + action)
@@ -343,10 +351,17 @@ func _test_modo_dev_flow() -> void:
 	var before := app.state.duplicate(true)
 	press.button_index = JOY_BUTTON_BACK
 	app._handle_dev_shortcut(press, false, true)
-	_check("2/4" in app.hud.dev_banner and "Rosácea" in app.hud.dev_banner and "Ferro Negro" in app.hud.dev_banner, "HUD identifica a fase e o acabamento")
+	_check("2/4" in app.hud.dev_banner and "Rosácea" in app.hud.dev_banner and "Orla · Ilustrada" in app.hud.dev_banner, "HUD identifica a fase e a primeira Orla")
 	press.button_index = JOY_BUTTON_LEFT_STICK
 	app._handle_dev_shortcut(press, false, true)
-	_check(app.menu.dev_opts.knight_pipeline == "cinza" and app.state == before, "L3 no acabamento não muda a simulação")
+	_check(app.menu.dev_opts.knight_pipeline == "orla16" and app.state == before, "L3 alterna a corrida sem mudar a simulação")
+	key.keycode = KEY_5
+	app._input(key)
+	_check(app.menu.dev_opts.knight_pipeline == "orla6" and app.state == before, "5 alterna para a corrida ilustrada")
+	press.button_index = JOY_BUTTON_BACK
+	app._handle_dev_shortcut(press, false, true)
+	app._handle_dev_shortcut(press, false, true)
+	_check(app.menu.dev_opts.knight_pipeline == "ferro", "Share percorre as duas Orlas e retorna a Ferro")
 	var phase_keys := [KEY_1, KEY_2, KEY_3, KEY_4]
 	for i in phase_keys.size():
 		key.keycode = phase_keys[i]
@@ -361,11 +376,18 @@ func _test_modo_dev_flow() -> void:
 		key.keycode = code
 		app._input(key)
 		_check(app.state == before, "Troca puramente visual não toca na partida: %d" % code)
-	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "ferro" and app.menu.dev_opts.isa_archer == "musgo", "Tab alterna o mapa, 6 o cavaleiro e 8 o arqueiro da Isa")
+	_check(app.menu.dev_opts.map_mode == "nanobanana" and app.menu.dev_opts.knight_pipeline == "breu" and app.menu.dev_opts.isa_archer == "musgo", "Tab alterna o mapa, 6 o cavaleiro e 8 o arqueiro da Isa")
 	app._pause()
 	app.menu._adjust("dev_map", -1)
 	_check(app.state.level == "eclipse_5" and app.level.arena_id == "eclipse_5" and app.menu.visible, "Pausa atualiza a arena sem retomar o jogo")
+	key.keycode = KEY_5
+	app._input(key)
 	app.menu._activate("compare")
+	_check(app.menu._review_count() == 6, "Comparador abre na corrida ilustrada")
+	app.menu._adjust("pick", 1)
+	_check(app.menu._review_count() == 16 and app.cast.dev_opts.knight_pipeline == "orla16", "Comparador aplica a articulada à arena")
+	app.menu._adjust("step", -1)
+	_check(app.menu._phase == 15.0 / 16, "Último quadro articulado")
 	app.menu._back()
 	_check(app.menu.page == "pause" and app.menu.visible, "A lupa não retoma a partida por conta própria")
 	app._home()

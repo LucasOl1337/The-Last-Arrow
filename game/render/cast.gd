@@ -240,9 +240,9 @@ func _clips_for(id: String) -> Dictionary:
 	return Art.CLIPS[id]
 
 
-func _texture_for(id: String) -> Texture2D:
+func _texture_for(id: String, action: String) -> Texture2D:
 	if id == "knight":
-		return DevMode.knight_texture(dev_opts)
+		return DevMode.knight_texture(dev_opts, action)
 	if id == "isa":
 		return DevMode.isa_texture()
 	return TEXTURES[id]
@@ -453,10 +453,10 @@ static func _clearance(f: Dictionary, platforms: Array) -> float:
 	return limit if limit < 122.0 else 0.0
 
 
-func _roof_scale(id: String, clearance: float, frame: Array) -> float:
+func _roof_scale(id: String, clearance: float, frame: Array, action := "dash") -> float:
 	if id != "knight" or clearance <= 0.0:
 		return 1.0
-	return minf(1.0, (clearance - 1) * DevMode.knight_density(dev_opts) / (PixelScreen.UNIT * maxf(1, frame[5])))
+	return minf(1.0, (clearance - 1) * DevMode.knight_density(dev_opts, action) / (PixelScreen.UNIT * maxf(1, frame[5])))
 
 
 func _fighter(f: Dictionary, look: Dictionary) -> void:
@@ -467,10 +467,10 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	var angle: float = look.angle
 	var id: String = f.hero
 	# Only fit art under a physical lintel. Crouching in the open keeps its own proportions.
-	var squash := _roof_scale(id, look.roof, frame)
+	var squash := _roof_scale(id, look.roof, frame, action)
 	var slot: Color = SLOTS[f.id]
 	var accent: Color = ACCENTS[id]
-	var tex: Texture2D = _texture_for(id)
+	var tex: Texture2D = _texture_for(id, action)
 	# Filtering belongs to the canvas item, not the last fighter drawn on it.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if not dev_opts.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
 	var fade := Color(1, 1, 1, look.alpha)
@@ -485,7 +485,8 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			_storm_dash_wake(at, f, t)
 		if action == "ult" and id not in ["mizu", "knight"]:
 			_aura(at, f, t, accent)
-		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y)
+		_sprite(tex, frame, at, flip, squash, rim, fade, angle, f.half.y,
+				DevMode.knight_density(dev_opts, action) if id == "knight" else 0.0)
 		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
 			var bpulse := 0.55 + 0.25 * sin(_clock * 18.0)
 			# Keep the visor and plated arm clear. The segmented ward falls away
@@ -638,6 +639,8 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 ## The dodge frames are wider only because of the motion drawn into them.
 func _body(f: Dictionary) -> Vector2:
 	var stand: Array = _clips_for(f.hero).idle[0]
+	if f.hero == "knight" and DevMode.knight_key(dev_opts) in DevMode.ORLA:
+		stand = DevMode.ATLAS.idle[0] # The dash still uses Ferro.
 	return Vector2(stand[2], stand[3]) * TEXEL
 
 
@@ -670,10 +673,11 @@ func _draw_ghosts() -> void:
 		return _clock >= g.born and _ghost_alpha(g) > GHOST_MIN)
 	for g: Dictionary in _ghosts:
 		var tone := Color(_hero_dash_tint(g.hero), _ghost_alpha(g))
-		var tex := _flat(_texture_for(g.hero))
+		var tex := _flat(_texture_for(g.hero, "dash"))
 		for feet: Vector2 in _wraps(g.feet):
 			var fit := _roof_scale(g.hero, g.get("roof", 0.0), g.frame)
-			_sprite(tex, g.frame, _snap(feet), g.flip, fit, Color.TRANSPARENT, tone, g.angle, g.lift)
+			_sprite(tex, g.frame, _snap(feet), g.flip, fit, Color.TRANSPARENT, tone, g.angle, g.lift,
+					DevMode.knight_density(dev_opts, "dash") if g.hero == "knight" else 0.0)
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -829,14 +833,10 @@ func _snap(point: Vector2) -> Vector2:
 ## Draws a frame with its soles at `at`. A non-zero `angle` turns it around the
 ## middle of the body, `lift` above the soles.
 func _sprite(tex: Texture2D, frame: Array, at: Vector2, flip: bool, squash: float,
-		rim: Color, tint: Color, angle := 0.0, lift := 0.0) -> void:
+		rim: Color, tint: Color, angle := 0.0, lift := 0.0, density := 0.0) -> void:
 	var src := Rect2(frame[0], frame[1], frame[2], frame[3])
 	var dest := Rect2(-frame[4], -frame[5], frame[2], frame[3])
-	var px := _texel / float(Art.DENSITY)
-	if not dev_opts.is_empty():
-		var knight_tex := DevMode.knight_texture(dev_opts)
-		if tex == knight_tex or tex == _flats.get(knight_tex.get_instance_id()):
-			px = PixelScreen.UNIT / DevMode.knight_density(dev_opts)
+	var px := PixelScreen.UNIT / density if density > 0 else _texel / float(Art.DENSITY)
 	var scale := Vector2(-px if flip else px, px * squash)
 	if is_zero_approx(angle):
 		draw_set_transform(at, 0.0, scale)

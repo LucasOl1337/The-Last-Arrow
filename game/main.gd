@@ -648,7 +648,7 @@ func _apply_dev_visuals() -> void:
 	hud.isa_name = DevMode.isa_label(opts)
 	if opts.show_banner:
 		hud.dev_banner = "MODO DEV  ·  " + DevMode.arena_name(opts.map_mode) + "  ·  " + DevMode.summary(opts)
-		hud.dev_hints = DevMode.HINT_PAD if menu.using_pad else DevMode.HINT_KEYS
+		hud.dev_hints = DevMode.hints(opts, menu.using_pad)
 	else:
 		hud.dev_banner = ""
 		hud.dev_hints = ""
@@ -691,6 +691,10 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 				changed = true
 			KEY_TAB:
 				menu.dev_opts = DevMode.swap(menu.dev_opts)
+				changed = true
+			KEY_5:
+				var pipe := DevMode.knight_key(menu.dev_opts)
+				menu.dev_opts = DevMode.swap(menu.dev_opts) if pipe in DevMode.ORLA else DevMode.select(menu.dev_opts, "knight_pipeline", DevMode.ORLA[0])
 				changed = true
 			KEY_6:
 				menu.dev_opts = DevMode.cycle(menu.dev_opts, "knight_pipeline", 1)

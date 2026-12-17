@@ -13,8 +13,10 @@ const MAP_LABELS := {
 	"nanobanana": "Nano Banana 3 · Original",
 	"atual": "Mapa oficial",
 }
-const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"]
-const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar"}
+const ORLA := ["orla6", "orla16"]
+const KNIGHT_PIPELINES := ["ferro", "breu", "onix", "cinza"] + ORLA
+const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "onix": "Ônix", "cinza": "Cinza Lunar",
+	"orla6": "Orla · Ilustrada", "orla16": "Orla · Articulada"}
 const ISA_ARCHERS := ["brasa", "musgo", "sol", "ameixa", "coral", "cinza", "ambar", "veneno", "rubi", "ferrugem"]
 const ISA_LABELS := {
 	"brasa": "Brasa", "musgo": "Musgo", "sol": "Sol", "ameixa": "Ameixa", "coral": "Coral",
@@ -31,7 +33,13 @@ const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const ONIX := preload("res://dev/cast/onix_atlas.gd").CLIPS
 const ISA_ATLAS := preload("res://dev/isa/atlas.gd").CLIPS
 const HINT_PAD := "[R3] Mapa  ·  [L3] A/B  ·  [Share/View] Skin/Arqueiro  ·  [Start] Pausa"
-const HINT_KEYS := "[1–4] Fases  ·  [N] Nano  ·  [O] Oficial  ·  [Tab] A/B  ·  [6] Cavaleiro  ·  [8] Isa  ·  [7] Faixa  ·  [Esc] Pausa"
+const HINT_KEYS := "[1–4] Fases · [N] Nano · [O] Oficial · [Tab] A/B · [5] Orla · [6] Skin · [8] Isa · [7] Faixa · [Esc] Pausa"
+
+static func hints(opts: Dictionary, pad: bool) -> String:
+	if knight_key(opts) in ORLA:
+		return ("[L3] Trocar corrida · [Share/View] Skin · [R3] Mapa · [Start] Pausa" if pad else
+			"[5/Tab] Trocar corrida · [6] Skin · [1–4] Fases · [7] Faixa · [Esc] Pausa")
+	return HINT_PAD if pad else HINT_KEYS
 static var _images := {}
 
 
@@ -85,11 +93,40 @@ static func knight_key(opts: Dictionary) -> String:
 	return choice if choice in KNIGHT_PIPELINES else KNIGHT_PIPELINES[0]
 
 
-static func knight_texture(opts: Dictionary) -> Texture2D:
-	return _image("res://dev/cast/knight_%s.png" % knight_key(opts))
+# Orla is a locomotion study. Keep every other action on the original Ferro atlas.
+static var _orla_clips := {}
+
+static func _orla_sequence(start: int, count: int) -> Array:
+	var frames := []
+	for i in range(start, start + count):
+		frames.append([i % 6 * 328, floori(i / 6.0) * 328, 328, 328, 164, 292])
+	return frames
+
+static func _orla_set(key: String) -> Dictionary:
+	if not _orla_clips.has(key):
+		var clips := ATLAS.duplicate()
+		clips.walk = _orla_sequence(0, 6) if key == ORLA[0] else _orla_sequence(6, 16)
+		clips.idle = _orla_sequence(22, 8)
+		clips.ult_walk = clips.walk
+		clips.ult_idle = clips.idle
+		_orla_clips[key] = clips
+	return _orla_clips[key]
+
+static func orla_pose(clip: String) -> bool:
+	return clip in ["walk", "run", "idle", "ult", "ult_idle", "ult_walk"]
+
+static func knight_texture(opts: Dictionary, clip := "walk") -> Texture2D:
+	var key := knight_key(opts)
+	if key in ORLA:
+		if orla_pose(clip):
+			return _image("res://dev/cast/orla.png")
+		key = "ferro"
+	return _image("res://dev/cast/knight_%s.png" % key)
 
 
-static func knight_density(_opts: Dictionary) -> float:
+static func knight_density(opts: Dictionary, clip := "walk") -> float:
+	if knight_key(opts) in ORLA and orla_pose(clip):
+		return 4.0
 	return 2.0
 
 
@@ -97,11 +134,14 @@ static func knight_clips(opts: Dictionary) -> Dictionary:
 	match knight_key(opts):
 		"breu": return BREU
 		"onix": return ONIX
+		"orla6", "orla16": return _orla_set(knight_key(opts))
 		_: return ATLAS
 
 
 static func portrait(opts: Dictionary) -> Texture2D:
 	var key := knight_key(opts)
+	if key in ORLA:
+		return _image("res://dev/ui/orla.png")
 	return _image("res://dev/ui/%s.png" % ("eclipse" if key == "ferro" else key))
 
 
@@ -148,6 +188,8 @@ static func cycle(opts: Dictionary, field: String, step := 1) -> Dictionary:
 
 
 static func swap(opts: Dictionary) -> Dictionary:
+	if knight_key(opts) in ORLA:
+		return select(opts, "knight_pipeline", ORLA[1] if knight_key(opts) == ORLA[0] else ORLA[0])
 	return select(opts, opts.previous_field, opts.previous_choice)
 
 

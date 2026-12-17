@@ -77,6 +77,9 @@ var dev_opts := DevMode.default_options():
 		dev_opts = value
 		if dev_mode:
 			config.map = DevMode.level_id(value.map_mode)
+			if DevMode.knight_key(value) in DevMode.ORLA and REVIEW_CLIPS[_clip][0] not in ["walk", "idle"]:
+				_clip = 0
+				_phase = 0.0
 var _compare_return := "rules"
 var _clip := 0
 var _speed := 0
@@ -919,6 +922,8 @@ func _rules() -> void:
 	var solo := _is_solo_training()
 	var title := "Modo Dev · " + DevMode.arena_name(dev_opts.map_mode) if dev_mode else ("Regras do Co-op" if coop else ("Regras do duelo em rede" if host_setup else ("Regras · Treino livre" if solo else "Regras da partida")))
 	var sub: String = DevMode.progression(dev_opts.map_mode, solo) if dev_mode else ("Escolha a dificuldade da expedição." if coop else ("Treine movimentação, arco e poderes sem oponentes ou cortina." if solo else str(MODE_INFO[config.mode])))
+	if dev_mode and DevMode.knight_key(dev_opts) in DevMode.ORLA:
+		sub = "Orla: corrida e repouso. Outras ações usam Ferro Negro."
 	_heading(title, sub)
 	# Compact confirmed roster strip at top
 	var roster_box := Rect2(44, 58, 392, 24)
@@ -943,7 +948,7 @@ func _rules() -> void:
 		_row("dev_map", "Mapa inicial", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(rx, 138, rw, 19), 202)
 		_row("bots", "Bots", "Treino livre" if solo else str(config.bots), Rect2(rx, 160, rw, 19), 202)
 		_button("compare", "Comparar animações", Rect2(rx, 182, rw, 18))
-		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 213, HINT, CENTER)
+		tiny(DevMode.hints(dev_opts, using_pad), 240, 213, HINT, CENTER)
 	elif coop:
 		_row("mode", "Desafio", "Hardcore" if config.hardcore else "Normal", Rect2(rx, 104, rw, 21), 156)
 		var lives := "Sem vidas extras. Uma queda encerra a onda se todo o grupo cair." if config.hardcore else "%d vidas extras por fase. Aliados caídos retornam na próxima onda." % (2 + config.humans)
@@ -1246,7 +1251,7 @@ static func _review_rect(clip: String, f: Array, opts: Dictionary, cx: int) -> R
 		r = maxf(r, cell[2] - cell[4])
 		top = maxf(top, cell[5])
 		bottom = maxf(bottom, cell[3] - cell[5])
-	var k := minf(1.1 / DevMode.knight_density(opts), minf(106.0 / (l + r), 86.0 / (top + bottom)))
+	var k := minf(1.1 / DevMode.knight_density(opts, clip), minf(106.0 / (l + r), 86.0 / (top + bottom)))
 	var base := cx + clampf(0, l * k - 53, 53 - r * k)
 	var ground := clampf(145, 62 + top * k, 148 - bottom * k)
 	return Rect2(base - f[4] * k, ground - f[5] * k, f[2] * k, f[3] * k)
@@ -1254,10 +1259,13 @@ static func _review_rect(clip: String, f: Array, opts: Dictionary, cx: int) -> R
 
 ## Sample one shared phase across the lineup. The match remains paused.
 func _compare_knights() -> void:
-	_heading("Comparar animações", "Mizu é a referência. Ferro e Cinza são skins do mesmo Cavaleiro.")
+	var orla := DevMode.knight_key(dev_opts) in DevMode.ORLA
+	_heading("Comparar animações", "Orla: 6 e 16 quadros na corrida. Outras ações usam Ferro." if orla else "Em Usar, selecione Orla para comparar as duas corridas.")
 	var clip: Array = REVIEW_CLIPS[_clip]
 	var n := _review_count()
 	var lineup := ["mizu", "cinza" if dev_opts.knight_pipeline == "cinza" else "ferro", "breu", "onix"]
+	if orla:
+		lineup = ["mizu", "ferro"] + DevMode.ORLA
 	for i in lineup.size():
 		var key: String = lineup[i]
 		var opts := {"knight_pipeline": key}
@@ -1272,7 +1280,7 @@ func _compare_knights() -> void:
 		var rect := _review_rect(clip[0], f, opts, cx)
 		var baseline: float = rect.position.y + f[5] * rect.size.y / f[3]
 		fill(x + 4, roundi(baseline), 104, 1, Color(outline, .7))
-		var tex: Texture2D = Cast.TEXTURES.mizu if ref else DevMode.knight_texture(opts)
+		var tex: Texture2D = Cast.TEXTURES.mizu if ref else DevMode.knight_texture(opts, clip[0])
 		draw_texture_rect_region(tex, rect, Rect2(f[0], f[1], f[2], f[3]))
 		write("Mizu · Referência" if ref else DevMode.KNIGHT_LABELS[key], cx, 161, GOLD if hot else PALE, 1, CENTER)
 	_row("clip", "Ação", clip[1], Rect2(20, 177, 218, 20), 150)
@@ -1290,7 +1298,7 @@ func _pause() -> void:
 		_row("dev_knight", "Cavaleiro", DevMode.KNIGHT_LABELS[DevMode.knight_key(dev_opts)], Rect2(94, 78, 292, 17), 189)
 		_row("dev_isa", "Arqueiro Isa", DevMode.isa_label(dev_opts), Rect2(94, 98, 292, 17), 189)
 		_row("dev_map", "Mapa atual", DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(94, 118, 292, 17), 189)
-		tiny(DevMode.HINT_PAD if using_pad else DevMode.HINT_KEYS, 240, 244, HINT, CENTER)
+		tiny(DevMode.hints(dev_opts, using_pad), 240, 244, HINT, CENTER)
 		_button("compare", "Comparar animações", Rect2(94, 138, 292, 17))
 		_button("continue", "Continuar", Rect2(130, 162, 220, 18), true)
 		_button("settings", "Opções", Rect2(130, 184, 106, 17))
@@ -1545,7 +1553,10 @@ func _adjust(id: String, direction: int) -> void:
 	elif page == "compare":
 		match id:
 			"clip":
-				_clip = posmod(_clip + direction, REVIEW_CLIPS.size())
+				if DevMode.knight_key(dev_opts) in DevMode.ORLA:
+					_clip = REVIEW_CLIPS.size() - 1 if _clip == 0 else 0
+				else:
+					_clip = posmod(_clip + direction, REVIEW_CLIPS.size())
 				_phase = 0.0
 			"speed": _speed = posmod(_speed + direction, REVIEW_SPEED.size())
 			"step":
@@ -1642,6 +1653,9 @@ func _activate(id: String) -> void:
 		"dev": _dev_setup()
 		"compare":
 			_compare_return = page
+			if DevMode.knight_key(dev_opts) in DevMode.ORLA:
+				_clip = 0
+				_speed = 0
 			_phase = 0.0
 			open("compare")
 		"guide", "settings", "credits", "lan", "test_pad": open(id)
