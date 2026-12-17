@@ -18,3 +18,7 @@ Sempre que criar ou integrar **novos personagens, variações visuais, skins, no
    - Nunca rode `xvfb-run ... godot` solto no shell da sessão humana (ele herda o áudio do Lucas e vaza som no fone).
    - Para testes puramente headless, use `godot --headless --audio-driver Dummy`.
    - Para render, capturas ou testes visuais/jogáveis, rode dentro de uma bancada dedicada (`agent-bench ensure NOME` e `agent-bench exec NOME -- ...`, ou `agent-bench fila NOME rodar -- agent-bench exec NOME -- ...`), onde o runtime e o áudio ficam isolados.
+5. **Efeitos sonoros (SFX) — skill oficial obrigatória (`tla-criar-sfx`)**:
+   - **Daqui para frente, toda criação, revisão ou melhoria de efeitos sonoros (SFX) de personagens, armas, combate, arena ou UI deve seguir obrigatoriamente a skill oficial `tla-criar-sfx`** (`~/.agents/skills/tla-criar-sfx/SKILL.md`, fonte em `LucasOl-Skills/Omarchy/skills/projetos/jogos/tla-criar-sfx/`).
+   - Padrão obrigatório: **ElevenLabs Sound Generation v2 em estéreo nativo 44.1 kHz (`-ac 2`)**, janelas `1.0–2.6 s`, composição full-spectrum com graves preservados (sem `-ac 1`, sem high-pass agressivo `140–280 Hz`, sem frases musicais/instrumentos colados em ações rápidas de combate/UI), auditoria por **escuta + espectro**, e integração inicial isolada no **Laboratório de SFX do Modo Dev** (`game/dev/sfx/` + `tools/sfx_dev_lab.py`) antes de qualquer promoção para `game/audio/clips/`.
+   - Não gere novos SFX oficiais por síntese procedural legada (`tools/sfx.py`) nem sobrescreva `game/audio/clips/` sem aprovação explícita do Lucas.
