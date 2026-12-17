@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente", "sol"]
+const DEV_ROSTER := ["mizu", "storm", "kaisa", "guts_3d2d", "guts_rig2d", "guts_vid2spr", "guts_dotomata", "guts_spritegen", "guts", "vyra", "ferro", "breu", "regente", "sol"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + Maps.DEV_MAPS + Maps.ZENITE + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
@@ -26,8 +26,19 @@ const MAP_LABELS := {
 	"atual": "Salão de Gelo",
 	"ice": "Fortaleza de Gelo",
 }
-const KNIGHT_PIPELINES := ["ferro", "breu", "guts", "kaisa"]
-const KNIGHT_LABELS := {"ferro": "Ferro Negro", "breu": "Breu", "guts": "Guts", "kaisa": "Kai'Sa"}
+const KNIGHT_PIPELINES := ["ferro", "breu", "guts", "kaisa", "guts_vid2spr", "guts_dotomata", "guts_spritegen", "guts_3d2d", "guts_rig2d"]
+const KNIGHT_HD2X := ["guts_vid2spr", "guts_dotomata", "guts_spritegen", "guts_3d2d", "guts_rig2d"]
+const KNIGHT_LABELS := {
+	"ferro": "Ferro Negro",
+	"breu": "Breu",
+	"guts": "Guts",
+	"kaisa": "Kai'Sa",
+	"guts_vid2spr": "Guts · Video2Sprite",
+	"guts_dotomata": "Guts · Dotomata",
+	"guts_spritegen": "Guts · SpriteGen",
+	"guts_3d2d": "Guts · 3D-2D",
+	"guts_rig2d": "Guts · Rig2D",
+}
 const SFX_KITS := ["atual", "lol_yasuo", "lol_agua", "lol_sombra", "lol_arcade"]
 const SFX_LABELS := {
 	"atual": "Atual (Original)",
@@ -47,6 +58,11 @@ const SFX_DESCRIPTIONS := {
 const ATLAS := preload("res://dev/cast/eclipse_atlas.gd").CLIPS
 const BREU := preload("res://dev/cast/breu_atlas.gd").CLIPS
 const GUTS := preload("res://dev/cast/guts_atlas.gd").CLIPS
+const GUTS_VID2SPR := preload("res://dev/cast/guts_vid2spr_atlas.gd").CLIPS
+const GUTS_DOTOMATA := preload("res://dev/cast/guts_dotomata_atlas.gd").CLIPS
+const GUTS_SPRITEGEN := preload("res://dev/cast/guts_spritegen_atlas.gd").CLIPS
+const GUTS_3D2D := preload("res://dev/cast/guts_3d2d_atlas.gd").CLIPS
+const GUTS_RIG2D := preload("res://dev/cast/guts_rig2d_atlas.gd").CLIPS
 const KAISA := preload("res://dev/cast/kaisa_atlas.gd").CLIPS
 const VYRA_ATLAS := preload("res://dev/vyra/atlas.gd").CLIPS
 const RegenteAtlas: GDScript = preload("res://dev/regente/atlas.gd")
@@ -147,7 +163,9 @@ static func knight_texture(opts: Dictionary, _clip := "walk") -> Texture2D:
 	return _image("res://dev/cast/knight_%s.png" % knight_key(opts))
 
 
-static func knight_density(_opts: Dictionary, _clip := "walk") -> float:
+static func knight_density(opts: Dictionary, _clip := "walk") -> float:
+	if knight_key(opts) in KNIGHT_HD2X:
+		return 2.0
 	return 4.0
 
 
@@ -155,6 +173,11 @@ static func knight_clips(opts: Dictionary) -> Dictionary:
 	match knight_key(opts):
 		"breu": return BREU
 		"guts": return GUTS
+		"guts_vid2spr": return GUTS_VID2SPR
+		"guts_dotomata": return GUTS_DOTOMATA
+		"guts_spritegen": return GUTS_SPRITEGEN
+		"guts_3d2d": return GUTS_3D2D
+		"guts_rig2d": return GUTS_RIG2D
 		"kaisa": return KAISA
 		_: return ATLAS
 

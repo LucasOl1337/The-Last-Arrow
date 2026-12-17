@@ -37,7 +37,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, vyra nem sol")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts", "vyra", "ferro", "breu", "regente", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com 9 personagens aprovados (incluindo Kai'Sa, Regente e Sol)")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "kaisa", "guts_3d2d", "guts_rig2d", "guts_vid2spr", "guts_dotomata", "guts_spritegen", "guts", "vyra", "ferro", "breu", "regente", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com 14 personagens (incluindo as 5 variantes HD 2x do Guts)")
 	for id in DevMode.KNIGHT_PIPELINES:
 		_check(id in DevMode.DEV_ROSTER and DevMode.base_hero(id) == "knight", id)
 	var m: Dictionary = R.HEROES.mizu
@@ -56,7 +56,9 @@ func _test_dev_assets_present() -> void:
 	var opts := DevMode.default_options()
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "ferro", "Muralhas e Ferro Negro por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "porto_das_lanternas", "biblioteca_invertida", "deserto_de_sal", "torre_do_relogio", "minas_de_vidro", "cemiterio_de_navios", "zenite_1", "zenite_2", "zenite_3", "zenite_4", "zenite_5", "zenite_6", "zenite_7", "nanobanana", "atual", "ice"], "Ordem do seletor local com Eclipse, Mapas Dev e Cidadela do Zênite")
-	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "guts", "kaisa"] and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0 and DevMode.knight_density({"knight_pipeline": "kaisa"}) == 4.0, "Pipelines 4x mantidos no Modo Dev: Ferro Negro, Breu, Guts e Kai'Sa")
+	_check(DevMode.KNIGHT_PIPELINES == ["ferro", "breu", "guts", "kaisa", "guts_vid2spr", "guts_dotomata", "guts_spritegen", "guts_3d2d", "guts_rig2d"] and DevMode.knight_density({"knight_pipeline": "guts"}) == 4.0 and DevMode.knight_density({"knight_pipeline": "kaisa"}) == 4.0, "Pipelines 4x e HD 2x mantidos no Modo Dev")
+	for hd_pipe: String in DevMode.KNIGHT_HD2X:
+		_check(DevMode.knight_density({"knight_pipeline": hd_pipe}) == 2.0, "Densidade HD 2.0x igual Mizu: " + hd_pipe)
 	for mm: String in DevMode.MAP_MODES:
 		var layers := DevMode.map_layers({"map_mode": mm})
 		if mm == "nanobanana":
@@ -86,8 +88,12 @@ func _test_dev_assets_present() -> void:
 			for frame: Array in frames:
 				var rect := Rect2(-frame[4] / density, -frame[5] / density, frame[2] / density, frame[3] / density)
 				_check(bounds.encloses(rect), "Fora do cartão: %s/%s" % [pipe, key])
-		var steps := 8
-		_check(clips.walk.size() == steps and clips.ult_walk.size() == steps, "Passada: " + pipe)
+		var steps := 12 if pipe in DevMode.KNIGHT_HD2X else 8
+		_check(clips.walk.size() >= steps and clips.ult_walk.size() >= steps, "Passada (%d+): %s" % [steps, pipe])
+		if pipe in DevMode.KNIGHT_HD2X:
+			_check(clips.idle.size() >= 8 and clips.ult_idle.size() >= 8, "Idle 8+: " + pipe)
+			_check(clips.melee.size() >= 8 and clips.air_melee.size() >= 8 and clips.ult_melee.size() >= 8, "Melee 8+: " + pipe)
+			_check(clips.shoot.size() >= 6 and clips.jump.size() >= 6 and clips.fall.size() >= 6 and clips.crouch.size() >= 6 and clips.dash.size() >= 6 and clips.death.size() >= 6, "Mínimo 6+ quadros: " + pipe)
 		var f := {"hero":"knight", "berserk":1.0}
 		for action: String in ["jump", "fall", "land", "crouch", "wall", "dash"]:
 			_check(Main.Cast._pose(f, action, 0.0, false, clips) == clips["ult_" + action][0], "Fúria: " + action)

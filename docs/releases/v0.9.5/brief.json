@@ -1,0 +1,55 @@
+{
+  "product": "The Last Arrow",
+  "version": "v0.9.5",
+  "date": "17 DEZ 2026",
+  "brand": "LucasOl",
+  "eyebrow": "Notas da atualização",
+  "sections": [
+    {
+      "category": "novidades",
+      "items": [
+        {
+          "title": "Cinco variantes HD 2× do Guts no Modo Dev",
+          "benefit": "Cinco pipelines distintos de criação de sprites entram jogáveis no seletor (SpriteGen, Dotomata, Video2Sprite, Rig2D e 3D-2D) para comparação direta na arena.",
+          "area": "Modo Dev"
+        },
+        {
+          "title": "Ciclos fluidos com 12 a 16 quadros na corrida",
+          "benefit": "Cada variante traz 196 a 268 quadros únicos com corrida de 12–16 quadros, idle de 8–12, melee de 8–10, capa animada e Fúria do Berserker com Elmo de Lobo.",
+          "area": "Animação"
+        },
+        {
+          "title": "Retratos próprios e comparação A/B sincronizada",
+          "benefit": "Todas as variantes entram com retrato 640×640 na seleção de arqueiro e podem ser comparadas quadro a quadro lado a lado com a Mizu no Comparador Dev.",
+          "area": "Modo Dev"
+        }
+      ]
+    },
+    {
+      "category": "melhorias",
+      "items": [
+        {
+          "title": "Proporção e grade pixel art alinhadas à Mizu",
+          "benefit": "As novas versões do Guts abandonam a pintura 4× magra e adotam silhueta chunky (~3,5 cabeças, 111–116 px em densidade 2×) com contorno escuro de 1 px.",
+          "area": "Arte"
+        },
+        {
+          "title": "Padrão oficial de geração de SFX documentado",
+          "benefit": "As diretrizes do projeto formalizam a skill tla-criar-sfx como fluxo padrão para produção de novos kits sonoros.",
+          "area": "Áudio"
+        }
+      ]
+    },
+    {
+      "category": "sistemas",
+      "items": [
+        {
+          "title": "Elenco oficial preservado e testes ampliados",
+          "benefit": "Versus e LAN oficiais permanecem intactos com Mizu e Storm Dragon; a suíte do Modo Dev agora valida 5.114 verificações incluindo densidade 2× e mínimos de quadros.",
+          "area": "Qualidade"
+        }
+      ]
+    }
+  ],
+  "footer": "Notas completas: github.com/LucasOl1337/The-Last-Arrow/releases/tag/v0.9.5"
+}
