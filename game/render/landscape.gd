@@ -131,6 +131,16 @@ func arrange(id: String, broken := 0) -> void:
 		_sky.free()
 		_sky = null
 	_filter(id in GRID.ECLIPSE or (id == "ice_hall" and not _dev_layers.is_empty()))
+	if id in GRID.SOLAR:
+		var base := "res://dev/maps/" + id + "/" + id
+		_bg.texture = load(base + "_bg.webp")
+		_fit_backdrop()
+		_bg.material = null
+		_painted = load(base + "_blocks.png")
+		_cracks = null if _grid.fragile.is_empty() else load(base + "_break.png")
+		_layer = null
+		queue_redraw()
+		return
 	if id in GRID.ECLIPSE:
 		var base := "res://dev/maps/eclipse/" + id
 		_bg.texture = load(base + "_bg.webp")

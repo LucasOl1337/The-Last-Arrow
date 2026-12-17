@@ -108,7 +108,8 @@ func _round() -> void:
 func switch_dev_level(id: String) -> bool:
 	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.level:
 		return false
-	if (id != "ice_hall" and id not in Maps.ECLIPSE) or (state.map != "ice_hall" and state.map not in Maps.ECLIPSE):
+	var allowed := func(m: String) -> bool: return m == "ice_hall" or m in Maps.ECLIPSE or m in Maps.SOLAR
+	if not allowed.call(id) or not allowed.call(state.map):
 		return false
 	state.map = id
 	events.clear()

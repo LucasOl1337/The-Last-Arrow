@@ -220,6 +220,28 @@ const LAYOUTS := {
 		".........####xxxxxx####.........",
 		"................................",
 	],
+	# Cidadela do Zênite (local Dev only). Dois andares longos de passarelas
+	# finas cruzando o salão sob o eclipse, galerias com wrap lateral e altar central.
+	"cidadela_zenite": [
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		"................................",
+		"########----------------########",
+		"................................",
+		"....---..................---....",
+		"................................",
+		"................................",
+		"#########--------------#########",
+		"................................",
+		"................................",
+		"..---.......########.......---..",
+		"...........##########...........",
+		"#######...############...#######",
+		"#######...############...#######",
+	],
 	"ice_hall": [
 		"##...######################...##",
 		"##.......##############.......##",
@@ -480,6 +502,7 @@ const STARTS := {
 	"eclipse_3": [Vector2(6.5, 11), Vector2(25.5, 11), Vector2(5.5, 5), Vector2(26.5, 5)],
 	"eclipse_4": [Vector2(6.5, 5), Vector2(25.5, 5), Vector2(7.5, 12), Vector2(24.5, 12)],
 	"eclipse_5": [Vector2(5.5, 5), Vector2(26.5, 5), Vector2(6.5, 13), Vector2(25.5, 13)],
+	"cidadela_zenite": [Vector2(4.5, 6), Vector2(27.5, 6), Vector2(7.5, 11), Vector2(24.5, 11)],
 	"ice_hall": [Vector2(2.5, 6), Vector2(29.5, 6), Vector2(14.5, 14), Vector2(17.5, 14)],
 	"ice_cave": [Vector2(2.5, 10), Vector2(29.5, 10), Vector2(9.5, 13), Vector2(22.5, 13)],
 	"ice_chapel": [Vector2(2.5, 10), Vector2(29.5, 10), Vector2(14.5, 13), Vector2(17.5, 13)],
@@ -508,6 +531,7 @@ const ARENAS := {
 }
 ## Local Dev rotation only. These IDs never enter the network index below.
 const ECLIPSE := ["eclipse_1", "eclipse_2", "eclipse_3", "eclipse_4", "eclipse_5"]
+const SOLAR := ["cidadela_zenite"]
 ## Every layout with a fixed index, so the network can name the current one.
 const LEVELS := ["moss", "totem", "canopy", "falls", "roots",
 		"ice_hall", "ice_cave", "ice_chapel", "ice_wall", "ice_mine", "ice_night", "ice_storm",

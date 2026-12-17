@@ -659,8 +659,8 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 				var index: int = event.keycode - KEY_1
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", DevMode.MAP_MODES[index])
 				changed = true
-			KEY_N, KEY_O:
-				var choice := "nanobanana" if event.keycode == KEY_N else "atual"
+			KEY_N, KEY_O, KEY_Z:
+				var choice := "nanobanana" if event.keycode == KEY_N else ("cidadela_zenite" if event.keycode == KEY_Z else "atual")
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", choice)
 				changed = true
 			KEY_TAB:
