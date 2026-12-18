@@ -19,7 +19,15 @@ const LIFE := {
 	"pickup": .25, "shoot": .17, "impact": .23, "chest_open": .54, "chest_spawn": .6,
 	"melee": .19, "explosion": .41, "ult": .34, "echo": .28,
 	"crack": .62, "mob_hit": .12, "mob_down": .27, "shield_break": .31,
+	"tsukuyomi": .62, "crows": .58, "genjutsu_break": .32,
 }
+## Itachi · Opus 5.5 (Modo Dev): crimson kunai, crow motes and Tsukuyomi Carmesim.
+const BLOOD := Color("e0303c")
+const BLOOD_DEEP := Color("6e0f1c")
+const BLOOD_LIGHT := Color("ff8a8f")
+const CROW_INK := Color("0e080c")
+const CROW_UP := ["k.......k", "kk.....kk", ".kkkrkkk.", "..kkkkk..", "....k...."]
+const CROW_DOWN := [".........", "...kkkr..", ".kkkkkkk.", "kk.kkk.kk", "k...k...k"]
 ## Shards of cracked ice as it gives way.
 const SHARD := Color("bfefff")
 ## A flash holds its brightest shape for about two frames.
@@ -47,6 +55,8 @@ const ARROW_COLORS := {
 	"bolt":   [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("2294c8"), Color("63efff"), Color("eaffff")],
 	"bomb":   [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("861a18"), Color("d83a2e"), Color("ffe28a")],
 	"drill":  [Color("5e3a1e"), Color("9e6b3d"), Color("9f998c"), Color("e2dcd0"), Color("6d3b9e"), Color("a765da"), Color("f4daff")],
+	## Itachi · Opus 5.5's kunai: black cloth grip with crimson binding, gunmetal blade, ring pommel.
+	"kunai":  [Color("12080e"), Color("34222c"), Color("6e0f1c"), Color("c8283a"), Color("3c4350"), Color("8e98a8"), Color("f2f6fa")],
 }
 const STEEL := Color("eef3ea")
 
@@ -221,8 +231,10 @@ func record(events: Array) -> void:
 		if motion:
 			if e.type == "kill":
 				_shake = 4.8
-			elif e.type in ["explosion", "clash", "catch"]:
+			elif e.type in ["explosion", "clash", "catch", "crows"]:
 				_shake = maxf(_shake, 2.8)
+			elif e.type == "tsukuyomi":
+				_shake = maxf(_shake, 3.6)
 
 
 func present(state: Dictionary, clock: float, dt: float) -> Vector2:
@@ -271,8 +283,12 @@ func _draw() -> void:
 				_mizu_lunge(f)
 			elif f.hero == "itachi_astra":
 				_raven_warning(f)
+			elif f.hero == "itachi_opus":
+				_opus_tsukuyomi_cast(f)
 			else:
 				_telegraph(f)
+		if f.get("genjutsu", 0.0) > 0.0:
+			_opus_genjutsu_mark(f)
 		if f.hero == "knight" and f.action == "melee":
 			_warden_sweep(f)
 		if f.get("shield", false):
@@ -729,7 +745,9 @@ func _arrow(a: Dictionary) -> void:
 	if a.stuck and a.vel == Vector2.ZERO and embedded(a, _state.get("platforms", [])):
 		_stuck_arrow(a)
 		return
-	var sheet := _sheet(arrow_key(a))
+	var key := arrow_key(a)
+	var sheet := _sheet(key)
+	var kunai_flight: bool = not a.stuck and key.begins_with("kunai")
 	var angle: float = _shown.get(a.id, a.angle) if a.stuck else a.angle
 	var index := posmod(roundi(angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
@@ -742,6 +760,8 @@ func _arrow(a: Dictionary) -> void:
 		var tip := _cell(p)
 		if a.stuck and a.kind != "normal" and ARROW.has(a.kind):
 			_glint(a, tip, angle)
+		elif kunai_flight:
+			_opus_kunai_trail(p, a)
 		elif motion and not a.stuck and owner_hero == "itachi_neon":
 			# Sleek dark-crimson Uchiha kunai wake & fluttering obsidian/red motes.
 			var axis := Vector2.from_angle(a.angle)
@@ -819,7 +839,7 @@ func _arrow_pixels(key: String, index: int, steps := DIRS) -> Array:
 	var kind := key.get_slice(":", 0)
 	var hero := key.get_slice(":", 1) if ":" in key else ""
 	var shape := _kunai_shape(TAU * index / steps, kind == "bomb", kind == "drill") if hero == "itachi_neon" \
-			else _arrow_shape(TAU * index / steps, kind == "bomb", kind == "drill")
+			else _arrow_shape(TAU * index / steps, kind == "bomb", kind == "drill", kind == "kunai")
 	var flat := []
 	var outline := {}
 	for q: Vector2i in shape:
@@ -966,7 +986,10 @@ func arrow_key(a: Dictionary) -> String:
 	var kind: String = a.kind if ARROW_COLORS.has(a.kind) else "normal"
 	if owner < 0 or owner >= _state.get("fighters", []).size():
 		return kind
-	return "%s:%s" % [kind, _state.fighters[owner].hero]
+	var hero: String = _state.fighters[owner].hero
+	if kind == "normal" and hero == "itachi_opus":
+		kind = "kunai"
+	return "%s:%s" % [kind, hero]
 
 
 ## Only the fletching wears the hero color. Shaft and head keep the colors of
@@ -1004,7 +1027,7 @@ func _sheet(key: String) -> ImageTexture:
 	for i in DIRS:
 		var origin := Vector2i(i % COLUMNS, i / COLUMNS) * CELL + Vector2i(HALF_CELL, HALF_CELL)
 		var shape := _kunai_shape(TAU * i / DIRS, kind == "bomb", kind == "drill") if hero == "itachi_neon" \
-				else _arrow_shape(TAU * i / DIRS, kind == "bomb", kind == "drill")
+				else _arrow_shape(TAU * i / DIRS, kind == "bomb", kind == "drill", kind == "kunai")
 		for q: Vector2i in shape:
 			for side in SIDES:
 				if not shape.has(q + side):
@@ -1020,7 +1043,7 @@ func _sheet(key: String) -> ImageTexture:
 ## pointed barbed head (or bomb/drill head), tip at (0, 0). Every part is a
 ## solid mass filled pixel by pixel, so diagonals step evenly instead of
 ## breaking into thin spikes.
-static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
+static func _arrow_shape(angle: float, bomb: bool, drill := false, kunai := false) -> Dictionary:
 	var d := Vector2.from_angle(angle)
 	var n := d.orthogonal()
 	var at := func(along: float, side: float) -> Vector2i:
@@ -1034,6 +1057,8 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 	# axis step so it keeps two pixels at every angle.
 	var under := Vector2i(0, int(signf(shade.y))) if absf(shade.y) >= absf(shade.x) \
 			else Vector2i(int(signf(shade.x)), 0)
+	if kunai:
+		return _opus_kunai_shape(at, d, n, facing, under)
 	for q in _line_cells(at.call(-ARROW_LENGTH, 0.0), at.call(-2.0, 0.0)):
 		cells[q] = SHAFT
 		if not cells.has(q + under):
@@ -1092,6 +1117,34 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 				cells[q] = HEAD
 		cells[Vector2i.ZERO] = TIP
 
+	return cells
+
+
+## Itachi · Opus 5.5's kunai, tip at (0, 0): a leaf blade lit on one edge, a black
+## grip wrapped in crimson every third pixel, a hollow ring pommel and a short crimson ribbon.
+static func _opus_kunai_shape(at: Callable, d: Vector2, n: Vector2, facing: float, under: Vector2i) -> Dictionary:
+	var cells := {}
+	var blade := PackedVector2Array([Vector2(0.6, 0.0), Vector2(-5.0, -3.0), Vector2(-9.6, -1.3),
+			Vector2(-9.6, 1.3), Vector2(-5.0, 3.0)])
+	for q in _fill(blade, d, n):
+		var across := Vector2(q).dot(n) * facing
+		cells[q] = TIP if across >= 1.4 else (HEAD_DARK if across <= -1.0 else HEAD)
+	for i in range(10, 19):
+		var q0: Vector2i = at.call(-float(i), 0.0)
+		cells[q0] = FLETCH if i % 3 == 0 else SHAFT
+		if not cells.has(q0 + under):
+			cells[q0 + under] = SHAFT_DARK
+	var ring := d * -21.6
+	for y in range(-26, 27):
+		for x in range(-26, 27):
+			var v := Vector2(x, y) - ring
+			var dist := v.length()
+			if dist <= 2.9 and dist >= 1.35:
+				cells[Vector2i(x, y)] = HEAD if v.dot(LIGHT) > 0.0 else HEAD_DARK
+	for i in range(25, 31):
+		var sway := 0.0 if i < 27 else (1.0 if i < 29 else 2.0)
+		cells[at.call(-float(i), sway * facing)] = FLETCH if i < 28 else FLETCH_DARK
+	cells[Vector2i.ZERO] = TIP
 	return cells
 
 
@@ -1487,6 +1540,151 @@ func _flock(p: Vector2, radius: float, t: float) -> void:
 		_raven(core - Vector2(0,t*60), 2.8 - t, t*9, fade)
 
 
+# --- Itachi · Opus 5.5 ---------------------------------------------------------------
+
+func _hero_of(actor: int) -> String:
+	var fighters: Array = _state.get("fighters", [])
+	return fighters[actor].hero if actor >= 0 and actor < fighters.size() else ""
+
+
+## A kunai in flight drags a dark shadow streak with a crimson core and sheds a
+## few red sparks, so it never reads as a wooden arrow.
+func _opus_kunai_trail(p: Vector2, a: Dictionary) -> void:
+	var v: Vector2 = a.vel
+	if v.length_squared() < 1.0:
+		return
+	var back := -v.normalized()
+	var side := back.orthogonal()
+	var reach := minf(54.0, 10.0 + a.age * 520.0)
+	var start := p + back * 24.0
+	_beam(start, start + back * reach, 3, CROW_INK)
+	_line(start, start + back * reach * 0.75, BLOOD)
+	_line(start + side * U, start + back * reach * 0.4 + side * U, BLOOD_LIGHT, 2)
+	if motion:
+		for i in 4:
+			var frac := fposmod(_noise(a.id * 7 + i) + a.age * 3.0, 1.0)
+			var drift := (_noise(a.id * 13 + i * 5) - 0.5) * 10.0
+			_px(_cell(start + back * reach * frac + side * drift), BLOOD if i % 2 else BLOOD_DEEP)
+
+
+## A pixel crow centred at `p`, wings up or down, mirrored when flying left.
+func _opus_crow_px(p: Vector2, up: bool, left: bool) -> void:
+	var rows: Array = CROW_UP if up else CROW_DOWN
+	var o := _cell(p) - Vector2i(4, 2)
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[row.length() - 1 - x] if left else row[x]
+			if ch == "k":
+				_px(o + Vector2i(x, y), CROW_INK)
+			elif ch == "r":
+				_px(o + Vector2i(x, y), BLOOD_LIGHT)
+
+
+## Three tomoe turning around `center` (Sharingan), outlined so they read anywhere.
+func _opus_tomoe(center: Vector2, radius: float, turn: float, c: Color) -> void:
+	for i in 3:
+		var a := turn + i * TAU / 3.0
+		var q := _cell(center + Vector2.from_angle(a) * radius)
+		var tail := _cell(center + Vector2.from_angle(a - 0.5) * (radius + 3.0))
+		_px(q - Vector2i(1, 1), OUTLINE, 4, 4)
+		_px(q, c, 2, 2)
+		_px(tail, c)
+
+
+## Tsukuyomi Carmesim on the caster: the Mangekyō turns at the eyes while the cone
+## gathers, then the crimson gaze sweeps out along the aim and fades.
+func _opus_tsukuyomi_cast(f: Dictionary) -> void:
+	var stats: Dictionary = Rules.HEROES.itachi_opus
+	var ticks: float = float(f.anim) * Rules.HZ
+	var impact := float(stats.impact)
+	var dir: Vector2 = f.aim if f.aim.length_squared() > 0.01 else Vector2(f.facing, 0)
+	dir = dir.normalized()
+	var half := acos(Rules.TSUKUYOMI_CONE)
+	var reach: float = stats.range
+	for shift in _wrap(f.pos, reach + 20.0):
+		var body: Vector2 = f.pos + shift
+		var eye := body + Vector2(4.0 * signf(dir.x if absf(dir.x) > 0.1 else float(f.facing)), -f.half.y + 14.0)
+		if ticks < impact:
+			var charge := clampf(ticks / impact, 0.0, 1.0)
+			_ring(eye, 14.0 + 12.0 * (1.0 - charge), 2, BLOOD_DEEP, 0.0, PI, 6, _clock * 4.0)
+			_opus_tomoe(eye, 9.0 + 6.0 * (1.0 - charge), _clock * 9.0, BLOOD)
+			for side: float in [-1.0, 1.0]:
+				var edge := dir.rotated(side * half)
+				_line(eye + edge * 18.0, eye + edge * (18.0 + reach * charge), BLOOD_DEEP if charge < 0.7 else BLOOD, 2)
+			for i in (8 if motion else 3):
+				var frac := fposmod(_noise(i * 11 + f.id) - charge * 1.5, 1.0)
+				var a := dir.angle() + (_noise(i * 29) - 0.5) * half * 2.0
+				_px(_cell(eye + Vector2.from_angle(a) * (20.0 + reach * 0.6 * frac)), BLOOD if i % 3 else BLOOD_LIGHT, 2, 2)
+			continue
+		var t := clampf((ticks - impact) / maxf(1.0, float(stats.ult) - impact), 0.0, 1.0)
+		var fade := 1.0 - t
+		var sweep := reach * clampf(t * 3.0, 0.15, 1.0)
+		var fan := PackedVector2Array([eye])
+		for i in 13:
+			fan.append(eye + dir.rotated(-half + half * 2.0 * i / 12.0) * sweep)
+		_dither_polygon(fan, BLOOD if fade > 0.5 else BLOOD_DEEP, QUARTER if fade > 0.55 else SPARSE)
+		for side: float in [-1.0, 1.0]:
+			var edge := dir.rotated(side * half)
+			_beam(eye + edge * 10.0, eye + edge * sweep, 2, _tone(BLOOD, fade))
+		_ring(eye, sweep, 3 if fade > 0.5 else 2, _tone(BLOOD, fade), dir.angle(), half)
+		_ring(eye, sweep - 4.0, 1, OUTLINE, dir.angle(), half)
+		_opus_tomoe(eye, 8.0, _clock * 14.0, BLOOD_LIGHT if fade > 0.5 else BLOOD)
+		_spark(eye, BLOOD, 3 if fade > 0.4 else 2, Paint.PALE)
+
+
+## A rival caught in Tsukuyomi: tomoe orbit the frozen body, a draining arc counts
+## the genjutsu down, and the crows close in during its last third.
+func _opus_genjutsu_mark(f: Dictionary) -> void:
+	var left := clampf(f.genjutsu / (Rules.GENJUTSU * Rules.DT), 0.0, 1.0)
+	for shift in _wrap(f.pos, 140.0):
+		var c: Vector2 = f.pos + shift
+		_ring(c, 44.0, 2, BLOOD_DEEP, 0.0, PI, 8, -_clock * 2.5)
+		_ring(c, 48.0, 2, BLOOD, -PI * 0.5, PI * left)
+		_opus_tomoe(c, 32.0, _clock * 5.0, BLOOD)
+		var drip := floori(_clock * 12.0)
+		for i in 3:
+			var x := (_noise(i * 17 + f.id) - 0.5) * 30.0
+			var y := fposmod(float(drip + i * 5) * 3.0, 50.0) - 20.0
+			_px(_cell(c + Vector2(x, y)), BLOOD_LIGHT if i == 0 else BLOOD, 1, 2)
+		if left < 0.38:
+			var close := left / 0.38
+			for i in 6:
+				var a := i * TAU / 6.0 + 0.3
+				var p := c + Vector2.from_angle(a) * (26.0 + 120.0 * close)
+				_opus_crow_px(p, floori(_clock * 14.0 + i) % 2 == 0, cos(a) > 0.0)
+
+
+## Crimson cross slash where a kunai bites, with two dark shards flying off.
+func _opus_kunai_hit(p: Vector2, t: float, flash: bool) -> void:
+	var fade := 1.0 - t
+	var k := 1.0 - fade * fade
+	if flash:
+		_spark(p, BLOOD, 6, Color.WHITE)
+	var arm := (6.0 + 10.0 * k) * U * 0.5
+	for diag: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
+		_beam(p - diag * arm, p + diag * arm, 2, _tone(BLOOD, fade))
+	for i in 4:
+		var d := Vector2.from_angle(i * TAU / 4.0 + 0.6)
+		_px(_cell(p + d * (6.0 + 22.0 * k)), CROW_INK if i % 2 else BLOOD_DEEP, 2, 2)
+
+
+## Tanto slash: a thin crimson crescent led by a white edge, quicker than a sword arc.
+func _opus_tanto_slash(e: Dictionary, t: float, flash: bool) -> void:
+	var dir: Vector2 = e.dir.normalized() if not e.dir.is_zero_approx() else Vector2.RIGHT
+	var reach := float(e.get("radius", 78.0))
+	var fade := 1.0 - t
+	var k := 1.0 - fade * fade
+	for shift in _wrap(e.pos, reach + 12.0):
+		var o: Vector2 = e.pos + shift
+		var r := reach * (0.7 + 0.3 * k)
+		_ring(o, r, 3 if fade > 0.5 else 2, _tone(BLOOD, fade), dir.angle() - 0.25 + t * 0.6, 0.75 - t * 0.35)
+		if fade > 0.45:
+			_ring(o, r + U, 1, Paint.PALE, dir.angle() - 0.15 + t * 0.6, 0.5 - t * 0.3)
+		if flash:
+			_spark(o + dir * r, BLOOD_LIGHT, 5, Color.WHITE)
+
+
 func _effect(e: Dictionary, t: float, age: float) -> void:
 	if e.get("kind") == "itachi_astra":
 		if e.type == "explosion":
@@ -1537,6 +1735,44 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 	var rise := 0.0
 	var flash := age < FLASH
 	match e.type:
+		"tsukuyomi":
+			var dir: Vector2 = e.dir.normalized() if not e.dir.is_zero_approx() else Vector2.RIGHT
+			for shift in _wrap(p, 90.0):
+				var o := p + shift
+				if flash:
+					_spark(o, BLOOD, 14, Color.WHITE)
+				for ring in 3:
+					var rr := (18.0 + 70.0 * k) * (1.0 + ring * 0.45)
+					_ring(o, rr, 2 if fade > 0.5 else 1, _tone(BLOOD if ring % 2 == 0 else BLOOD_DEEP, fade))
+				for i in (9 if motion else 4):
+					var a := dir.angle() + (_noise(i * 37) - 0.5) * 1.6
+					var crow := o + Vector2.from_angle(a) * (20.0 + 150.0 * k) + Vector2(0, -40.0 * k * _noise(i * 3))
+					_opus_crow_px(crow, floori(age * 16.0 + i) % 2 == 0, cos(a) < 0.0)
+			for id in e.get("targets", []):
+				var fighters: Array = _state.get("fighters", [])
+				if id is int and id < fighters.size() and fade > 0.4:
+					_spark(fighters[id].pos, BLOOD, 8 if flash else 4, Color.WHITE)
+			return
+		"crows":
+			for shift in _wrap(p, 120.0):
+				var o := p + shift
+				if flash:
+					_spark(o, BLOOD_LIGHT, 12, Color.WHITE)
+				var arm := (14.0 + 26.0 * k) * U * 0.5
+				for diag: Vector2 in [Vector2(1, 1), Vector2(1, -1)]:
+					_beam(o - diag * arm, o + diag * arm, 3 if fade > 0.5 else 2, _tone(BLOOD, fade))
+				for i in (12 if motion else 5):
+					var a := i * TAU / 12.0 + _noise(i * 7) * 0.4
+					var crow := o + Vector2.from_angle(a) * (12.0 + 120.0 * k) + Vector2(0, -30.0 * k)
+					_opus_crow_px(crow, floori(age * 18.0 + i) % 2 == 0, cos(a) < 0.0)
+			return
+		"genjutsu_break":
+			for i in 8:
+				var shard := p + Vector2.from_angle(i * TAU / 8.0) * (16.0 + 40.0 * k)
+				var q := _cell(shard)
+				_px(q - Vector2i(1, 1), OUTLINE, 4, 4)
+				_px(q, BLOOD_LIGHT if i % 2 else BLOOD, 2, 2)
+			return
 		"mob_hit", "mob_down":
 			var down: bool = e.type == "mob_down"
 			if flash:
@@ -1800,6 +2036,9 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 						var mp := origin + sdir * (sweep * (0.25 + 0.80 * mf * k)) + sside * ml
 						_px(_cell(mp), Paint.PALE if m % 3 == 0 else _tone(c_bolt, fade), 2 if fade > 0.5 else 1, 2 if fade > 0.5 else 1)
 				return
+			if e.get("kind") == "itachi_opus":
+				_opus_tanto_slash(e, t, flash)
+				return
 			if e.get("kind") == "itachi_neon":
 				# Crimson shinobi tanto crescent slash + fluttering black crow feathers.
 				var idir: Vector2 = e.dir.normalized() if not e.dir.is_zero_approx() else Vector2.RIGHT
@@ -1875,6 +2114,10 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				_spark(p, Paint.PALE, 6, Color.WHITE)
 		"impact":
 			size = 26.0
+			if e.get("kind") == "normal" and _hero_of(e.actor) == "itachi_opus":
+				for shift in _wrap(p, 40.0):
+					_opus_kunai_hit(p + shift, t, flash)
+				return
 			if e.actor >= 0 and e.actor < _state.get("fighters", []).size() and _state.fighters[e.actor].hero == "itachi_neon":
 				c = Color("e63946")
 			if flash:

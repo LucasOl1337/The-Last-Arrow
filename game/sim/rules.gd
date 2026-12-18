@@ -101,6 +101,13 @@ const ECHO_TRAVEL := 30
 const ECHO_RANGE := 360.0
 const ECHO_RADIUS := 68.0
 const LUNGE := 14
+## Itachi · Opus 5.5 (Modo Dev only) · Tsukuyomi Carmesim. At the impact tick the
+## crimson gaze catches every rival inside a cone along the aim (HEROES.itachi_opus.range,
+## cos half-angle TSUKUYOMI_CONE, clear line of sight, not dodging, no spawn shield).
+## A caught rival hangs frozen in the genjutsu for GENJUTSU ticks, then the crows
+## take them (cause "itachi_opus"). The caster falling breaks the illusion at once.
+const GENJUTSU := 96
+const TSUKUYOMI_CONE := 0.8
 ## Arrows, measured like the classic arena archers on its 320×240 screen of
 ## 10-pixel tiles (one of its pixels is 5 arena units here). The archer's movement still
 ## carries into the shot (fully for Mizu), but never more than INHERIT_CAP, so
@@ -186,6 +193,13 @@ const HEROES := {
 		"run": 450.0, "jump": 1175.0, "gravity": 3900.0, "dash": 1060.0, "inherit": 0.85,
 		"shot": 15, "melee": 20, "melee_cd": 0.32, "reach": 84.0,
 		"ult": 48, "impact": 18, "radius": 145.0, "range": 210.0,
+	},
+	## Isolated Modo Dev hero (Itachi · Opus 5.5): fastest kunai release (shot 16),
+	## short tanto, agile like Mizu but with a heavier fall. Ult: Tsukuyomi Carmesim.
+	"itachi_opus": {
+		"run": 450.0, "jump": 1160.0, "gravity": 3900.0, "dash": 1040.0, "inherit": 0.8,
+		"shot": 16, "melee": 20, "melee_cd": 0.32, "reach": 78.0,
+		"ult": 48, "impact": 18, "radius": 330.0, "range": 330.0,
 	},
 	## Isolated Modo Dev hero (Sol · Eclipse Dourado): agile/balanced solar archer
 	## with full basic animation clips (powers/ult pending design approval).

@@ -20,7 +20,7 @@ const MATCHOVER_HITSTOP_HOLD := 7.0 * Rules.DT
 
 const ARROW_CAUSES := ["arrow", "drill", "bolt"]
 const PROJECTILE_CAUSES := ["arrow", "drill", "bolt", "bomb"]
-const UNARMED_CAUSES := ["melee", "stomp", "mizu", "echo", "storm"]
+const UNARMED_CAUSES := ["melee", "stomp", "mizu", "echo", "storm", "itachi_opus"]
 const COMPETITIVE_ROUND_MODES := ["versus", "last"]
 
 var enabled := false

@@ -22,11 +22,15 @@ static func fresh() -> Dictionary:
 		"shot": 0, "fire": false, "melee": 0, "ult": -1, "respawn": 0,
 		"echo_armed": 0, "echo_recast": false, "echo_dir": Vector2.ZERO,
 		"berserk": 0, "berserk_lock": 0, "berserk_armor": 0,
+		"genjutsu": 0, "genjutsu_by": -1,
 	}
 
 
 func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	var stats: Dictionary = R.HEROES[f.hero]
+	if m.get("genjutsu", 0) > 0:
+		_held_in_genjutsu(f, m)
+		return
 	var move := R.direction(input, "move")
 	var pointer := R.direction(input, "aim")
 	var jump: bool = input.get("jump", false)
@@ -155,6 +159,15 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	f.catch_lock = m.catch_lock
 	f.action = _action(f, m)
 	f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
+
+
+## Tsukuyomi Carmesim: a caught rival hangs where the gaze met them, its pose and
+## timers frozen, every input ignored, until combat.gd lets the crows in.
+func _held_in_genjutsu(f: Dictionary, m: Dictionary) -> void:
+	f.vel = Vector2.ZERO
+	f.charging = false
+	m.fire = false
+	m.previous = f.pos
 
 
 func _left(time: float) -> float:

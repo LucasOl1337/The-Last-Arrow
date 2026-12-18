@@ -26,6 +26,8 @@ func _initialize() -> void:
 	_test_dev_assets_present()
 	_test_itachi_astra()
 	_test_itachi_neon()
+	_test_itachi_opus_identity()
+	_test_itachi_opus_tsukuyomi()
 	_test_animation_anti_teleport()
 	_test_eclipse_rotation()
 	_test_eclipse_switch()
@@ -38,7 +40,8 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, itachi nem sol")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 9 personagens")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 10 personagens")
+	_check("itachi_opus" not in R.ROSTER and "itachi_opus" not in DevMode.KNIGHT_PIPELINES and DevMode.base_hero("itachi_opus") == "itachi_opus", "Itachi · Opus 5.5 isolado no Modo Dev")
 	for removed: String in ["kaisa", "guts_rig2d", "guts", "vyra", "ferro", "breu", "regente"]:
 		_check(removed not in DevMode.DEV_ROSTER and removed not in DevMode.KNIGHT_PIPELINES, "Removido do jogo: " + removed)
 	for id in DevMode.KNIGHT_PIPELINES:
@@ -582,6 +585,149 @@ func _test_knight_berserk_and_armor() -> void:
 	_check(k.ammo.size() == ammo_rec - 1, "Besta volta a disparar normalmente após 1 s")
 
 
+## Itachi · Opus 5.5: own HD 2x atlas, 111 px body like Mizu, five aim elevations,
+## own palette, Ultimate (Tsukuyomi Carmesim), kunai, crow dash and SFX banks.
+func _test_itachi_opus_identity() -> void:
+	var tex := DevMode.itachi_opus_texture()
+	var clips := DevMode.itachi_opus_clips()
+	var port := DevMode.itachi_opus_portrait()
+	_check(tex != null and tex.get_width() == 1024, "Atlas do Itachi · Opus 5.5 carregado")
+	_check(port != null and port.get_size() == Vector2(384, 225), "Retrato do Itachi · Opus 5.5 384×225")
+	_check(DevMode.label("itachi_opus") == "Itachi · Opus 5.5", "Rótulo Itachi · Opus 5.5")
+	_check(R.HEROES.has("itachi_opus") and Main.Menu.HERO.has("itachi_opus"), "Itachi · Opus 5.5 registrado em Rules.HEROES e Palette.HERO")
+	_check(Main.Menu.HERO.itachi_opus[1] == "Tsukuyomi Carmesim" and Main.Menu.HERO.itachi_opus[1] != Main.Menu.HERO.knight[1], "Ultimate própria (Tsukuyomi Carmesim)")
+	_check(Main.Cast.ACCENTS.get("itachi_opus") == Color("e0303c") and Main.Cast.DASH_TINTS.has("itachi_opus"), "Acento e rastro carmesim do Itachi · Opus 5.5")
+	var expected := {"idle": 6, "walk": 8, "jump": 4, "fall": 3, "land": 2, "crouch": 3, "wall": 2, "dash": 5,
+			"air_dash": 3, "melee": 6, "air_melee": 5, "ult_melee": 6, "ult": 6, "death": 5}
+	for elev: String in Main.Cast.ELEVATION:
+		expected["aim" + elev] = 4
+		expected["shoot" + elev] = 4
+	var img := tex.get_image()
+	for clip_name: String in expected:
+		_check(clips.has(clip_name) and clips[clip_name].size() == expected[clip_name], "Clipe Itachi Opus %s (%d quadros)" % [clip_name, expected[clip_name]])
+		for fr: Array in clips.get(clip_name, []):
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[0] + fr[2] <= tex.get_width() and fr[1] + fr[3] <= tex.get_height() / 2, "Recorte Itachi Opus/%s dentro da metade superior" % clip_name)
+			if clip_name not in ["jump", "fall", "wall", "air_dash", "air_melee"]:
+				var row_hit := false
+				for x in fr[2]:
+					if img.get_pixel(fr[0] + x, fr[1] + fr[5]).a > 0.5:
+						row_hit = true
+						break
+				_check(row_hit and fr[5] == fr[3] - 1, "Pivô na sola: Itachi Opus/%s" % clip_name)
+	var mizu_h: int = Main.Cast.Art.CLIPS.mizu.idle[0][3]
+	for fr: Array in clips.idle:
+		_check(absi(fr[3] - mizu_h) <= 1, "Itachi Opus idle com 111 px como Mizu (%d)" % fr[3])
+	for elev: String in ["_up", "_high", "", "_low", "_down"]:
+		for fr: Array in clips["aim" + elev] + clips["shoot" + elev]:
+			_check(fr[3] >= 108, "Mira Opus %s não encolhe o corpo (%d px)" % [elev, fr[3]])
+	var fi := {"hero": "itachi_opus", "aim": Vector2.RIGHT, "vel": Vector2(450.0, 0.0), "facing": 1, "grounded": true}
+	_check(Main.Cast._pose(fi, "run", 0.0, false, clips) == clips.walk[0], "Itachi Opus run usa walk[0]")
+	var strides := {}
+	for i in 16:
+		strides[Main.Cast._pose(fi, "run", i * 0.03, false, clips)] = true
+	_check(strides.size() >= 6, "Corrida do Itachi Opus passa pelos 8 quadros")
+	var aims := {}
+	for i in 20:
+		aims[Main.Cast._pose(fi, "aim", i * 0.05, false, clips)] = true
+	_check(aims.size() >= 3, "Mira do Itachi Opus anima e segue respirando")
+	for pair: Array in [[Vector2(1, -1).normalized(), "aim_high"], [Vector2.UP, "aim_up"], [Vector2(1, 1).normalized(), "aim_low"], [Vector2.DOWN, "aim_down"]]:
+		fi.aim = pair[0]
+		_check(Main.Cast._pose(fi, "aim", 0.0, false, clips) == clips[pair[1]][0], "Mira Opus em 5 ângulos: " + pair[1])
+	fi.aim = Vector2.RIGHT
+	_check(Main.Cast._pose(fi, "melee", 0.0, false, clips) == clips.melee[0], "Impacto no quadro 0 do melee Opus")
+	fi.grounded = false
+	_check(Main.Cast._pose(fi, "melee", 0.0, false, clips) == clips.air_melee[0], "Impacto no quadro 0 do air_melee Opus")
+	fi.grounded = true
+	_check(clips.ult_melee[0] == clips.melee[0], "Impacto no quadro 0 do ult_melee Opus")
+	var stats: Dictionary = R.HEROES.itachi_opus
+	_check(Main.Cast._pose(fi, "ult", float(stats.impact) / stats.ult + 0.001, false, clips) == clips.ult[Main.Cast.IMPACT_FRAME.itachi_opus], "Selo do Tsukuyomi no tick de impacto")
+	_check(Main.Cast._pose(fi, "death", 0.99, false, clips) == clips.death[4], "Itachi Opus death termina no chão")
+	for cname: String in ["idle", "walk"]:
+		var pts: Array[Vector2] = []
+		for fr: Array in clips[cname]:
+			pts.append(_frame_centroid(img, fr, 2.0))
+		var max_jump := 0.0
+		for i in pts.size():
+			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
+		_check(max_jump <= 4.5, "Anti-teleporte Dev itachi_opus/%s (salto %.1fu <= 4.5u)" % [cname, max_jump])
+	var fx := Main.Effects.new()
+	fx._state = {"fighters": [{"hero": "itachi_opus"}, {"hero": "mizu"}]}
+	_check(fx.arrow_key({"kind": "normal", "owner": 0}) == "kunai:itachi_opus" and fx.arrow_key({"kind": "normal", "owner": 1}) == "normal:mizu", "Itachi · Opus 5.5 dispara kunai carmesim própria")
+	_check(Main.Effects._arrow_shape(0.0, false, false, true) != Main.Effects._arrow_shape(0.0, false), "Silhueta da kunai Opus difere da flecha")
+	fx.free()
+	for cue: String in ["itachi_opus_shoot", "itachi_opus_dash", "itachi_opus_melee", "itachi_opus_ult"]:
+		_check(Main.Mixer.DEV_HERO_BANKS.has(cue) and Main.Mixer.DEV_HERO_BANKS[cue].size() == 2 and not Main.Mixer.SFX_BANKS.has(cue), "Banco próprio %s com 2 variações" % cue)
+
+
+## Tsukuyomi Carmesim: the gaze freezes a rival in the cone, the crows strike after
+## GENJUTSU ticks; a dodge escapes it and the caster falling breaks it.
+func _test_itachi_opus_tsukuyomi() -> void:
+	var sim := _itachi_opus_duel()
+	var it: Dictionary = sim.state.fighters[0]
+	var rival: Dictionary = sim.state.fighters[1]
+	var stats: Dictionary = R.HEROES.itachi_opus
+	sim.step([{"ult": true, "aim": Vector2.RIGHT}, {}])
+	_check(it.action == "ult" and it.ult_cd > 9.0 and it.get("berserk", 0.0) == 0.0, "Tsukuyomi Carmesim inicia sem Fúria do Berserker")
+	var gazed := false
+	for _i in stats.impact + 1:
+		sim.step([{}, {"move": Vector2.LEFT}])
+		for e: Dictionary in sim.events:
+			gazed = gazed or (e.type == "tsukuyomi" and 1 in e.targets)
+	_check(gazed and rival.get("genjutsu", 0.0) > 0.0, "Olhar prende o rival no genjutsu")
+	var held: Vector2 = rival.pos
+	for _i in 20:
+		sim.step([{}, {"move": Vector2.LEFT, "jump": true, "dash": true}])
+	_check(rival.alive and rival.pos.distance_to(held) < 0.5, "Rival fica congelado e sem controle no genjutsu")
+	var crowed := false
+	for _i in R.GENJUTSU:
+		sim.step([{}, {}])
+		for e: Dictionary in sim.events:
+			crowed = crowed or (e.type == "crows" and e.target == 1)
+	_check(crowed and not rival.alive and it.kills == 1, "Corvos abatem o rival ao fim do genjutsu")
+	# Outside the cone (behind Itachi) nobody is caught.
+	sim = _itachi_opus_duel()
+	sim.step([{"ult": true, "aim": Vector2.LEFT}, {}])
+	for _i in stats.impact + 2:
+		sim.step([{}, {}])
+	_check(sim.state.fighters[1].get("genjutsu", 0.0) <= 0.0, "Fora do cone o olhar não prende")
+	# A dodge at the moment of the gaze escapes it.
+	sim = _itachi_opus_duel()
+	sim.step([{"ult": true, "aim": Vector2.RIGHT}, {}])
+	for i in stats.impact + 2:
+		sim.step([{}, {"dash": i == stats.impact - 3, "move": Vector2.RIGHT}])
+	_check(sim.state.fighters[1].get("genjutsu", 0.0) <= 0.0, "Esquiva no tempo certo escapa do Tsukuyomi")
+	# The caster falling breaks the illusion.
+	sim = _itachi_opus_duel()
+	sim.step([{"ult": true, "aim": Vector2.RIGHT}, {}])
+	for _i in stats.impact + 2:
+		sim.step([{}, {}])
+	var victim: Dictionary = sim.state.fighters[1]
+	_check(victim.get("genjutsu", 0.0) > 0.0, "Genjutsu ativo antes da queda do Itachi · Opus 5.5")
+	sim._combat._kill(sim.state.fighters[0], -1, "curtain")
+	sim.step([{}, {}])
+	_check(victim.alive and victim.get("genjutsu", 0.0) <= 0.0, "Queda do Itachi · Opus 5.5 quebra o genjutsu e liberta o rival")
+
+
+func _itachi_opus_duel() -> Arena:
+	var sim := Arena.new()
+	sim.setup({"humans": 2, "bots": 0, "characters": ["itachi_opus", "mizu"], "map": "eclipse_1", "mode": "versus", "seed": 11})
+	for _i in R.COUNTDOWN + 2:
+		sim.step([{}, {}])
+	var a: Dictionary = sim.state.fighters[0]
+	var b: Dictionary = sim.state.fighters[1]
+	for f: Dictionary in [a, b]:
+		f.vel = Vector2.ZERO
+		f.invuln = 0.0
+	# Both stand on the open floor of Muralhas (top at y 800), 240 apart in clear sight.
+	a.pos = Vector2(190, 800 - R.HALF.y)
+	b.pos = Vector2(430, 800 - R.HALF.y)
+	for f: Dictionary in [a, b]:
+		f.grounded = true
+	sim.step([{}, {}])
+	return sim
+
+
+
 func _test_modo_dev_flow() -> void:
 	var app := Main.new()
 	root.add_child(app)
@@ -667,7 +813,14 @@ func _test_modo_dev_flow() -> void:
 	app.menu._activate("apply_test")
 	_check(app.menu.visible and app.state.level == "eclipse_4" and app.cast.dev_opts.picks[0] == "guts_vid2spr", "Troca rápida na pausa")
 	app.menu._activate("tests")
-	app.menu._adjust("test_pick", DevMode.DEV_ROSTER.find("storm") - DevMode.DEV_ROSTER.find("guts_vid2spr"))
+	app.menu._adjust("test_pick", DevMode.DEV_ROSTER.find("itachi_opus") - DevMode.DEV_ROSTER.find("guts_vid2spr"))
+	app.menu._activate("apply_test")
+	_check(not app.menu.visible and app.state.fighters[0].hero == "itachi_opus", "Troca de classe reinicia com Itachi · Opus 5.5")
+	_check(app.cast._look(app.state.fighters[0]).texture == DevMode.itachi_opus_texture(), "Itachi · Opus 5.5 usa a própria folha na arena")
+	_check(app.hud._hero_label(app.state.fighters[0]) == "Itachi · Opus 5.5", "HUD mostra Itachi · Opus 5.5")
+	app._pause()
+	app.menu._activate("tests")
+	app.menu._adjust("test_pick", DevMode.DEV_ROSTER.find("storm") - DevMode.DEV_ROSTER.find("itachi_opus"))
 	app.menu._activate("apply_test")
 	_check(not app.menu.visible and app.state.fighters[0].hero == "storm", "Troca de classe reinicia com Storm Dragon")
 	app._home()
@@ -733,7 +886,7 @@ func _test_modo_dev_flow() -> void:
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
 	_check(app.audio.dev_sfx_kit() == "atual", "Voltar ao título restaura o kit oficial de áudio")
 	_check(app.menu.config.characters == Main.Menu.DEFAULT_MATCH.characters and app.hud.dev_opts.is_empty(), "Elenco oficial intacto")
-	_check("knight" not in app.menu.config.characters and "sol" not in app.menu.config.characters and "itachi_astra" not in app.menu.config.characters and "itachi_neon" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check("knight" not in app.menu.config.characters and "sol" not in app.menu.config.characters and "itachi_astra" not in app.menu.config.characters and "itachi_neon" not in app.menu.config.characters and "itachi_opus" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

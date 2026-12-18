@@ -207,6 +207,22 @@ const DEV_HERO_BANKS := {
 		preload("res://dev/itachi_neon/sfx/itachi_neon_ult_1.ogg"),
 		preload("res://dev/itachi_neon/sfx/itachi_neon_ult_2.ogg"),
 	],
+	"itachi_opus_shoot": [
+		preload("res://dev/itachi_opus/sfx/itachi_opus_shoot_1.ogg"),
+		preload("res://dev/itachi_opus/sfx/itachi_opus_shoot_2.ogg"),
+	],
+	"itachi_opus_dash": [
+		preload("res://dev/itachi_opus/sfx/itachi_opus_dash_1.ogg"),
+		preload("res://dev/itachi_opus/sfx/itachi_opus_dash_2.ogg"),
+	],
+	"itachi_opus_melee": [
+		preload("res://dev/itachi_opus/sfx/itachi_opus_melee_1.ogg"),
+		preload("res://dev/itachi_opus/sfx/itachi_opus_melee_2.ogg"),
+	],
+	"itachi_opus_ult": [
+		preload("res://dev/itachi_opus/sfx/itachi_opus_ult_1.ogg"),
+		preload("res://dev/itachi_opus/sfx/itachi_opus_ult_2.ogg"),
+	],
 }
 # Legacy aliases kept for direct callers.
 const ALIASES := {
@@ -215,14 +231,15 @@ const ALIASES := {
 }
 # Family lookups so streams_for("shoot") / is_cue(stream, "shoot") recognize all heroes.
 const FAMILIES := {
-	"shoot": ["mizu_shoot", "storm_shoot", "knight_shoot", "itachi_astra_shoot", "itachi_neon_shoot"],
-	"dash": ["mizu_dash", "storm_dash", "knight_dash", "itachi_astra_dash", "itachi_neon_dash"],
-	"melee": ["mizu_melee", "storm_melee", "knight_melee", "itachi_astra_melee", "itachi_neon_melee"],
+	"shoot": ["mizu_shoot", "storm_shoot", "knight_shoot", "itachi_astra_shoot", "itachi_neon_shoot", "itachi_opus_shoot"],
+	"dash": ["mizu_dash", "storm_dash", "knight_dash", "itachi_astra_dash", "itachi_neon_dash", "itachi_opus_dash"],
+	"melee": ["mizu_melee", "storm_melee", "knight_melee", "itachi_astra_melee", "itachi_neon_melee", "itachi_opus_melee"],
 }
 # All sfx/*.ogg are native stereo 44.1 kHz mastered to -1.0 dBFS peak (LoL · Lâmina & Vento).
 const GAIN := {
 	"itachi_astra_shoot": -11.0, "itachi_astra_melee": -10.5, "itachi_astra_dash": -12.0, "itachi_astra_ult": -9.5,
 	"itachi_neon_shoot": -10.0, "itachi_neon_melee": -9.5, "itachi_neon_dash": -11.0, "itachi_neon_ult": -8.5,
+	"itachi_opus_shoot": -11.0, "itachi_opus_melee": -10.0, "itachi_opus_dash": -12.0, "itachi_opus_ult": -8.5,
 	"mizu_shoot": -10.5, "storm_shoot": -10.5, "knight_shoot": -10.5,
 	"mizu_dash": -12.0, "storm_dash": -11.5, "knight_dash": -11.5,
 	"mizu_melee": -9.5, "storm_melee": -10.0, "knight_melee": -9.5,
@@ -238,9 +255,9 @@ const GAIN := {
 }
 # Subtle pitch jitter only on high-frequency combat actions (never on UI or stings).
 const JITTER := {
-	"mizu_shoot": 0.03, "storm_shoot": 0.03, "knight_shoot": 0.03, "itachi_neon_shoot": 0.03,
-	"mizu_dash": 0.03, "storm_dash": 0.03, "knight_dash": 0.03, "itachi_neon_dash": 0.03,
-	"mizu_melee": 0.03, "storm_melee": 0.03, "knight_melee": 0.03, "itachi_neon_melee": 0.03,
+	"mizu_shoot": 0.03, "storm_shoot": 0.03, "knight_shoot": 0.03, "itachi_neon_shoot": 0.03, "itachi_opus_shoot": 0.03,
+	"mizu_dash": 0.03, "storm_dash": 0.03, "knight_dash": 0.03, "itachi_neon_dash": 0.03, "itachi_opus_dash": 0.03,
+	"mizu_melee": 0.03, "storm_melee": 0.03, "knight_melee": 0.03, "itachi_neon_melee": 0.03, "itachi_opus_melee": 0.03,
 	"jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
 	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
 	"pickup": 0.04, "clash": 0.04, "parry": 0.04,
@@ -261,7 +278,7 @@ const DEV_GAIN := {
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
 	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
-	"knight_ult": true, "itachi_astra_ult": true, "itachi_neon_ult": true,
+	"knight_ult": true, "itachi_astra_ult": true, "itachi_neon_ult": true, "itachi_opus_ult": true,
 	"round": true, "victory": true, "start": true, "ally_fall": true,
 }
 # Compact procedural cues kept for campaign-only mechanics without dedicated samples.
@@ -725,17 +742,22 @@ func record(events: Array, state: Dictionary) -> void:
 				else:
 					play(e.type, 1.0, -3.0 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
-				var family := hero if hero in ["itachi_astra", "itachi_neon", "storm", "knight"] else "mizu"
+				var family := hero if hero in ["itachi_astra", "itachi_neon", "itachi_opus", "storm", "knight"] else "mizu"
 				play(family + "_" + e.type)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
 			"ult":
-				if hero in ["knight", "itachi_astra", "itachi_neon"]:
+				if hero in ["knight", "itachi_astra", "itachi_neon", "itachi_opus"]:
 					play(hero + "_ult")
 				else:
 					play("storm_ult" if hero == "storm" else "mizu_ult")
+			"tsukuyomi", "genjutsu_break":
+				pass # The Ultimate bank already carries the gaze; the break is visual.
+			"crows":
+				play("kill", .8, -3.0)
+				play("itachi_opus_dash", .72, -1.5)
 			"explosion":
-				if e.kind not in ["storm", "itachi_astra", "itachi_neon"]:
+				if e.kind not in ["storm", "itachi_astra", "itachi_neon", "itachi_opus"]:
 					play(e.type, 1.05, -2.0)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)

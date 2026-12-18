@@ -30,6 +30,7 @@ func step() -> void:
 		if f.alive and motion[f.id].fire:
 			_fire(f)
 	_close_combat()
+	_genjutsu()
 	_echoes()
 	_projectiles()
 	if grid.level in Maps.ECLIPSE:
@@ -170,6 +171,9 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 	om.berserk = 0
 	om.berserk_lock = 0
 	om.berserk_armor = 0
+	om.genjutsu = 0
+	om.genjutsu_by = -1
+	f.erase("genjutsu")
 	if f.hero == "knight":
 		f.berserk = 0.0
 		f.berserk_lock = 0.0
@@ -211,6 +215,8 @@ func _close_combat() -> void:
 			_release(f, stats)
 		elif m.ult == stats.impact and f.hero == "itachi_neon":
 			_tsukuyomi(f, stats)
+		elif m.ult == stats.impact and f.hero == "itachi_opus":
+			_tsukuyomi_opus(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
 		var campaign: bool = state.mode == "campaign"
@@ -337,6 +343,72 @@ func _tsukuyomi(f: Dictionary, stats: Dictionary) -> void:
 		var near_self := Maps.delta(f.pos, a.pos).length() <= self_radius and grid.clear_line(f.pos, a.pos)
 		if near_swarm or near_self:
 			_sever(a, f)
+
+
+## Itachi · Opus 5.5 · Tsukuyomi Carmesim (Modo Dev). The crimson gaze sweeps a cone
+## along the aim: every rival inside it, in clear sight, not dodging and without a
+## spawn shield, is caught in the genjutsu and frozen for R.GENJUTSU ticks. Arrows in
+## flight inside the cone fall still. In the campaign the gaze strikes monsters
+## at once (they have no input to freeze).
+func _tsukuyomi_opus(f: Dictionary, stats: Dictionary) -> void:
+	var caught: Array = []
+	for target: Dictionary in _targets():
+		if not _targetable(target, f.id) or not _in_gaze(f, target.pos, stats.range):
+			continue
+		if state.mode == "campaign":
+			_hit(target, f.id, "itachi_opus", {})
+			caught.append(target.id)
+			continue
+		var tm: Dictionary = motion[target.id]
+		if _dodging(target) or target.invuln > 0.000001 or tm.get("genjutsu", 0) > 0:
+			continue
+		tm.genjutsu = R.GENJUTSU
+		tm.genjutsu_by = f.id
+		target.genjutsu = R.GENJUTSU * R.DT
+		target.vel = Vector2.ZERO
+		target.charging = false
+		caught.append(target.id)
+	if state.mode != "campaign":
+		for a: Dictionary in state.arrows:
+			if not a.stuck and a.owner != f.id and _in_gaze(f, a.pos, stats.range):
+				_drop(a, 0.0)
+	events.append({"type": "tsukuyomi", "actor": f.id, "pos": f.pos, "dir": f.aim,
+			"kind": "itachi_opus", "radius": stats.range, "targets": caught})
+
+
+func _in_gaze(f: Dictionary, p: Vector2, reach: float) -> bool:
+	var d := Maps.delta(f.pos, p)
+	if d.length_squared() > reach * reach:
+		return false
+	if d.length_squared() > 400.0 and d.normalized().dot(f.aim) < R.TSUKUYOMI_CONE:
+		return false
+	return grid.clear_line(f.pos, p)
+
+
+## Counts every genjutsu down. When it ends the crows strike the caught rival;
+## if the caster fell first, the illusion simply breaks and the rival is free.
+func _genjutsu() -> void:
+	for target: Dictionary in state.fighters:
+		var tm: Dictionary = motion[target.id]
+		if tm.get("genjutsu", 0) <= 0:
+			continue
+		var by: int = tm.get("genjutsu_by", -1)
+		var caster_alive: bool = by >= 0 and by < state.fighters.size() and state.fighters[by].alive
+		tm.genjutsu -= 1
+		target.genjutsu = tm.genjutsu * R.DT
+		if not target.alive:
+			tm.genjutsu = 0
+		elif not caster_alive:
+			tm.genjutsu = 0
+			events.append({"type": "genjutsu_break", "actor": by, "target": target.id, "pos": target.pos,
+					"kind": "itachi_opus"})
+		elif tm.genjutsu == 0:
+			events.append({"type": "crows", "actor": by, "target": target.id, "pos": target.pos,
+					"kind": "itachi_opus"})
+			_hit(target, by, "itachi_opus")
+		if tm.genjutsu <= 0:
+			tm.genjutsu_by = -1
+			target.erase("genjutsu")
 
 
 func _blast(center: Vector2, actor: int, kind: String, radius: float) -> void:

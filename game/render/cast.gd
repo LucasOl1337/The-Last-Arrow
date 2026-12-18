@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1, "itachi_astra": 0, "itachi_neon": 3}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1, "itachi_astra": 0, "itachi_neon": 3, "itachi_opus": 3}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -25,6 +25,7 @@ const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff
 const ACCENTS := {
 	"itachi_astra": Color("ff5871"),
 	"itachi_neon": Color("e63946"),
+	"itachi_opus": Color("e0303c"),
 	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const ECHO := Color("75f5ff")
@@ -45,8 +46,16 @@ const SHADE := Color(0.02, 0.04, 0.07)
 const DASH_TINTS := {
 	"itachi_astra": Color("210f27"),
 	"itachi_neon": Color("c9182b"),
+	"itachi_opus": Color("b3202e"),
 	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
+## Itachi · Opus 5.5's dodge leaves a shadow clone and a flurry of black crow
+## feathers with a crimson rim instead of light motes (Kawarimi dos corvos).
+const CROW_GHOST := Color("16080e")
+const CROW_GHOST_ALPHA := 0.55
+const CROW_FEATHER := Color("120a12")
+const CROW_RIM := Color("8c1424")
+const CROW_EYE := Color("ff3a46")
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
 const STORM_GHOST_STEPS := [4, 14, 24]
@@ -239,6 +248,8 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 		return DevMode.ITACHI_ASTRA.CLIPS
 	if id == "itachi_neon":
 		return DevMode.itachi_neon_clips()
+	if id == "itachi_opus":
+		return DevMode.itachi_opus_clips()
 	return Art.CLIPS[id]
 
 
@@ -251,6 +262,8 @@ static func _texture_for(id: String, action: String, opts: Dictionary) -> Textur
 		return DevMode.itachi_astra_texture()
 	if id == "itachi_neon":
 		return DevMode.itachi_neon_texture()
+	if id == "itachi_opus":
+		return DevMode.itachi_opus_texture()
 	return TEXTURES[id]
 
 
@@ -314,7 +327,7 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
 		"run":
-			key = "walk" if id in ["mizu", "sol", "itachi_neon"] or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
+			key = "walk" if id in ["mizu", "sol", "itachi_neon", "itachi_opus"] or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
 			# Use the authored speed. Multiplying elapsed time by the instantaneous
 			# velocity would skip and reverse frames on every change of direction.
 			var stride: float = R.HEROES[id].run / 172.0
@@ -359,6 +372,9 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			if id == "itachi_neon" and acount >= 4 and t >= 0.14:
 				# Keep full-draw poise alive between frames 2 and 3 while holding aim.
 				frame = 2 + (int((t - 0.14) * 5.0) % 2)
+			elif id == "itachi_opus" and int(t * 22.0) >= acount:
+				# Held kunai keeps breathing between the last two draw poses.
+				frame = acount - 2 + int(t * 4.0) % 2
 			else:
 				frame = mini(acount - 1, int(t * 22.0))
 		"shoot":
@@ -511,6 +527,9 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 	# Filtering belongs to the canvas item, not the last fighter drawn on it.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if not dev_opts.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
 	var fade := Color(1, 1, 1, look.alpha)
+	if f.alive and f.get("genjutsu", 0.0) > 0.0:
+		# Caught in Tsukuyomi: the body turns to the red-and-black of the illusion.
+		fade = Color(1.0, 0.32, 0.36, look.alpha) if floori(_clock * 10.0) % 4 else Color(0.55, 0.1, 0.14, look.alpha)
 	# Archers wear only the 1 px dark edge baked into their sheets, the same for every
 	# player and hero, including new ones. The rim mask stays off: a second edge made
 	# the outline 2 px thick. Players are told apart by the HUD and name tags.
@@ -522,7 +541,9 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			_storm_dash_wake(at, f, t)
 		elif action == "dash" and id == "itachi_neon" and f.alive:
 			_itachi_neon_dash_crows(at, f, t)
-		if action == "ult" and id not in ["mizu", "knight", "itachi_astra", "itachi_neon"]:
+		elif action == "dash" and id == "itachi_opus" and f.alive:
+			_crow_dash_wake(at, f, t)
+		if action == "ult" and id not in ["mizu", "knight", "itachi_astra", "itachi_neon", "itachi_opus"]:
 			_aura(at, f, t, accent)
 		_sprite(look.texture, frame, at, flip, look.fit, rim, fade, angle, f.half.y, look.density)
 		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
@@ -649,7 +670,8 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	while seen.ghosts < ghost_marks.size() and steps >= ghost_marks[seen.ghosts]:
 		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
 				"angle": look.angle, "lift": f.half.y, "hero": f.hero, "fit": look.fit,
-				"texture": look.texture, "density": look.density, "tint": dash_tint(f.hero, look.opts),
+				"texture": look.texture, "density": look.density,
+				"tint": CROW_GHOST if f.hero == "itachi_opus" else dash_tint(f.hero, look.opts),
 				"born": _clock - (age - ghost_marks[seen.ghosts] * R.DT)})
 		seen.ghosts += 1
 	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
@@ -701,6 +723,12 @@ func _emit(centre: Vector2, v: Vector2, dir: Vector2, size: Vector2, born: float
 					"edge": Color("09060d"), "feather": not crimson,
 					"tilt": _rng.randi_range(-1, 1)})
 			continue
+		if hero == "itachi_opus":
+			# Crow feathers drift down slowly and tumble, dark with a crimson rim.
+			drift.y = absf(drift.y) * 0.5 + 18.0 * TEXEL
+			_motes.append({"pos": Maps.wrap_pos(at), "vel": drift, "born": born, "life": life + 10,
+					"size": 3, "tone": CROW_FEATHER, "edge": CROW_RIM, "opus_feather": _rng.randi() % 4})
+			continue
 		var white := _rng.randf() < MOTE_WHITE_SHARE
 		_motes.append({"pos": Maps.wrap_pos(at), "vel": drift, "born": born, "life": life,
 				"size": MOTE_SIZES[_rng.randi() % MOTE_SIZES.size()],
@@ -720,7 +748,7 @@ func _draw_ghosts() -> void:
 
 
 func _ghost_alpha(g: Dictionary) -> float:
-	var start_a := STORM_GHOST_ALPHA if g.hero == "storm" else (0.48 if g.hero == "itachi_neon" else GHOST_ALPHA)
+	var start_a := STORM_GHOST_ALPHA if g.hero == "storm" else (0.48 if g.hero == "itachi_neon" else (CROW_GHOST_ALPHA if g.hero == "itachi_opus" else GHOST_ALPHA))
 	var fade_a := STORM_GHOST_FADE if g.hero in ["storm", "itachi_neon"] else GHOST_FADE
 	return start_a - fade_a * floorf((_clock - g.born) * FPS + 0.001)
 
@@ -812,6 +840,9 @@ func _draw_motes() -> void:
 				draw_set_transform(Vector2.ZERO)
 				continue
 			var corner := _snap(p)
+			if m.has("opus_feather"):
+				_opus_feather(corner, texel, (m.opus_feather + _mote_frame(m) / 6) % 4, m.tone, m.edge)
+				continue
 			if m.get("feather", false):
 				var tilt: int = int(m.get("tilt", 0))
 				var step := maxf(texel, side * 0.55)
@@ -825,6 +856,64 @@ func _draw_motes() -> void:
 
 func _mote_frame(m: Dictionary) -> int:
 	return int((_clock - m.born) * FPS + 0.001)
+
+
+## A pixel crow feather (2x6 texels with a 1-texel rim), in one of four tumbling turns.
+func _opus_feather(at: Vector2, texel: float, turn: int, tone: Color, rim: Color) -> void:
+	var cells: Array = [[[0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [1, 3], [1, 4], [2, 5]],
+			[[0, 0], [1, 0], [1, 1], [2, 1], [3, 1], [3, 2], [4, 2], [5, 3]],
+			[[2, 0], [2, 1], [1, 1], [1, 2], [0, 2], [0, 3], [0, 4], [0, 5]],
+			[[5, 0], [4, 0], [4, 1], [3, 1], [2, 1], [2, 2], [1, 2], [0, 3]]][turn]
+	for c: Array in cells:
+		draw_rect(Rect2(at + Vector2(c[0] - 1, c[1] - 1) * texel, Vector2.ONE * 3.0 * texel), rim)
+	for c: Array in cells:
+		draw_rect(Rect2(at + Vector2(c[0], c[1]) * texel, Vector2.ONE * texel), tone)
+
+
+## Itachi · Opus 5.5's dodge: a dark shadow streak with a crimson edge and crows
+## bursting off the body, drawn behind the silhouette in whole sprite texels.
+func _crow_dash_wake(at: Vector2, f: Dictionary, t: float) -> void:
+	var dir: Vector2 = _headings.get(f.id, {}).get("heading", dash_heading(f))
+	if dir.length_squared() < 0.01:
+		dir = Vector2(f.get("facing", 1), 0)
+	dir = dir.normalized()
+	var side := dir.orthogonal()
+	var center := at - Vector2(0, f.half.y)
+	var fade := clampf(1.0 - t, 0.0, 1.0)
+	var tail := 30.0 + (1.0 - t) * 70.0
+	var tx := _texel
+	for lane in [-1, 0, 1]:
+		var off := float(lane) * 14.0
+		var a := center - dir * 12.0 + side * off
+		var b := a - dir * tail * (1.0 if lane == 0 else 0.7)
+		var steps := int(a.distance_to(b) / (tx * 3.0))
+		for s in steps:
+			var p := _snap(a.lerp(b, float(s) / maxf(1.0, steps)))
+			var w := (3.0 if lane == 0 else 2.0) * tx
+			draw_rect(Rect2(p - Vector2.ONE * w * 0.5, Vector2.ONE * w),
+					Color(CROW_RIM, 0.75 * fade) if s % 3 == 0 else Color(CROW_GHOST, 0.85 * fade))
+	# Three crows peel off the body and fly back, flapping every 4 frames.
+	for i in 3:
+		var phase := clampf(t * 1.4 - i * 0.12, 0.0, 1.0)
+		if phase <= 0.0 or phase >= 1.0:
+			continue
+		var lift := Vector2(0, -26.0 - 22.0 * i) * phase
+		var p := _snap(center - dir * (20.0 + 90.0 * phase) + side * (i - 1) * 18.0 + lift)
+		_opus_crow(p, tx * 2.0, (floori(_clock * 15.0) + i) % 2 == 0, dir.x < 0)
+
+
+## A 9x5 pixel crow (two wing frames) with a red eye, `s` device units per cell.
+func _opus_crow(at: Vector2, s: float, up: bool, left: bool) -> void:
+	var rows: Array = ["k.......k", "kk.....kk", ".kkk.kkk.", "..kkkkk..", "....k...."] if up \
+			else [".........", "...kkkk..", ".kkkkkkk.", "kk.kkk.kk", "k...k...k"]
+	var w: int = rows[0].length()
+	for y in rows.size():
+		for x in w:
+			if rows[y][x] == "k":
+				var cx := (w - 1 - x) if left else x
+				draw_rect(Rect2(at + Vector2(cx - w * 0.5, y - 2) * s, Vector2.ONE * s), CROW_FEATHER)
+	var eye := 5 if not left else w - 6
+	draw_rect(Rect2(at + Vector2(eye - w * 0.5, (2 if up else 1) - 2) * s, Vector2.ONE * s), CROW_EYE)
 
 
 ## A white copy of an atlas with the same shapes, so a modulate paints a flat

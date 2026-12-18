@@ -181,6 +181,11 @@ func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -
 	elif f.hero == "itachi_neon":
 		if d.length() < stats.range + stats.radius * 0.65:
 			return d.normalized()
+	elif f.hero == "itachi_opus":
+		# Tsukuyomi needs the rival inside the gaze cone, in sight and not dodging.
+		if d.length() < stats.range - 20.0 and rival.action != "dash" and rival.invuln <= 0.0 \
+				and rival.get("genjutsu", 0.0) <= 0.0 and grid.clear_line(f.pos, rival.pos):
+			return d.normalized()
 	elif d.length() < stats.range + 12.0:
 		return d.normalized()
 	return Vector2.ZERO
@@ -274,7 +279,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 226.0, "mizu": 290.0, "sol": 275.0, "itachi_astra": 238.0, "itachi_neon": 265.0}.get(f.hero, 260.0) + preferred
+		var stance: float = {"storm": 226.0, "mizu": 290.0, "sol": 275.0, "itachi_astra": 238.0, "itachi_neon": 265.0, "itachi_opus": 285.0}.get(f.hero, 260.0) + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))
