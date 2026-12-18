@@ -148,7 +148,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 			and grid.blocked(f.pos + Vector2(m.wall, 0), Vector2(f.half.x, maxf(4.0, f.half.y - 6.0))):
 		wall_cling = m.wall
 	f.wall = wall_cling
-	if m.ult >= 0 and f.hero == "storm":
+	if m.ult >= 0 and f.hero in ["storm", "itachi_neon"]:
 		f.ult_point = grid.trace(f.pos, f.aim * stats.range)
 	_bow(f, m, stats, input)
 	f.dash_stall = m.dash_stall

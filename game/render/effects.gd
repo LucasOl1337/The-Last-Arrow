@@ -734,11 +734,28 @@ func _arrow(a: Dictionary) -> void:
 	var index := posmod(roundi(angle / TAU * DIRS), DIRS)
 	var source := Rect2(Vector2(index % COLUMNS, index / COLUMNS) * CELL, Vector2(CELL, CELL))
 	var at: Vector2 = a.pos
+	var owner_hero := ""
+	if a.get("owner", -1) >= 0 and a.owner < _state.get("fighters", []).size():
+		owner_hero = _state.fighters[a.owner].hero
 	for shift in _wrap(at, 82.0):
 		var p: Vector2 = at + shift
 		var tip := _cell(p)
 		if a.stuck and a.kind != "normal" and ARROW.has(a.kind):
 			_glint(a, tip, angle)
+		elif motion and not a.stuck and owner_hero == "itachi_neon":
+			# Sleek dark-crimson Uchiha kunai wake & fluttering obsidian/red motes.
+			var axis := Vector2.from_angle(a.angle)
+			var side := axis.orthogonal()
+			var wake_len := minf(48.0, 16.0 + a.age * 240.0)
+			var w0 := p - axis * 12.0
+			var w1 := w0 - axis * wake_len
+			_line(w0, w1, Color("e63946"), 1)
+			_line(w0 + side * 2.5, w1 + side * 1.0, Color("1a0e18"), 2)
+			_line(w0 - side * 2.5, w1 - side * 1.0, Color("7a1220"), 2)
+			for ki in 3:
+				var kf := fposmod(_clock * 14.0 + float(ki) * 0.33 + float(a.id) * 0.19, 1.0)
+				var km := w0 - axis * (wake_len * kf) + side * (sin(kf * TAU + float(ki)) * 4.5)
+				_px(_cell(km), Color("ff5c6a") if ki == 0 else Color("140c16"), 2 if kf < 0.4 else 1, 1)
 		elif motion and not a.stuck and a.kind == "drill":
 			var axis := Vector2.from_angle(a.angle)
 			var turn := floori(_clock * 18.0) % 2
@@ -800,7 +817,9 @@ func _arrow_pixels(key: String, index: int, steps := DIRS) -> Array:
 		return _pixels[id]
 	var colors := _arrow_colors(key)
 	var kind := key.get_slice(":", 0)
-	var shape := _arrow_shape(TAU * index / steps, kind == "bomb", kind == "drill")
+	var hero := key.get_slice(":", 1) if ":" in key else ""
+	var shape := _kunai_shape(TAU * index / steps, kind == "bomb", kind == "drill") if hero == "itachi_neon" \
+			else _arrow_shape(TAU * index / steps, kind == "bomb", kind == "drill")
 	var flat := []
 	var outline := {}
 	for q: Vector2i in shape:
@@ -956,6 +975,17 @@ func arrow_key(a: Dictionary) -> String:
 func _arrow_colors(key: String) -> Array:
 	var parts := key.split(":")
 	var colors: Array = ARROW_COLORS.get(parts[0], ARROW_COLORS.normal).duplicate()
+	if parts.size() > 1 and parts[1] == "itachi_neon":
+		# Itachi · Neon crimson-wrapped obsidian-steel kunai palette.
+		colors[SHAFT_DARK] = Color("5e101c")
+		colors[SHAFT] = Color("c92034")
+		colors[FLETCH_DARK] = Color("7a1222")
+		colors[FLETCH] = Color("ff3b4e")
+		if parts[0] == "normal":
+			colors[HEAD_DARK] = Color("2a2d38")
+			colors[HEAD] = Color("747c8e")
+			colors[TIP] = Color("edf2f7")
+		return colors
 	if parts.size() > 1 and Paint.HERO.has(parts[1]):
 		var fletch: Color = Paint.HERO[parts[1]][3]
 		colors[FLETCH] = fletch
@@ -969,10 +999,12 @@ func _sheet(key: String) -> ImageTexture:
 		return _sheets[key]
 	var colors := _arrow_colors(key)
 	var kind := key.get_slice(":", 0)
+	var hero := key.get_slice(":", 1) if ":" in key else ""
 	var image := Image.create(CELL * COLUMNS, CELL * DIRS / COLUMNS, false, Image.FORMAT_RGBA8)
 	for i in DIRS:
 		var origin := Vector2i(i % COLUMNS, i / COLUMNS) * CELL + Vector2i(HALF_CELL, HALF_CELL)
-		var shape := _arrow_shape(TAU * i / DIRS, kind == "bomb", kind == "drill")
+		var shape := _kunai_shape(TAU * i / DIRS, kind == "bomb", kind == "drill") if hero == "itachi_neon" \
+				else _arrow_shape(TAU * i / DIRS, kind == "bomb", kind == "drill")
 		for q: Vector2i in shape:
 			for side in SIDES:
 				if not shape.has(q + side):
@@ -1060,6 +1092,71 @@ static func _arrow_shape(angle: float, bomb: bool, drill := false) -> Dictionary
 				cells[q] = HEAD
 		cells[Vector2i.ZERO] = TIP
 
+	return cells
+
+
+## Pixel-art ninja Kunai for Itachi · Neon: diamond obsidian-steel double blade,
+## crimson cloth-wrapped handle, hollow pommel ring, and fluttering crimson ribbon.
+static func _kunai_shape(angle: float, bomb: bool, drill := false) -> Dictionary:
+	var d := Vector2.from_angle(angle)
+	var n := d.orthogonal()
+	var at := func(along: float, side: float) -> Vector2i:
+		return Vector2i((d * along + n * side).round())
+	var cells := {}
+	var facing := -1.0 if n.dot(LIGHT) < 0.0 else 1.0
+	# Wide diamond/leaf kunai blade (0 to -11 px)
+	var blade := PackedVector2Array([
+		Vector2(0.8, 0.0),
+		Vector2(-6.5, -3.5),
+		Vector2(-10.8, -1.6),
+		Vector2(-11.4, 0.0),
+		Vector2(-10.8, 1.6),
+		Vector2(-6.5, 3.5),
+	])
+	for q in _fill(blade, d, n):
+		var across := Vector2(q).dot(n) * facing
+		if across >= 1.1:
+			cells[q] = TIP
+		elif across <= -0.9:
+			cells[q] = HEAD_DARK
+		else:
+			cells[q] = HEAD
+	# Razor central spine & bright tip
+	cells[Vector2i.ZERO] = TIP
+	cells[at.call(-1.0, 0.0)] = TIP
+	if drill:
+		for i in [3, 6, 9]:
+			for q in _line_cells(at.call(-i, -2.5), at.call(-i - 1.5, 2.5)):
+				cells[q] = TIP
+	# Compact crimson cloth-wrapped handle (-11 to -16 px)
+	for q in _line_cells(at.call(-11.0, 0.0), at.call(-16.0, 0.0)):
+		cells[q] = SHAFT
+		var under: Vector2i = at.call(Vector2(q).dot(d), -facing * 1.0)
+		if not cells.has(under):
+			cells[under] = SHAFT_DARK
+	if bomb:
+		# Paper-bomb explosive talisman wrapped around the kunai grip.
+		var tag := PackedVector2Array([
+			Vector2(-10.5, -2.6), Vector2(-15.5, -2.6),
+			Vector2(-15.5, 2.6), Vector2(-10.5, 2.6),
+		])
+		for q in _fill(tag, d, n):
+			cells[q] = TIP if absf(Vector2(q).dot(n)) < 0.9 else HEAD
+	# Hollow circular pommel ring centered at -18.5 px
+	var ring_c := d * -18.2
+	for y in range(-23, 24):
+		for x in range(-23, 24):
+			var dist := (Vector2(x, y) - ring_c).length()
+			if dist >= 1.45 and dist <= 2.75:
+				var q := Vector2i(x, y)
+				cells[q] = HEAD if Vector2(x, y).dot(n) * facing >= 0.0 else HEAD_DARK
+	# Trailing crimson ribbon tied to the pommel ring (-20 to -24 px)
+	var ribbon := PackedVector2Array([
+		Vector2(-19.5, -0.6), Vector2(-24.0, -2.4),
+		Vector2(-22.8, 0.5), Vector2(-24.2, 2.2), Vector2(-19.5, 0.8),
+	])
+	for q in _fill(ribbon, d, n):
+		cells[q] = FLETCH if Vector2(q).dot(n) * facing >= 0.0 else FLETCH_DARK
 	return cells
 
 
@@ -1288,6 +1385,33 @@ func _telegraph(f: Dictionary) -> void:
 				var q := _cell(p + Vector2.from_angle(ka) * kr)
 				_px(q - Vector2i(1, 0), deep, 3, 2)
 				_px(q, Paint.PALE if k % 2 == 0 else light, 2, 2)
+			continue
+		if f.hero == "itachi_neon":
+			# Tsukuyomi · Corvos telegraph: crimson Mangekyo eclipse ring + converging crows at ult_point.
+			var focus: Vector2 = f.get("ult_point", f.pos)
+			var c_red := Color("e63946")
+			var c_hi := Color("ff7582")
+			var c_dark := Color("0d0712")
+			for fshift in _wrap(focus, stats.radius + 24.0):
+				var fp: Vector2 = focus + fshift
+				var moon_r := (18.0 + 34.0 * fraction)
+				_ring(fp, moon_r, 2, c_red, 0.0, PI, 12, fraction * 2.4)
+				_ring(fp, moon_r * 0.45, 1, c_hi, 0.0, PI)
+				# Three Mangekyo pinwheel spokes spinning inward
+				for sp in 3:
+					var sa := sp * TAU / 3.0 + fraction * 3.8
+					_line(fp + Vector2.from_angle(sa) * 6.0, fp + Vector2.from_angle(sa) * moon_r, c_red)
+				# Converging black crow silhouettes sweeping toward Tsukuyomi focus
+				for ci in 6:
+					var ca := ci * TAU / 6.0 - fraction * 2.2
+					var cr: float = stats.radius * (1.0 - fraction * 0.72)
+					var cp := _cell(fp + Vector2.from_angle(ca) * cr)
+					_px(cp - Vector2i(2, 0), c_dark, 5, 2)
+					_px(cp - Vector2i(4, 1), c_dark, 3, 1)
+					_px(cp + Vector2i(2, -1), c_dark, 3, 1)
+					_px(cp, c_red, 1, 1)
+			# Sharingan eye-flare glint at Itachi's own position
+			_spark(p + Vector2(float(f.facing) * 4.0, -14.0), c_red, 3 + floori(fraction * 5.0), Color.WHITE)
 			continue
 		# Fallback crisp angular charge cross for any other future hero (no flat circle).
 		var size := 4 + floori(fraction * 10.0)
@@ -1518,6 +1642,71 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 							_line(gp + gd * 4.0, gp - gd * 8.0 + gn * span, _tone(c_hi, fade))
 							_line(gp + gd * 4.0, gp - gd * 8.0 - gn * span, _tone(c_hi, fade))
 					continue
+				if kind == "itachi_neon":
+					# Tsukuyomi · Corvos detonation: Blood-Crimson Eclipse Moon + Mangekyo Sharingan
+					# pinwheel + swirling tempest of pixel-art black crows + organic Amaterasu flames!
+					var c_void := Color("0a060e")
+					var c_deep := Color("6e0d1d")
+					var c_red := Color("e63946")
+					var c_bright := Color("ff808c")
+					var moon_r := size * (0.28 + 0.52 * k)
+					if flash:
+						_disc(q, size * 0.42, c_red, HALF)
+						_spark(q, c_bright, 16, Color.WHITE)
+					# Blood-crimson Tsukuyomi moon halo + rotating 3-blade Mangekyo geometry
+					if fade > 0.16:
+						_disc(q, moon_r * 0.62, c_deep, QUARTER if fade > 0.45 else SPARSE)
+						_ring(q, moon_r, 3 if fade > 0.55 else 2, _tone(c_red, fade))
+						_ring(q, moon_r + 3.0 * U, 1, c_void)
+						_ring(q, moon_r * 0.42, 2, c_void)
+						_ring(q, moon_r * 0.44, 1, _tone(c_bright, fade))
+						for sp in 3:
+							var sa := sp * TAU / 3.0 + t * 4.2
+							var sd := Vector2.from_angle(sa)
+							var sn := sd.orthogonal()
+							_beam(q + sd * (moon_r * 0.18), q + sd * (moon_r * 0.94) + sn * (moon_r * 0.22), 2, c_void)
+							_line(q + sd * (moon_r * 0.18), q + sd * (moon_r * 0.94) + sn * (moon_r * 0.22), _tone(c_red, fade))
+					# Swirling flock of 10 crisp pixel-art black crows bursting across the blast radius!
+					var flap := floori(_clock * 20.0) % 2
+					var crow_n := 10 if motion else 6
+					for ci in crow_n:
+						var ca := ci * TAU / float(crow_n) + t * 2.9 + _noise(ci * 17) * 0.4
+						var cr := size * (0.24 + 0.78 * k) * (0.72 + 0.34 * _noise(ci * 29))
+						var cp := _cell(q + Vector2.from_angle(ca) * cr)
+						var wy := -2 if ((flap + ci) % 2 == 0) else 2
+						_px(cp - Vector2i(2, 0), c_void, 5, 2)
+						_px(cp - Vector2i(5, wy), c_void, 4, 2)
+						_px(cp + Vector2i(2, wy), c_void, 4, 2)
+						_px(cp - Vector2i(1, 0), Color("2c2238"), 2, 1)
+						if fade > 0.35:
+							_px(cp + Vector2i(1, -1), c_bright if ci % 2 == 0 else c_red, 1, 1)
+					# Organic stepped Amaterasu flame tongues licking around the Mangekyo moon + rising embers
+					var flame_n := 8 if motion else 5
+					for fi in flame_n:
+						var fa := lerpf(-0.18, PI + 0.18, float(fi) / float(maxi(1, flame_n - 1)))
+						var arc_r := moon_r * (0.84 + 0.22 * _noise(fi * 19 + 3))
+						var rise_y := k * (14.0 + 22.0 * _noise(fi * 13 + bolt_seed))
+						var sway_x := sin(_clock * 15.0 + float(fi) * 1.9 + t * 6.0) * 4.5
+						var fbase := _cell(q + Vector2(cos(fa) * arc_r + sway_x, sin(fa) * arc_r * 0.72 - rise_y))
+						var tiers := maxi(3, roundi((4.5 + 2.5 * _noise(fi * 11)) * fade))
+						var lean := -1 if ((fi + bolt_seed) % 2 == 0) else 1
+						for ti in tiers:
+							var frac := float(ti) / float(tiers)
+							var w_out := maxi(1, roundi(lerpf(6.0, 1.0, frac)))
+							var drift_x := roundi(sin(frac * PI + float(fi) * 1.3 + _clock * 12.0) * 1.6) + (lean if ti >= tiers - 2 else 0)
+							var row_y := fbase.y - ti * 2
+							var left_x := fbase.x - (w_out / 2) + drift_x
+							_px(Vector2i(left_x, row_y), c_void, w_out, 2)
+							if w_out >= 3:
+								var w_in := w_out - 2
+								_px(Vector2i(left_x + 1, row_y), _tone(c_red, fade) if ti > 0 else c_deep, w_in, 2)
+							if fade > 0.42 and ti >= 1 and ti <= tiers - 2 and w_out >= 4:
+								_px(Vector2i(left_x + 2, row_y), c_bright, maxi(1, w_out - 4), 1)
+						# Detached glowing ember curling above each flame tip
+						if fade > 0.25:
+							var ember := fbase + Vector2i(lean * 2 + roundi(sway_x * 0.4), -tiers * 2 - 2 - (fi % 3))
+							_px(ember, c_bright if fi % 2 == 0 else _tone(c_red, fade), 1 if fade < 0.6 else 2, 1)
+					continue
 				# Non-storm explosions & kills: sharp starburst + kinetic rays (NO flat rings!).
 				if flash:
 					_spark(q, Paint.PALE, 14 if e.type == "kill" else 10, Color.WHITE)
@@ -1611,6 +1800,26 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 						var mp := origin + sdir * (sweep * (0.25 + 0.80 * mf * k)) + sside * ml
 						_px(_cell(mp), Paint.PALE if m % 3 == 0 else _tone(c_bolt, fade), 2 if fade > 0.5 else 1, 2 if fade > 0.5 else 1)
 				return
+			if e.get("kind") == "itachi_neon":
+				# Crimson shinobi tanto crescent slash + fluttering black crow feathers.
+				var idir: Vector2 = e.dir.normalized() if not e.dir.is_zero_approx() else Vector2.RIGHT
+				var ia: float = idir.angle()
+				var ir := sweep * (0.72 + k * 0.28)
+				var c_void := Color("0d0712")
+				var c_red := Color("e63946")
+				var c_edge := Color("ffd6da")
+				for shift in _wrap(p, sweep + 18.0):
+					var origin := p + shift
+					_ring(origin, ir + 2.0 * U, 3 + roundi(3.0 * fade), c_void, ia + t * 0.45, 0.96 - t * 0.45)
+					_ring(origin, ir, 2 + roundi(3.0 * fade), _tone(c_red, fade), ia + t * 0.45, 0.90 - t * 0.45)
+					if fade > 0.45:
+						_ring(origin, ir - 1.5 * U, 2, c_edge, ia + t * 0.45, 0.64 - t * 0.35)
+					for fi in 4:
+						var fa := ia + (float(fi) - 1.5) * 0.48 + t * 0.6
+						var fp := _cell(origin + Vector2.from_angle(fa) * (ir + 6.0 + k * 14.0))
+						_px(fp - Vector2i(1, 0), c_void, 4, 2)
+						_px(fp, c_red if fi % 2 == 0 else Color("2f263c"), 2, 1)
+				return
 			var a: float = e.dir.angle()
 			var mc := c
 			var r := sweep * (.73 + k * .27)
@@ -1666,6 +1875,8 @@ func _effect(e: Dictionary, t: float, age: float) -> void:
 				_spark(p, Paint.PALE, 6, Color.WHITE)
 		"impact":
 			size = 26.0
+			if e.actor >= 0 and e.actor < _state.get("fighters", []).size() and _state.fighters[e.actor].hero == "itachi_neon":
+				c = Color("e63946")
 			if flash:
 				_spark(p, c.lerp(Paint.PALE, .5), 3)
 		_: size = 26.0

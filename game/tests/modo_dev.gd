@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_roster_isolation()
 	_test_dev_assets_present()
 	_test_itachi_astra()
+	_test_itachi_neon()
 	_test_animation_anti_teleport()
 	_test_eclipse_rotation()
 	_test_eclipse_switch()
@@ -36,8 +37,8 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem sol")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 8 personagens")
+	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, itachi nem sol")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 9 personagens")
 	for removed: String in ["kaisa", "guts_rig2d", "guts", "vyra", "ferro", "breu", "regente"]:
 		_check(removed not in DevMode.DEV_ROSTER and removed not in DevMode.KNIGHT_PIPELINES, "Removido do jogo: " + removed)
 	for id in DevMode.KNIGHT_PIPELINES:
@@ -141,6 +142,47 @@ func _test_dev_assets_present() -> void:
 	_check(Main.Cast._pose(fs, "melee", 0.5, false, sol_clips) == sol_clips.melee[2], "Sol melee anima")
 	_check(Main.Cast._pose(fs, "death", 0.9, false, sol_clips) == sol_clips.death[3], "Sol death termina no chão")
 	_check(Main.Cast._pose(fs, "ult", 0.5, false, sol_clips) in sol_clips.aim, "Sol ult faz fallback limpo para aim")
+	# Itachi · Neon isolado em game/dev/itachi_neon/ com 23 clipes HD 2.0x + retrato + SFX próprios.
+	var it_tex := DevMode.itachi_neon_texture()
+	var it_clips := DevMode.itachi_neon_clips()
+	var it_port := DevMode.itachi_neon_portrait()
+	_check(it_tex != null and it_tex.get_width() >= 256 and it_tex.get_height() >= 256, "Atlas do Itachi · Neon carregado")
+	_check(it_port != null and it_port.get_size() == Vector2(384, 225), "Retrato do Itachi · Neon 384×225")
+	_check(DevMode.label("itachi_neon") == "Itachi · Neon" and DevMode.base_hero("itachi_neon") == "itachi_neon", "Identidade independente do Itachi · Neon")
+	_check("itachi_neon" not in DevMode.KNIGHT_PIPELINES, "Itachi · Neon não herda KNIGHT_PIPELINES")
+	_check(Main.Cast.ACCENTS.get("itachi_neon") == Color("e63946") and Main.Cast.DASH_TINTS.get("itachi_neon") == Color("c9182b"), "Paleta carmesim própria do Itachi · Neon")
+	_check(Main.Menu.HERO["itachi_neon"][0] == "Itachi · Neon" and Main.Menu.HERO["itachi_neon"][1] == "Tsukuyomi · Corvos", "Card com Ultimate própria Tsukuyomi · Corvos")
+	var it_expected := {
+		"idle": 8, "walk": 8, "jump": 4, "fall": 4, "land": 4, "crouch": 4, "wall": 4,
+		"dash": 4, "air_dash": 4, "melee": 4, "air_melee": 4, "death": 4,
+		"aim": 4, "shoot": 4, "aim_high": 4, "shoot_high": 4, "aim_up": 4, "shoot_up": 4,
+		"aim_low": 4, "shoot_low": 4, "aim_down": 4, "shoot_down": 4, "ult": 8,
+	}
+	for clip_name: String in it_expected:
+		_check(it_clips.has(clip_name) and it_clips[clip_name].size() == it_expected[clip_name], "Clipe Itachi Neon %s (%d quadros)" % [clip_name, it_expected[clip_name]])
+		for fr: Array in it_clips[clip_name]:
+			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= it_tex.get_width() and fr[1] + fr[3] <= it_tex.get_height() / 2, "Recorte Itachi Neon/%s dentro da metade superior" % clip_name)
+	var fi := {"hero": "itachi_neon", "aim": Vector2.RIGHT, "vel": Vector2(450.0, 0.0), "facing": 1, "grounded": true}
+	_check(Main.Cast._pose(fi, "idle", 0.0, false, it_clips) == it_clips.idle[0], "Itachi Neon idle[0]")
+	_check(Main.Cast._pose(fi, "run", 0.15, false, it_clips) in it_clips.walk, "Itachi Neon run anima walk (8 quadros)")
+	for elev_pair: Array in [
+		[Vector2(1, 0), "aim", "shoot"],
+		[Vector2(1, -1).normalized(), "aim_high", "shoot_high"],
+		[Vector2(0, -1), "aim_up", "shoot_up"],
+		[Vector2(1, 1).normalized(), "aim_low", "shoot_low"],
+		[Vector2(0, 1), "aim_down", "shoot_down"],
+	]:
+		fi.aim = elev_pair[0]
+		_check(Main.Cast._pose(fi, "aim", 0.0, false, it_clips) == it_clips[elev_pair[1]][0], "Itachi Neon " + elev_pair[1] + "[0]")
+		_check(Main.Cast._pose(fi, "aim", 0.25, false, it_clips) in [it_clips[elev_pair[1]][2], it_clips[elev_pair[1]][3]], "Itachi Neon " + elev_pair[1] + " anima sem congelar")
+		_check(Main.Cast._pose(fi, "shoot", 0.5, false, it_clips) == it_clips[elev_pair[2]][2], "Itachi Neon " + elev_pair[2] + " anima")
+	fi.aim = Vector2.RIGHT
+	fi.grounded = true
+	_check(Main.Cast._pose(fi, "melee", 0.0, false, it_clips) == it_clips.melee[0], "Itachi Neon melee impacto no quadro 0")
+	fi.grounded = false
+	_check(Main.Cast._pose(fi, "melee", 0.0, false, it_clips) == it_clips.air_melee[0], "Itachi Neon air_melee impacto no quadro 0")
+	_check(Main.Cast._pose(fi, "dash", 0.5, false, it_clips) == it_clips.air_dash[2], "Itachi Neon air_dash no ar")
+	_check(Main.Cast._pose(fi, "ult", 0.5, false, it_clips) in it_clips.ult, "Itachi Neon ult anima Tsukuyomi · Corvos")
 
 
 static func _frame_centroid(image: Image, frame: Array, density: float) -> Vector2:
@@ -206,6 +248,18 @@ func _test_animation_anti_teleport() -> void:
 		for i in pts.size():
 			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
 		_check(max_jump <= 7.5, "Anti-teleporte Dev sol/%s (salto %.1fu <= 7.5u)" % [cname, max_jump])
+	# Verify Itachi · Neon idle and 8-frame walk stay anchored cleanly without teleporting.
+	var it_img := DevMode.itachi_neon_texture().get_image()
+	var it_clips := DevMode.itachi_neon_clips()
+	for cname: String in ["idle", "walk"]:
+		var seq: Array = it_clips[cname]
+		var pts: Array[Vector2] = []
+		for fr: Array in seq:
+			pts.append(_frame_centroid(it_img, fr, 2.0))
+		var max_jump := 0.0
+		for i in pts.size():
+			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
+		_check(max_jump <= 7.5, "Anti-teleporte Dev itachi_neon/%s (salto %.1fu <= 7.5u)" % [cname, max_jump])
 	_test_animation_scale_consistency()
 
 
@@ -314,6 +368,60 @@ func _test_itachi_astra() -> void:
 	_check(sim.state.fighters[1].alive, "Primeira onda respeita alcance")
 	sim.step([])
 	_check(not sim.state.fighters[1].alive and sim.state.fighters[0].kills == 1, "Segunda onda elimina o rival")
+
+
+func _test_itachi_neon() -> void:
+	var sim := Arena.new()
+	sim.setup({"humans": 2, "bots": 0, "characters": ["itachi_neon", "mizu"], "map": "eclipse_1", "mode": "versus", "seed": 11})
+	for _i in R.COUNTDOWN + 2:
+		sim.step([{}, {}])
+	var it: Dictionary = sim.state.fighters[0]
+	var rival: Dictionary = sim.state.fighters[1]
+	_check(it.hero == "itachi_neon" and it.alive, "Itachi · Neon inicia vivo na arena")
+	# Place face to face on solid floor (eclipse_1 platform y=300) within Tsukuyomi · Corvos range.
+	it.pos = Vector2(560, 300 - it.half.y)
+	it.vel = Vector2.ZERO
+	it.grounded = true
+	it.invuln = 0.0
+	it.ammo = ["normal"]
+	rival.pos = Vector2(760, 300 - rival.half.y)
+	rival.vel = Vector2.ZERO
+	rival.grounded = true
+	rival.invuln = 0.0
+	# Enemy arrow incoming toward Itachi; Tsukuyomi should sever it and eliminate rival.
+	sim.state.arrows.append({
+		"id": 777, "owner": 1, "kind": "normal", "pos": Vector2(720, 300 - it.half.y),
+		"vel": Vector2(-120, 0), "angle": PI, "age": 0.1, "stuck": false,
+		"spent": false, "hits": 0, "last_open": Vector2(720, 300 - it.half.y),
+	})
+	var saw_ult_ev := false
+	var saw_exp_ev := false
+	sim.step([{"ult": true, "aim": Vector2.RIGHT}, {}])
+	for ev in sim.events:
+		if ev.type == "ult" and ev.kind == "itachi_neon":
+			saw_ult_ev = true
+	for _i in R.HEROES.itachi_neon.impact + 2:
+		sim.step([{}, {}])
+		for ev in sim.events:
+			if ev.type == "explosion" and ev.kind == "itachi_neon":
+				saw_exp_ev = true
+	_check(saw_ult_ev and saw_exp_ev, "Tsukuyomi · Corvos emite eventos ult e explosion próprios (kind=itachi_neon)")
+	_check(not rival.alive, "Tsukuyomi · Corvos elimina rival dentro da tempestade de corvos")
+	_check(it.ammo.size() == 2, "Tsukuyomi · Corvos restaura +1 kunai quando abaixo de 3")
+	var severed := false
+	for a: Dictionary in sim.state.arrows:
+		if a.id == 777 and a.stuck:
+			severed = true
+	_check(severed, "Tsukuyomi · Corvos destrói/derruba projétil inimigo no raio")
+	# Verify dedicated kunai projectile sheet & dedicated Itachi · Neon SFX banks.
+	var fx := Main.Effects.new()
+	fx._state = sim.state
+	var kunai_pixels := fx._arrow_pixels("normal:itachi_neon", 0, 64)
+	var arrow_pixels := fx._arrow_pixels("normal:mizu", 0, 64)
+	_check(not kunai_pixels.is_empty() and kunai_pixels != arrow_pixels, "Projétil do Itachi · Neon renderiza kunai próprio (distinto de flecha)")
+	fx.free()
+	for cue: String in ["itachi_neon_shoot", "itachi_neon_dash", "itachi_neon_melee", "itachi_neon_ult"]:
+		_check(Main.Mixer.DEV_HERO_BANKS.has(cue) and Main.Mixer.DEV_HERO_BANKS[cue].size() == 2, "Banco SFX estéreo próprio do Itachi · Neon: " + cue)
 
 
 func _test_eclipse_rotation() -> void:
@@ -477,6 +585,7 @@ func _test_knight_berserk_and_armor() -> void:
 func _test_modo_dev_flow() -> void:
 	var app := Main.new()
 	root.add_child(app)
+	app.set_process_input(false)
 	await process_frame
 	app.menu.set_process(false)
 	await process_frame
@@ -624,7 +733,7 @@ func _test_modo_dev_flow() -> void:
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
 	_check(app.audio.dev_sfx_kit() == "atual", "Voltar ao título restaura o kit oficial de áudio")
 	_check(app.menu.config.characters == Main.Menu.DEFAULT_MATCH.characters and app.hud.dev_opts.is_empty(), "Elenco oficial intacto")
-	_check("knight" not in app.menu.config.characters and "sol" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check("knight" not in app.menu.config.characters and "sol" not in app.menu.config.characters and "itachi_astra" not in app.menu.config.characters and "itachi_neon" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

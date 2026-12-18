@@ -194,6 +194,15 @@ func _voice_policy(audio: Mixer) -> void:
 		var slot := audio._next
 		audio.record([{"type":action, "actor":1, "kind":"normal"}], dev_view)
 		_check(audio.is_cue(audio._pool[slot].stream, "itachi_astra_" + action), "Som exclusivo: " + action)
+	# Distinct stereo cues for Itachi · Neon (kunai throw + crow dash + tanto melee + Tsukuyomi ult).
+	dev_view.fighters[1].hero = "itachi_neon"
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	for action in ["shoot", "dash", "melee", "ult"]:
+		var slot := audio._next
+		audio.record([{"type":action, "actor":1, "kind":"normal"}], dev_view)
+		_check(audio.is_cue(audio._pool[slot].stream, "itachi_neon_" + action), "Som exclusivo Itachi · Neon: " + action)
 	# Chest spawn emits no sound in versus (visual/sim event only), while chest_open still plays.
 	for p in audio._pool:
 		p.stop()

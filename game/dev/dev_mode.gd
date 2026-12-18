@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "itachi_astra", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"]
+const DEV_ROSTER := ["mizu", "storm", "itachi_astra", "itachi_neon", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
@@ -44,6 +44,7 @@ const GUTS_VID2SPR := preload("res://dev/cast/guts_vid2spr_atlas.gd").CLIPS
 const GUTS_DOTOMATA := preload("res://dev/cast/guts_dotomata_atlas.gd").CLIPS
 const GUTS_3D2D := preload("res://dev/cast/guts_3d2d_atlas.gd").CLIPS
 const ITACHI_ASTRA := preload("res://dev/itachi_astra/atlas.gd")
+const ITACHI_NEON_CLIPS := preload("res://dev/itachi_neon/atlas.gd").CLIPS
 const SOL_CLIPS := preload("res://dev/sol/atlas.gd").CLIPS
 static var _images := {}
 
@@ -53,7 +54,7 @@ static func base_hero(id: String) -> String:
 	return id
 
 static func label(id: String) -> String:
-	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "sol":"Sol", "itachi_astra":"Itachi · GPT 6.3 Astra"}.get(id, id))
+	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "sol":"Sol", "itachi_astra":"Itachi · GPT 6.3 Astra", "itachi_neon":"Itachi · Neon"}.get(id, id))
 
 static func sfx_label(kit_id: String) -> String:
 	return SFX_LABELS.get(kit_id, SFX_LABELS["atual"])
@@ -158,6 +159,18 @@ static func itachi_astra_texture() -> Texture2D:
 
 static func itachi_astra_portrait() -> Texture2D:
 	return _image("res://dev/itachi_astra/ui/itachi.png")
+
+
+static func itachi_neon_texture() -> Texture2D:
+	return _image("res://dev/itachi_neon/cast.png")
+
+
+static func itachi_neon_clips() -> Dictionary:
+	return ITACHI_NEON_CLIPS
+
+
+static func itachi_neon_portrait() -> Texture2D:
+	return _image("res://dev/itachi_neon/ui/itachi.png")
 
 
 static func sol_texture() -> Texture2D:

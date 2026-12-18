@@ -778,6 +778,7 @@ func _archers() -> void:
 				tex = DevMode.portrait(opts)
 				src = Rect2(0, 42, 640, 376)
 			"itachi_astra": tex = DevMode.itachi_astra_portrait()
+			"itachi_neon": tex = DevMode.itachi_neon_portrait()
 			"sol": tex = DevMode.sol_portrait()
 			_:
 				tex = SPLASH[hero]
@@ -798,6 +799,8 @@ func _archers() -> void:
 				hero_hint = HERO[hero][2]
 		else:
 			write(DevMode.label(pick), cx, r.position.y + 83, name_color, 1, CENTER)
+			if hero == "itachi_neon" and hot and status.is_empty():
+				hero_hint = HERO[hero][2]
 		write(HERO[hero][1], cx, r.position.y + 93, Color(sub_color, .72) if optional_seat and not hot else sub_color, 1, CENTER)
 		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 96, r.size.x - 12, 44), optional_seat and not hot)
 		# Status badge at the bottom of the column.

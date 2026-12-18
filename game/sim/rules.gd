@@ -180,6 +180,13 @@ const HEROES := {
 		"shot": 22, "melee": 25, "melee_cd": 0.38, "reach": 79.0,
 		"ult": 64, "impact": 17, "radius": 79.0, "range": 336.0,
 	},
+	## Isolated Modo Dev hero (Itachi · Neon): lethal shinobi prodigy with rapid
+	## kunai cadence, Crow Shunshin dash, crimson tanto slash, and Tsukuyomi · Corvos.
+	"itachi_neon": {
+		"run": 450.0, "jump": 1175.0, "gravity": 3900.0, "dash": 1060.0, "inherit": 0.85,
+		"shot": 15, "melee": 20, "melee_cd": 0.32, "reach": 84.0,
+		"ult": 48, "impact": 18, "radius": 145.0, "range": 210.0,
+	},
 	## Isolated Modo Dev hero (Sol · Eclipse Dourado): agile/balanced solar archer
 	## with full basic animation clips (powers/ult pending design approval).
 	"sol": {

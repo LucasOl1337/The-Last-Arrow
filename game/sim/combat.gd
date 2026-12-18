@@ -209,6 +209,8 @@ func _close_combat() -> void:
 			_revoada(f, m, stats)
 		elif m.ult == stats.impact and f.hero == "storm":
 			_release(f, stats)
+		elif m.ult == stats.impact and f.hero == "itachi_neon":
+			_tsukuyomi(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
 		var campaign: bool = state.mode == "campaign"
@@ -302,6 +304,38 @@ func _release(f: Dictionary, stats: Dictionary) -> void:
 		return
 	for a: Dictionary in state.arrows:
 		if not a.stuck and a.owner != f.id and Maps.delta(f.pos, a.pos).length() <= stats.radius and grid.clear_line(f.pos, a.pos):
+			_sever(a, f)
+
+
+func _tsukuyomi(f: Dictionary, stats: Dictionary) -> void:
+	# Itachi · Neon — Tsukuyomi · Corvos:
+	# Projects a blood-crimson Tsukuyomi moon & crow swarm at f.ult_point (plus a
+	# 105 u close-range genjutsu burst around Itachi), eliminating rivals in sight,
+	# shredding enemy projectiles into black feathers, and restoring +1 kunai (up to 3).
+	var focus: Vector2 = f.get("ult_point", f.pos)
+	var self_radius := 105.0
+	var swarm_radius: float = stats.radius
+	events.append({
+		"type": "explosion", "pos": focus, "origin": f.pos, "dir": f.aim,
+		"actor": f.id, "kind": "itachi_neon", "radius": swarm_radius,
+	})
+	for target: Dictionary in _targets():
+		if not _targetable(target, f.id):
+			continue
+		var in_swarm := Maps.delta(focus, target.pos).length_squared() <= swarm_radius * swarm_radius and grid.clear_line(focus, target.pos)
+		var in_self := Maps.delta(f.pos, target.pos).length_squared() <= self_radius * self_radius and grid.clear_line(f.pos, target.pos)
+		if in_swarm or in_self:
+			_hit(target, f.id, "itachi_neon")
+	if f.ammo.size() < 3:
+		_give(f, "normal")
+	if state.mode == "campaign":
+		return
+	for a: Dictionary in state.arrows:
+		if a.stuck or a.owner == f.id:
+			continue
+		var near_swarm := Maps.delta(focus, a.pos).length() <= swarm_radius and grid.clear_line(focus, a.pos)
+		var near_self := Maps.delta(f.pos, a.pos).length() <= self_radius and grid.clear_line(f.pos, a.pos)
+		if near_swarm or near_self:
 			_sever(a, f)
 
 

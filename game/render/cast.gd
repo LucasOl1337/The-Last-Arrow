@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1, "itachi_astra": 0}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1, "itachi_astra": 0, "itachi_neon": 3}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -24,6 +24,7 @@ const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
 	"itachi_astra": Color("ff5871"),
+	"itachi_neon": Color("e63946"),
 	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const ECHO := Color("75f5ff")
@@ -43,6 +44,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
 	"itachi_astra": Color("210f27"),
+	"itachi_neon": Color("c9182b"),
 	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const FPS := 60.0
@@ -121,7 +123,7 @@ func reset() -> void:
 func present(state: Dictionary, clock: float) -> void:
 	if not dev_opts.is_empty():
 		for f: Dictionary in state.fighters:
-			if f.hero not in ["knight", "itachi_astra"]:
+			if f.hero not in ["knight", "itachi_astra", "itachi_neon"]:
 				continue
 			if f.alive and f.grounded and _airborne.get(f.id, false) and f.action == "idle":
 				_landed[f.id] = clock
@@ -235,6 +237,8 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 		return DevMode.sol_clips()
 	if id == "itachi_astra":
 		return DevMode.ITACHI_ASTRA.CLIPS
+	if id == "itachi_neon":
+		return DevMode.itachi_neon_clips()
 	return Art.CLIPS[id]
 
 
@@ -245,6 +249,8 @@ static func _texture_for(id: String, action: String, opts: Dictionary) -> Textur
 		return DevMode.sol_texture()
 	if id == "itachi_astra":
 		return DevMode.itachi_astra_texture()
+	if id == "itachi_neon":
+		return DevMode.itachi_neon_texture()
 	return TEXTURES[id]
 
 
@@ -308,11 +314,17 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
 		"run":
-			key = "walk" if id in ["mizu", "sol"] or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
+			key = "walk" if id in ["mizu", "sol", "itachi_neon"] or (id == "storm" and absf(f.vel.x) < 200.0) else "running"
 			# Use the authored speed. Multiplying elapsed time by the instantaneous
 			# velocity would skip and reverse frames on every change of direction.
 			var stride: float = R.HEROES[id].run / 172.0
 			frame = int(t * stride * clips[key].size()) % clips[key].size()
+		"land":
+			if clips.has("land"):
+				frame = mini(clips.land.size() - 1, int(t * 28.0))
+			else:
+				key = "idle"
+				frame = 0
 		"jump", "fall":
 			if clips.has("fall"):
 				frame = mini(clips[key].size() - 1, int(t * 17.0))
@@ -343,7 +355,12 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			var elev: String = aim_key + ELEVATION[2 + roundi(atan2(aim_dir.y, absf(aim_dir.x)) / (PI * .25))]
 			if clips.has(elev):
 				aim_key = elev
-			frame = mini(clips[aim_key].size() - 1, int(t * 22.0))
+			var acount: int = clips[aim_key].size()
+			if id == "itachi_neon" and acount >= 4 and t >= 0.14:
+				# Keep full-draw poise alive between frames 2 and 3 while holding aim.
+				frame = 2 + (int((t - 0.14) * 5.0) % 2)
+			else:
+				frame = mini(acount - 1, int(t * 22.0))
 		"shoot":
 			var shoot_key := "shoot"
 			var shoot_dir: Vector2 = f.get("aim", Vector2.RIGHT)
@@ -352,12 +369,16 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 				shoot_key = selev
 			frame = int(t * clips[shoot_key].size())
 		"dash":
-			key = dash_clip(clips, f, heading)
-			if clips.has("dash_up"):
-				for start: float in DASH_POSES:
-					frame += 1 if t >= start else 0
-			else:
+			if not f.get("grounded", true) and clips.has("air_dash"):
+				key = "air_dash"
 				frame = int(t * clips[key].size())
+			else:
+				key = dash_clip(clips, f, heading)
+				if clips.has("dash_up"):
+					for start: float in DASH_POSES:
+						frame += 1 if t >= start else 0
+				else:
+					frame = int(t * clips[key].size())
 		"melee", "death":
 			if action == "melee" and not f.get("grounded", true) and clips.has("air_melee"):
 				key = "air_melee"
@@ -427,9 +448,10 @@ func _look(f: Dictionary) -> Dictionary:
 		action = "wall"
 		# Unlike the official sprites the warden's hands face right in the source.
 		left = (wall < 0) if id in ["knight", "itachi_astra"] else (wall > 0)
-	if id in ["knight", "itachi_astra"] and action == "idle" and _landed.has(f.id):
+	if id in ["knight", "itachi_astra", "itachi_neon"] and action == "idle" and _landed.has(f.id):
 		var age_landed: float = _clock - _landed[f.id]
-		if age_landed >= 0 and age_landed < knight_duration("land"):
+		var land_dur := knight_duration("land") if id in ["knight", "itachi_astra"] else 0.14
+		if age_landed >= 0 and age_landed < land_dur:
 			action = "land"
 			t = age_landed
 	var opts := DevMode.for_slot(dev_opts, f.id)
@@ -498,7 +520,9 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 		# Storm's dodge carries crackling electric-wind wake streaks behind the silhouette.
 		if action == "dash" and id == "storm" and f.alive:
 			_storm_dash_wake(at, f, t)
-		if action == "ult" and id not in ["mizu", "knight", "itachi_astra"]:
+		elif action == "dash" and id == "itachi_neon" and f.alive:
+			_itachi_neon_dash_crows(at, f, t)
+		if action == "ult" and id not in ["mizu", "knight", "itachi_astra", "itachi_neon"]:
 			_aura(at, f, t, accent)
 		_sprite(look.texture, frame, at, flip, look.fit, rim, fade, angle, f.half.y, look.density)
 		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
@@ -621,7 +645,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	var centre: Vector2 = f.pos + Vector2(0, f.half.y - size.y * 0.5).rotated(look.angle)
 	seen.centre = centre
 	var steps := age * R.HZ + 0.001
-	var ghost_marks: Array = STORM_GHOST_STEPS if f.hero == "storm" else GHOST_STEPS
+	var ghost_marks: Array = STORM_GHOST_STEPS if f.hero in ["storm", "itachi_neon"] else GHOST_STEPS
 	while seen.ghosts < ghost_marks.size() and steps >= ghost_marks[seen.ghosts]:
 		_ghosts.append({"feet": f.pos + Vector2(0, f.half.y), "frame": look.frame, "flip": look.flip,
 				"angle": look.angle, "lift": f.half.y, "hero": f.hero, "fit": look.fit,
@@ -629,7 +653,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 				"born": _clock - (age - ghost_marks[seen.ghosts] * R.DT)})
 		seen.ghosts += 1
 	var now := mini(int(age * FPS + 0.001), MOTES.size() - 1)
-	var mote_mult := 1.65 if f.hero == "storm" else 1.0
+	var mote_mult := 1.65 if f.hero == "storm" else (0.40 if f.hero == "itachi_neon" else 1.0)
 	for k in range(seen.frame + 1, now + 1):
 		# Frames missed by a slow display are emitted where the archer was then.
 		var back := (now - k) / FPS
@@ -641,7 +665,7 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 						"vel": side * (35 + 60 * sin(k * 1.3)) - v * .05,
 						"life": 27, "size": 1, "born": born, "plume": k * 2 + j})
 		else:
-			_emit(centre - v * back, v, seen.dir, size, born, roundi(MOTES[k] * mote_mult), seen.light, edge)
+			_emit(centre - v * back, v, seen.dir, size, born, roundi(MOTES[k] * mote_mult), seen.light, edge, f.hero)
 	seen.frame = maxi(seen.frame, now)
 	_dodges[f.id] = seen
 
@@ -655,7 +679,7 @@ static func _body(f: Dictionary, opts: Dictionary) -> Vector2:
 
 ## A batch of motes behind the body, against the motion.
 func _emit(centre: Vector2, v: Vector2, dir: Vector2, size: Vector2, born: float,
-		count: int, light: Color, edge: Color) -> void:
+		count: int, light: Color, edge: Color, hero := "") -> void:
 	# The larger axis of the motion counts whole, as in the approved preview, so a
 	# diagonal moves the birth point back on both axes.
 	var lead := maxf(absf(dir.x), absf(dir.y))
@@ -668,6 +692,15 @@ func _emit(centre: Vector2, v: Vector2, dir: Vector2, size: Vector2, born: float
 		var drift := -v * MOTE_DRAG + Vector2(_rng.randf_range(-MOTE_JITTER, MOTE_JITTER),
 				_rng.randf_range(-MOTE_JITTER, MOTE_JITTER)) * TEXEL
 		var life := _rng.randi_range(MOTE_LIFE.x, MOTE_LIFE.y)
+		if hero == "itachi_neon":
+			var crimson := _rng.randf() < 0.25
+			_motes.append({"pos": Maps.wrap_pos(at), "vel": drift + Vector2(0.0, _rng.randf_range(-14.0, 22.0)),
+					"born": born, "life": maxi(12, life - 4),
+					"size": 2 if crimson else _rng.randi_range(2, 3),
+					"tone": Color("e63946") if crimson else Color("2b2438"),
+					"edge": Color("09060d"), "feather": not crimson,
+					"tilt": _rng.randi_range(-1, 1)})
+			continue
 		var white := _rng.randf() < MOTE_WHITE_SHARE
 		_motes.append({"pos": Maps.wrap_pos(at), "vel": drift, "born": born, "life": life,
 				"size": MOTE_SIZES[_rng.randi() % MOTE_SIZES.size()],
@@ -687,9 +720,46 @@ func _draw_ghosts() -> void:
 
 
 func _ghost_alpha(g: Dictionary) -> float:
-	var start_a := STORM_GHOST_ALPHA if g.hero == "storm" else GHOST_ALPHA
-	var fade_a := STORM_GHOST_FADE if g.hero == "storm" else GHOST_FADE
+	var start_a := STORM_GHOST_ALPHA if g.hero == "storm" else (0.48 if g.hero == "itachi_neon" else GHOST_ALPHA)
+	var fade_a := STORM_GHOST_FADE if g.hero in ["storm", "itachi_neon"] else GHOST_FADE
 	return start_a - fade_a * floorf((_clock - g.born) * FPS + 0.001)
+
+
+## Crow Shunshin dash VFX for Itachi · Neon: 3 crisp pixel-art black crow silhouettes
+## flapping out behind his cloak with restrained obsidian/crimson feather drift.
+func _itachi_neon_dash_crows(at: Vector2, f: Dictionary, t: float) -> void:
+	var dir: Vector2 = _headings.get(f.id, {}).get("heading", dash_heading(f))
+	if dir.length_squared() < 0.01:
+		dir = Vector2(f.get("facing", 1), 0)
+	dir = dir.normalized()
+	var side := dir.orthogonal()
+	var center := at - Vector2(0, f.half.y)
+	var fade := clampf(1.0 - t * 0.72, 0.25, 1.0)
+	var ink := Color("0a070f", 0.96 * fade)
+	var plume := Color("2b243a", 0.94 * fade)
+	var red := Color("e63946", 0.92 * fade)
+	var flap := floori(_clock * 22.0) % 2
+	for i in 3:
+		var lag := 18.0 + float(i) * 26.0 + t * 24.0
+		var spread := (float(i - 1) * 20.0) + sin(_clock * 14.0 + float(i) * 2.1) * 6.0
+		var cp := _snap(center - dir * lag + side * spread)
+		var w_up := -3 if ((flap + i) % 2 == 0) else 2
+		var w_tip := w_up + (-2 if w_up < 0 else 2)
+		# Crisp pixel-art crow silhouette: swept head/body + arched flapping wings + crimson eye glint.
+		_cells(cp, [
+			Vector3i(-2, -1, 5), Vector3i(-3, 0, 7), Vector3i(-1, 1, 4),
+			Vector3i(-7, w_up, 5), Vector3i(-9, w_tip, 3),
+			Vector3i(3, w_up, 5), Vector3i(6, w_tip, 3),
+		], ink)
+		_cells(cp, [Vector3i(-1, 0, 3), Vector3i(-6, w_up, 3), Vector3i(4, w_up, 3)], plume)
+		_cells(cp, [Vector3i(2 if dir.x >= 0.0 else -2, -1, 1)], red)
+	# Light trailing feathers without cluttering the 3 crow silhouettes.
+	for j in 3:
+		var back := 14.0 + float(j) * 24.0 + t * 18.0
+		var off := sin(float(j) * 2.7 + _clock * 9.0) * 20.0
+		var fp := _snap(center - dir * back + side * off)
+		_cells(fp, [Vector3i(-1, 0, 3), Vector3i(1, 1, 2)], ink)
+		_cells(fp, [Vector3i(0, 0, 2)], red if j == 1 else plume)
 
 
 ## Vivid electric-wind streak & lightning filaments trailing behind Storm Dragon's dodge.
@@ -742,8 +812,15 @@ func _draw_motes() -> void:
 				draw_set_transform(Vector2.ZERO)
 				continue
 			var corner := _snap(p)
-			draw_rect(Rect2(corner - Vector2.ONE * texel, Vector2.ONE * (side + 2.0 * texel)), m.edge)
-			draw_rect(Rect2(corner, Vector2.ONE * side), m.tone)
+			if m.get("feather", false):
+				var tilt: int = int(m.get("tilt", 0))
+				var step := maxf(texel, side * 0.55)
+				draw_rect(Rect2(corner, Vector2(step * 2.0, texel)), m.edge)
+				draw_rect(Rect2(corner + Vector2(step, float(tilt) * texel), Vector2(step * 2.0, texel)), m.tone)
+				draw_rect(Rect2(corner + Vector2(step * 2.2, float(tilt * 2) * texel), Vector2(step, texel)), m.edge)
+			else:
+				draw_rect(Rect2(corner - Vector2.ONE * texel, Vector2.ONE * (side + 2.0 * texel)), m.edge)
+				draw_rect(Rect2(corner, Vector2.ONE * side), m.tone)
 
 
 func _mote_frame(m: Dictionary) -> int:

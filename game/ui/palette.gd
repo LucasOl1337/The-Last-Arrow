@@ -32,6 +32,7 @@ const HERO := {
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
 	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Absorve um acerto. Fúria por 3 s e mais 1 s sem disparos.", Color("ff5566")],
 	"itachi_astra": ["Itachi · GPT 6.3 Astra", "Revoada Rubra", "Três ondas de corvos avançam na mira. Paredes bloqueiam a revoada.", Color("ff5871")],
+	"itachi_neon": ["Itachi · Neon", "Tsukuyomi · Corvos", "Invoca lua carmesim e enxame de corvos que destroem flechas e abatem rivais.", Color("e63946")],
 	"sol": ["Sol", "Eclipse Dourado", "Arqueiro solar com animações básicas completas no Modo Dev (poderes em breve).", Color("f2c94c")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
@@ -333,6 +334,9 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts :
 	elif hero == "itachi_astra":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		draw_texture_rect_region(DevMode.itachi_astra_portrait(), Rect2(at.round(), sz), Rect2(102, 0, 192, 192), tint)
+	elif hero == "itachi_neon":
+		var sz := Vector2(16, 16) if small else Vector2(26, 26)
+		draw_texture_rect_region(DevMode.itachi_neon_portrait(), Rect2(at.round(), sz), Rect2(104, 8, 176, 176), tint)
 	elif hero == "sol":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		draw_texture_rect_region(DevMode.sol_portrait(), Rect2(at.round(), sz), Rect2(108, 12, 168, 168), tint)

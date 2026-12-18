@@ -21,13 +21,15 @@ func _roster() -> void:
 	for i in roster.size():
 		c.adjust("cmp_b", -1)
 		_check(c.a == roster.front() and c.b == roster[-1 - i], "Só B deve mudar")
-	for id: String in DevMode.KNIGHT_PIPELINES + ["mizu", "storm", "sol", "itachi_astra"]:
+	for id: String in DevMode.KNIGHT_PIPELINES + ["mizu", "storm", "sol", "itachi_astra", "itachi_neon"]:
 		c.open(id, "storm")
 		_check(id in roster and not c.frames(id).is_empty(), "Corrida disponível: " + id)
 		if id in DevMode.KNIGHT_PIPELINES:
 			_check(c._texture(id) == DevMode.knight_texture({"knight_pipeline": id}), "Arte própria: " + id)
 		elif id == "itachi_astra":
 			_check(c.frames(id) == DevMode.ITACHI_ASTRA.CLIPS.walk and c._texture(id) == DevMode.itachi_astra_texture(), "Corrida do corvo")
+		elif id == "itachi_neon":
+			_check(c.frames(id) == DevMode.ITACHI_NEON_CLIPS.walk and c._texture(id) == DevMode.itachi_neon_texture(), "Corrida de Itachi · Neon")
 		elif id == "sol":
 			_check(c.frames(id) == DevMode.SOL_CLIPS.walk, "Corrida de Sol")
 		else:

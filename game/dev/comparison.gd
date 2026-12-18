@@ -42,6 +42,7 @@ func frames(id: String) -> Array:
 		"knight":
 			clips = DevMode.knight_clips(DevMode.for_pick(id))
 		"itachi_astra": clips = DevMode.ITACHI_ASTRA.CLIPS
+		"itachi_neon": clips = DevMode.itachi_neon_clips()
 		"sol": clips = DevMode.sol_clips()
 		_: clips = Cast.Art.CLIPS[id]
 	return clips.get(clip, [])
@@ -50,6 +51,7 @@ func _texture(id: String) -> Texture2D:
 	match DevMode.base_hero(id):
 		"knight": return DevMode.knight_texture(DevMode.for_pick(id), clip)
 		"itachi_astra": return DevMode.itachi_astra_texture()
+		"itachi_neon": return DevMode.itachi_neon_texture()
 		"sol": return DevMode.sol_texture()
 		_: return Cast.TEXTURES[id]
 
