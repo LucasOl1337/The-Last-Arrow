@@ -239,7 +239,7 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 		return DevMode.ITACHI_ASTRA.CLIPS
 	if id == "itachi_neon":
 		return DevMode.itachi_neon_clips()
-	return Art.CLIPS[id]
+	return Art.CLIPS.get(id, {})
 
 
 static func _texture_for(id: String, action: String, opts: Dictionary) -> Texture2D:
@@ -468,7 +468,7 @@ func _look(f: Dictionary) -> Dictionary:
 	var flip: bool = left and not clips.has("idle_left")
 	# A dodge turns the whole frame toward where it goes, so the motion drawn
 	# behind the archer always trails along the path, up, down or diagonal.
-	var angle := dash_angle(f, left) if action == "dash" and f.alive else 0.0
+	var angle := dash_angle(f, left, clips) if action == "dash" and f.alive else 0.0
 	if action == "dash" and f.alive and f.vel.length() < 1.0:
 		# Pinned under a ceiling or against a wall, keep the last heading.
 		angle = _dodges.get(f.id, {}).get("angle", angle)
@@ -547,8 +547,9 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 ## zero sideways, a quarter turn straight up or down. Frames facing left point
 ## the other way to begin with. Heroes with a clip per heading are never turned;
 ## the turn is only the fallback for heroes without them.
-static func dash_angle(f: Dictionary, left: bool) -> float:
-	if Art.CLIPS.get(f.get("hero", ""), {}).has("dash_up"):
+static func dash_angle(f: Dictionary, left: bool, custom_clips: Dictionary = {}) -> float:
+	var clips: Dictionary = custom_clips if not custom_clips.is_empty() else _clips_for(f.get("hero", ""), {})
+	if clips.has("dash_up"):
 		return 0.0
 	var v: Vector2 = f.get("vel", Vector2.ZERO)
 	if v.length() < 1.0 or absf(v.y) < 1.0:

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Bake Sol (Eclipse Dourado · Rosto Focado) full basic animations into game/dev/sol/.
+"""Bake Sol (Eclipse Dourado · Castanho-Âmbar Quente) animations into game/dev/sol/.
 
-Reads the 9 animation sprite sheets + portrait from:
-    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-animacoes/
+Reads the 9 base animation sprite sheets + portrait from:
+    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-v2-castanho-ambar/
+and the 5 directional/crouch-walk sheets (crouch_walk, dash_up, dash_diag_up,
+dash_diag_down, dash_down) from:
+    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-animacoes/
 
 Pipeline:
 1. Removes the solid magenta (#FF00FF) backdrop cleanly via border flood-fill,
@@ -29,7 +32,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-animacoes")
+DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-v2-castanho-ambar")
+DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-animacoes")
 OUT = ROOT / "game" / "dev" / "sol"
 UI_OUT = OUT / "ui"
 
@@ -51,16 +55,29 @@ SHEETS = [
     ("sheet_death.png", 4, [("death", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
 ]
 
+EXTRA_SHEETS = [
+    ("crouch_walk_agil.png", 4, [("crouch_walk", 0, 4)], ("median", 88)),
+    ("dash_up_impulso.png", 4, [("dash_up", 0, 4)], ("frame", 3, 114)),
+    ("dash_diag_up.png", 4, [("dash_diag_up", 0, 4)], ("frame", 3, 114)),
+    ("dash_diag_down.png", 4, [("dash_diag_down", 0, 4)], ("frame", 0, 112)),
+    ("dash_down_meteoro.png", 4, [("dash_down", 0, 4)], ("frame", 2, 118)),
+]
+
 CLIP_ORDER = [
     "idle",
     "walk",
     "jump",
     "fall",
     "crouch",
+    "crouch_walk",
     "wall",
     "aim",
     "shoot",
     "dash",
+    "dash_up",
+    "dash_diag_up",
+    "dash_diag_down",
+    "dash_down",
     "melee",
     "death",
 ]
@@ -336,7 +353,7 @@ def find_pivot(im: Image.Image, clip_name: str) -> tuple[int, int]:
     ys, xs = np.where(arr[..., 3] > 0)
     bottom = int(ys.max())
     py = bottom + 1
-    if clip_name == "dash":
+    if clip_name.startswith("dash"):
         px = int(round(float(np.median(xs))))
         return px, py
     foot_band = xs[ys >= bottom - max(2, int(im.height * 0.14))]
@@ -387,16 +404,26 @@ def main() -> None:
         "--src",
         type=Path,
         default=DEFAULT_SRC,
-        help="Directory with the 9 sheets + retrato_sol.png",
+        help="Directory with the 9 base sheets + retrato_sol.png",
+    )
+    parser.add_argument(
+        "--extra-src",
+        type=Path,
+        default=DEFAULT_EXTRA_SRC,
+        help="Directory with crouch_walk and directional dash sheets",
     )
     args = parser.parse_args()
     src_dir: Path = args.src
+    extra_dir: Path = args.extra_src
 
-    missing = [fn for fn, _, _, _ in SHEETS if not (src_dir / fn).exists()]
+    missing = [str(src_dir / fn) for fn, _, _, _ in SHEETS if not (src_dir / fn).exists()]
     if not (src_dir / "retrato_sol.png").exists():
-        missing.append("retrato_sol.png")
+        missing.append(str(src_dir / "retrato_sol.png"))
+    missing.extend(
+        str(extra_dir / fn) for fn, _, _, _ in EXTRA_SHEETS if not (extra_dir / fn).exists()
+    )
     if missing:
-        raise SystemExit(f"Arquivos ausentes em {src_dir}: {', '.join(missing)}")
+        raise SystemExit(f"Arquivos ausentes: {', '.join(missing)}")
 
     OUT.mkdir(parents=True, exist_ok=True)
     UI_OUT.mkdir(parents=True, exist_ok=True)
@@ -404,8 +431,11 @@ def main() -> None:
     baked_clips: dict[str, list[tuple[Image.Image, tuple[int, int]]]] = {}
     idle_scale = 1.0
 
-    for filename, count, ranges, scale_rule in SHEETS:
-        rgb = np.asarray(Image.open(src_dir / filename).convert("RGB"))
+    all_sheets = [(src_dir, *spec) for spec in SHEETS] + [
+        (extra_dir, *spec) for spec in EXTRA_SHEETS
+    ]
+    for folder, filename, count, ranges, scale_rule in all_sheets:
+        rgb = np.asarray(Image.open(folder / filename).convert("RGB"))
         rgba = remove_backdrop(rgb)
         raw_frames = split_frames(rgba, count, filename)
         scale = compute_sheet_scale(raw_frames, scale_rule, idle_scale)
@@ -413,7 +443,7 @@ def main() -> None:
             idle_scale = scale
 
         raw_hs = [f.shape[0] for f in raw_frames]
-        print(f"{filename:22s} count={count} raw_h={raw_hs} scale={scale:.4f}")
+        print(f"{filename:24s} count={count} raw_h={raw_hs} scale={scale:.4f}")
         for clip_name, start, end in ranges:
             entries: list[tuple[Image.Image, tuple[int, int]]] = []
             for raw in raw_frames[start:end]:
@@ -422,7 +452,7 @@ def main() -> None:
                 entries.append((im, piv))
             baked_clips[clip_name] = entries
             sizes = [(im.width, im.height) for im, _ in entries]
-            print(f"  -> {clip_name:8s}: {len(entries)} frames {sizes}")
+            print(f"  -> {clip_name:14s}: {len(entries)} frames {sizes}")
 
     max_row_w = 0
     total_h = PADDING
@@ -458,7 +488,7 @@ def main() -> None:
     lines = [
         "extends RefCounted",
         "",
-        "## Baked by tools/sol_cast.py from Sol (Eclipse Dourado · Rosto Focado) animation sheets.",
+        "## Baked by tools/sol_cast.py from Sol (Eclipse Dourado · Castanho-Âmbar Quente) animation sheets.",
         "## Frame format: [x, y, width, height, pivot_x, pivot_y] at 2x HD pixel art density.",
         "const CLIPS := {",
     ]
