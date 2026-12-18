@@ -103,6 +103,27 @@ func _check_atlas(id: int) -> void:
 		_check(Cast._pose(air_atk, "melee", 0.35, false) in clips.air_melee, "Storm atacando no ar usa voadora (air_melee)")
 		var aim_a := _actor(id, "aim", Vector2.ZERO, 1)
 		_check(Cast._pose(aim_a, "aim", 0.0, false) != Cast._pose(aim_a, "aim", 0.15, false), "Arco de Storm para o lado deve animar a puxada")
+	# Anti-teleport continuity rule: locomotion & idle clips cannot jump laterally/vertically between frames.
+	for cname: String in ["idle", "idle_left", "walk", "walk_left", "running", "running_left", "crouch_walk", "crouch_walk_left"]:
+		if not clips.has(cname):
+			continue
+		var seq: Array = clips[cname]
+		var pts: Array[Vector2] = []
+		for fr: Array in seq:
+			var sx := 0.0
+			var sy := 0.0
+			var cnt := 0
+			for dy in range(0, fr[3], 2):
+				for dx in range(0, fr[2], 2):
+					if image.get_pixel(fr[0] + dx, fr[1] + dy).a > 0.06:
+						sx += float(dx)
+						sy += float(dy)
+						cnt += 1
+			pts.append(Vector2((sx / maxf(1, cnt) - fr[4]) / float(Cast.Art.DENSITY), (sy / maxf(1, cnt) - fr[5]) / float(Cast.Art.DENSITY)))
+		var max_jump := 0.0
+		for i in pts.size():
+			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
+		_check(max_jump <= 4.5, "%s/%s não pode teleportar entre quadros (%.1fu)" % [hero, cname, max_jump])
 
 
 # One dodge clip per heading, chosen by where the dodge goes, timed 2/6/8/4 frames

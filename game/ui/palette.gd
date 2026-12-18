@@ -31,8 +31,6 @@ const HERO := {
 	"mizu": ["Mizu", "Corte do Eco", "Avança e corta. A sombra repete o golpe.", Color("84baff")],
 	"storm": ["Storm Dragon", "Descarga", "Eletrifica a área ao redor do corpo.", Color("65ecff")],
 	"knight": ["Cavaleiro Negro", "Fúria do Berserker", "Absorve um acerto. Fúria por 3 s e mais 1 s sem disparos.", Color("ff5566")],
-	"vyra": ["Vyra", "Tempestade de Jade", "Dispara um leque de adagas espectrais de jade.", Color("52eba4")],
-	"regente": ["Regente", "Máscara Dourada", "Ser avançado sem mãos: o arco flutua e atira pela rede. Protótipo no Modo Dev.", Color("38b6ff")],
 	"sol": ["Sol", "Eclipse Dourado", "Arqueiro solar com animações básicas completas no Modo Dev (poderes em breve).", Color("f2c94c")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
@@ -331,12 +329,6 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts :
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		# Face icons are only 16/26 units wide. Crop to the helm, not the entire torso.
 		draw_texture_rect_region(DevMode.portrait(opts), Rect2(at.round(), sz), Rect2(130, 0, 380, 380), tint)
-	elif hero == "vyra":
-		var sz := Vector2(16, 16) if small else Vector2(26, 26)
-		draw_texture_rect_region(DevMode.vyra_portrait(), Rect2(at.round(), sz), Rect2(76, 24, 232, 232), tint)
-	elif hero == "regente":
-		var sz := Vector2(16, 16) if small else Vector2(26, 26)
-		draw_texture_rect_region(DevMode.regente_portrait(), Rect2(at.round(), sz), Rect2(120, 0, 192, 192), tint)
 	elif hero == "sol":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)
 		draw_texture_rect_region(DevMode.sol_portrait(), Rect2(at.round(), sz), Rect2(108, 12, 168, 168), tint)

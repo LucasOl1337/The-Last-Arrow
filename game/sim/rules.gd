@@ -174,19 +174,6 @@ const HEROES := {
 		"shot": 21, "melee": 32, "melee_cd": 0.55, "reach": 115.0,
 		"ult": 18, "impact": 6, "radius": 96.0, "range": 0.0,
 	},
-	## Isolated Modo Dev hero (Vyra — Caçadora de Jade): agile emerald ranger with
-	## rapid recurve shots, jade crescent slashes, and Tempestade de Jade burst ult.
-	"vyra": {
-		"run": 455.0, "jump": 1180.0, "gravity": 3850.0, "dash": 1110.0, "inherit": 0.90,
-		"shot": 17, "melee": 20, "melee_cd": 0.30, "reach": 84.0,
-		"ult": 38, "impact": 18, "radius": 145.0, "range": 0.0,
-	},
-	## Isolated Modo Dev hero (Regente): mascara dourada, arco flutuante sem maos.
-	"regente": {
-		"run": 440.0, "jump": 1160.0, "gravity": 3900.0, "dash": 1060.0, "inherit": 0.85,
-		"shot": 19, "melee": 24, "melee_cd": 0.36, "reach": 82.0,
-		"ult": 36, "impact": 14, "radius": 140.0, "range": 0.0,
-	},
 	## Isolated Modo Dev hero (Sol · Eclipse Dourado): agile/balanced solar archer
 	## with full basic animation clips (powers/ult pending design approval).
 	"sol": {

@@ -19,7 +19,7 @@ const WING := [
 const STAGES := 5
 const FINISH := {
 	"arrow":"Flecha", "bolt":"Raio", "bomb":"Explosão", "drill":"Broca", "stomp":"Pisada", "melee":"Corpo a corpo",
-	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga", "vyra":"Tempestade de Jade",
+	"echo":"Sombra de Mizu", "mizu":"Corte do Eco", "storm":"Descarga",
 	"curtain":"Cortina",
 }
 const ARROW := [".#.", "###", ".#.", ".#.", "#.#"]
@@ -50,6 +50,8 @@ var triggers := false
 var dev_banner := ""
 var dev_hints := ""
 var dev_opts := {}
+var impact_unarmed_win := false
+var impact_unarmed_cause := ""
 
 
 func _hero_label(f: Dictionary) -> String:
@@ -69,12 +71,19 @@ func reset() -> void:
 	message = ""
 	replay = -1.0
 	paused_replay = false
+	impact_unarmed_win = false
+	impact_unarmed_cause = ""
 	queue_redraw()
 
 
 func notify_player(text: String) -> void:
 	message = text
 	_message_until = _time + 1.5
+	queue_redraw()
+
+
+func set_perfect_catch(actor: int) -> void:
+	_notices[actor] = {"text": "CAPTURA PERFEITA", "until": _time + 0.85}
 	queue_redraw()
 
 
@@ -101,6 +110,8 @@ func present(s: Dictionary, dt: float) -> void:
 	if state.get("round", s.round) != s.round or s.phase == "countdown":
 		_notices.clear()
 		_last.clear()
+		impact_unarmed_win = false
+		impact_unarmed_cause = ""
 	state = s
 	_time += dt
 	if _time > _message_until:
@@ -153,8 +164,7 @@ func _draw() -> void:
 			_tag(f)
 	if replay >= 0:
 		return
-	var dev_cycle: bool = state.get("map", "") in DevMode.Maps.ECLIPSE or state.get("map", "") in DevMode.Maps.DEV_MAPS
-	var zenite: bool = state.get("level", "") in DevMode.Maps.ZENITE
+	var eclipse_cycle: bool = state.get("map", "") in DevMode.Maps.ECLIPSE or state.get("level", "") in DevMode.Maps.ECLIPSE
 	if state.mode == "campaign":
 		_campaign()
 	elif state.phase == "countdown":
@@ -162,7 +172,7 @@ func _draw() -> void:
 		var chapter := "CAÇADA" if state.mode == "headhunter" else "RODADA %d" % state.round
 		if state.get("training", false):
 			chapter = "TREINO LIVRE"
-		if dev_cycle or zenite:
+		if eclipse_cycle:
 			chapter += " · " + DevMode.MAP_LABELS[state.level].to_upper()
 		elif not dev_banner.is_empty():
 			chapter = "MODO DEV · " + chapter
@@ -172,18 +182,23 @@ func _draw() -> void:
 			_countdown_controls()
 	elif state.phase == "roundover":
 		_round()
-		if dev_cycle:
-			var next := DevMode.Maps.next_eclipse(state.level) if state.level in DevMode.Maps.ECLIPSE else DevMode.Maps.next_dev_map(state.level)
+		if eclipse_cycle:
+			var next := DevMode.Maps.next_eclipse(state.level)
 			write("Próxima: " + DevMode.MAP_LABELS[next], 240, 201, GOLD, 1, CENTER, INK)
-		elif zenite:
-			var next := DevMode.Maps.next_zenite(state.level)
-			write("Próxima: " + DevMode.MAP_LABELS[next], 240, 201, GOLD, 1, CENTER, INK)
+	elif state.phase == "matchover" and impact_unarmed_win:
+		var badge := "VITÓRIA SEM FLECHAS"
+		var bw := measure(badge) + 24
+		var br := Rect2(240 - ceili(bw * .5), 34, bw, 17)
+		box(br, Color("071a1df5"), GOLD, 1, Color(GOLD, .28))
+		gem(Vector2(br.position.x + 6, br.get_center().y), 2, GOLD)
+		gem(Vector2(br.end.x - 7, br.get_center().y), 2, GOLD)
+		write(badge, 240, br.position.y + 12, GOLD, 1, CENTER, CLEAR, INK)
 	elif state.phase == "playing":
 		if not dev_banner.is_empty():
 			_dev_strip()
 		else:
 			var caption: String = MAPS.get(state.map, MAPS["ice"])
-			if dev_cycle or zenite:
+			if eclipse_cycle:
 				caption = DevMode.arena_name(state.level) + "   ·   " + DevMode.MAP_LABELS[state.level]
 			elif LEVEL_NAMES.has(state.get("level", "")):
 				caption += "   ·   " + LEVEL_NAMES[state.level]
@@ -601,20 +616,38 @@ func _round() -> void:
 	var tint: Color = SLOT[winner] if winner >= 0 else GOLD
 	var title: String = "Empate" if winner < 0 else _hero_label(state.fighters[winner]) + " vence"
 	var count: int = state.fighters.size()
-	var w := maxi(maxi(180, measure(title, 2) + 24), 90 + 11 * state.target)
+	var sub_line := ""
+	var unarmed_badge := impact_unarmed_win and winner >= 0
+	if unarmed_badge:
+		var cause_name: String = FINISH.get(impact_unarmed_cause, _last.get("kind", "Corpo a corpo"))
+		sub_line = "SEM FLECHAS · " + cause_name.to_upper()
+	elif _last and winner >= 0 and _last.actor == winner:
+		sub_line = str(_last.kind).to_upper()
+	var name_w := 76
+	for f in state.fighters:
+		name_w = maxi(name_w, measure(_hero_label(f)) + 14)
+	var w := maxi(maxi(180, measure(title, 2) + 24), 24 + name_w + 11 * state.target)
+	if not sub_line.is_empty():
+		w = maxi(w, measure(sub_line) + (34 if unarmed_badge else 20))
 	var h := 44 + count * 12
 	var r := Rect2(240 - ceili(w * .5), 135 - ceili(h * .5), w, h)
-	box(r, Color("071a1df5"), tint, 2)
+	box(r, Color("071a1df5"), GOLD if unarmed_badge else tint, 2, Color(GOLD, .18) if unarmed_badge else CLEAR)
 	var y := r.position.y
 	write(title, 240, y + 21, tint, 2, CENTER, CLEAR, INK)
-	if _last and winner >= 0 and _last.actor == winner:
-		write(_last.kind.to_upper(), 240, y + 33, PALE, 1, CENTER)
+	if not sub_line.is_empty():
+		if unarmed_badge:
+			var half_sub := roundf(measure(sub_line) * .5) + 7.0
+			gem(Vector2(240.0 - half_sub, y + 30.0), 2, GOLD)
+			gem(Vector2(240.0 + half_sub, y + 30.0), 2, GOLD)
+			write(sub_line, 240, y + 33, GOLD, 1, CENTER, CLEAR, INK)
+		else:
+			write(sub_line, 240, y + 33, PALE, 1, CENTER)
 	var left := r.position.x + 12
 	for f in state.fighters:
 		var baseline: float = y + 47 + 12 * f.id
 		write(_hero_label(f), left, baseline, SLOT[f.id])
 		for i in state.target:
-			var p := Vector2(left + 76 + 11 * i, baseline - 4)
+			var p := Vector2(left + name_w + 11 * i, baseline - 4)
 			gem(p, 4, SLOT[f.id] if f.score > i else EDGE, f.score <= i)
 			if f.id == winner and i + 1 == f.score:
 				gem(p, 1, PALE)

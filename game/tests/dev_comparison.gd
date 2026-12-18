@@ -21,25 +21,25 @@ func _roster() -> void:
 	for i in roster.size():
 		c.adjust("cmp_b", -1)
 		_check(c.a == roster.front() and c.b == roster[-1 - i], "Só B deve mudar")
-	for id: String in DevMode.KNIGHT_PIPELINES + ["mizu", "storm", "vyra"]:
+	for id: String in DevMode.KNIGHT_PIPELINES + ["mizu", "storm", "sol"]:
 		c.open(id, "storm")
 		_check(id in roster and not c.frames(id).is_empty(), "Corrida disponível: " + id)
 		if id in DevMode.KNIGHT_PIPELINES:
 			_check(c._texture(id) == DevMode.knight_texture({"knight_pipeline": id}), "Arte própria: " + id)
-		elif id == "vyra":
-			_check(c.frames(id) == DevMode.VYRA_ATLAS.walk, "Corrida de Vyra")
+		elif id == "sol":
+			_check(c.frames(id) == DevMode.SOL_CLIPS.walk, "Corrida de Sol")
 		else:
 			_check(c.frames(id) == Cast.Art.CLIPS[id].walk, "Corrida de " + id)
-	c.open("mizu", "guts")
+	c.open("mizu", "guts_spritegen")
 	c.clip = "ult_idle"
 	_check(c.frames(c.a).is_empty() and not c.frames(c.b).is_empty(), "Mizu não empresta Fúria do Cavaleiro")
 	c.clip = "slide"
 	c.adjust("step", -1)
-	_check(c.a == "mizu" and c.b == "guts", "Manter a dupla ao navegar")
+	_check(c.a == "mizu" and c.b == "guts_spritegen", "Manter a dupla ao navegar")
 
 func _clock() -> void:
 	var c := Comparison.new()
-	c.open("vyra", "guts")
+	c.open("mizu", "guts_spritegen")
 	var duration := Cast.knight_duration("walk")
 	var n := c.count()
 	c.tick(duration / 2)
@@ -68,7 +68,7 @@ func _init() -> void:
 	menu.dev_mode = true
 	menu.open("compare")
 	var before := menu.dev_opts.duplicate(true)
-	for pair in [["guts", "ferro"], ["vyra", "breu"], ["storm", "mizu"]]:
+	for pair in [["guts_spritegen", "guts_vid2spr"], ["guts_dotomata", "guts_3d2d"], ["storm", "mizu"]]:
 		menu.comparison.open(pair[0], pair[1])
 		menu.items.clear()
 		menu.queue_redraw()

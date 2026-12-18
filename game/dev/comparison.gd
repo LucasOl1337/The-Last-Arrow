@@ -41,8 +41,6 @@ func frames(id: String) -> Array:
 	match DevMode.base_hero(id):
 		"knight":
 			clips = DevMode.knight_clips(DevMode.for_pick(id))
-		"vyra": clips = DevMode.vyra_clips()
-		"regente": clips = DevMode.regente_clips()
 		"sol": clips = DevMode.sol_clips()
 		_: clips = Cast.Art.CLIPS[id]
 	return clips.get(clip, [])
@@ -50,8 +48,6 @@ func frames(id: String) -> Array:
 func _texture(id: String) -> Texture2D:
 	match DevMode.base_hero(id):
 		"knight": return DevMode.knight_texture(DevMode.for_pick(id), clip)
-		"vyra": return DevMode.vyra_texture()
-		"regente": return DevMode.regente_texture()
 		"sol": return DevMode.sol_texture()
 		_: return Cast.TEXTURES[id]
 
@@ -108,14 +104,21 @@ static func _bounds(sequence: Array, density: float) -> Rect2:
 		bounds = bounds.merge(Rect2(-cell[4] / density, -cell[5] / density, cell[2] / density, cell[3] / density))
 	return bounds
 
+func toggle_pause() -> void:
+	if SPEEDS[speed] == 0.0:
+		speed = 0
+	else:
+		speed = SPEEDS.size() - 1
+
+
 func _panel(menu, id: String, x: int, sequence: Array, bounds: Rect2) -> void:
 	var cx := x + 109
-	menu.box(Rect2(x, 58, 218, 112), Color("15323c"), menu.EDGE, 1)
+	menu.box(Rect2(x, 56, 218, 88), Color("15323c"), menu.EDGE, 1)
 	if sequence.is_empty():
-		menu.write("Sem clipe para esta ação", cx, 118, menu.MUTED, 1, menu.CENTER)
+		menu.write("Sem clipe para esta ação", cx, 103, menu.MUTED, 1, menu.CENTER)
 		return
-	var zoom := minf(1.5, minf(202.0 / bounds.size.x, 88.0 / bounds.size.y))
-	var ground := 153 - bounds.end.y * zoom
+	var zoom := minf(1.30, minf(202.0 / bounds.size.x, 68.0 / bounds.size.y))
+	var ground := 131 - bounds.end.y * zoom
 	var pivot := Vector2(cx - bounds.get_center().x * zoom, ground)
 	var i := index(sequence.size())
 	var f: Array = sequence[i]
@@ -123,21 +126,22 @@ func _panel(menu, id: String, x: int, sequence: Array, bounds: Rect2) -> void:
 	var dest := Rect2(pivot - Vector2(f[4], f[5]) * scale, Vector2(f[2], f[3]) * scale)
 	menu.fill(x + 5, roundi(ground), 208, 1, menu.EDGE)
 	menu.draw_texture_rect_region(_texture(id), dest, Rect2(f[0], f[1], f[2], f[3]))
-	menu.write("%02d / %02d" % [i + 1, sequence.size()], cx, 165, menu.PALE, 1, menu.CENTER)
+	menu.write("%02d / %02d" % [i + 1, sequence.size()], cx, 141, menu.PALE, 1, menu.CENTER)
 
 func draw(menu) -> void:
-	menu._heading("Comparar animações", "Escolha A e B para ver a mesma ação em sincronia.")
+	menu._heading("Comparar animações", "Use ↑↓ para escolher a linha e ←→ para trocar valores.")
 	var left := frames(a)
 	var right := frames(b)
 	var bounds := _bounds(left, _density(a)).merge(_bounds(right, _density(b)))
 	_panel(menu, a, 20, left, bounds)
 	_panel(menu, b, 242, right, bounds)
-	menu._row("cmp_a", "A", DevMode.label(a), Rect2(20, 174, 218, 20), 190)
-	menu._row("cmp_b", "B", DevMode.label(b), Rect2(242, 174, 218, 20), 190)
-	menu._row("clip", "Ação", ACTIONS[clip], Rect2(20, 198, 218, 20), 164)
-	menu._row("speed", "Ritmo", RATES[speed], Rect2(242, 198, 218, 20), 150)
+	menu._row("cmp_a", "Personagem A", DevMode.label(a), Rect2(48, 149, 384, 15), 210)
+	menu._row("cmp_b", "Personagem B", DevMode.label(b), Rect2(48, 166, 384, 15), 210)
+	menu._row("clip", "Ação", ACTIONS[clip], Rect2(48, 183, 384, 15), 210)
+	menu._row("speed", "Ritmo", RATES[speed], Rect2(48, 200, 384, 15), 210)
 	var n := count()
 	var frame := "Sem clipe" if left.is_empty() and right.is_empty() else "%02d / %02d" % [index(n) + 1, n]
-	menu._row("step", "Quadro", frame, Rect2(20, 222, 218, 20), 150)
-	menu._button("back", "Voltar", Rect2(242, 222, 218, 20))
-	menu.write("Ajuste Quadro para pausar. Mude Ritmo para retomar.", 240, 258, menu.HINT, 1, menu.CENTER)
+	menu._row("step", "Quadro", frame, Rect2(48, 217, 384, 15), 210)
+	menu._button("back", "Voltar", Rect2(174, 235, 132, 16))
+	var tip := "[LB/RB] Ação · [Y] Ritmo · [X] Pausar · [B] Voltar" if menu.using_pad else "[↑↓] Linha · [←→] Ajustar · [Q/E] Ação · [Esc] Voltar"
+	menu.write(tip, 240, 261, menu.HINT, 1, menu.CENTER)

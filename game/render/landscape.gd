@@ -35,12 +35,7 @@ const ATLASES := {
 	"falls": preload("res://art/tex/falls.png"),
 	"roots": preload("res://art/tex/roots.png"),
 }
-const THEMES := {"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall",
-	# Dev playtest arenas borrow a baked theme until they get painted art;
-	# collision always comes from sim/maps.gd, never from the backdrop.
-	"porto_das_lanternas": "falls", "biblioteca_invertida": "totem",
-	"deserto_de_sal": "ice_wall", "torre_do_relogio": "totem",
-	"minas_de_vidro": "ice_mine", "cemiterio_de_navios": "falls"}
+const THEMES := {"rift1": "moss", "rift2": "totem", "rift3": "canopy", "rift4": "falls", "rift5": "ice_wall"}
 const T := 30
 ## Wrapped pixels around the world, so camera shake never shows an edge.
 const MARGIN := 6
@@ -140,8 +135,8 @@ func arrange(id: String, broken := 0) -> void:
 	if _sky != null:
 		_sky.free()
 		_sky = null
-	_filter(id in GRID.ECLIPSE or (id == "ice_hall" and not _dev_layers.is_empty()))
-	if id in GRID.ZENITE:
+	_filter((id in GRID.ECLIPSE and not id.begins_with("zenite_")) or (id == "ice_hall" and not _dev_layers.is_empty()))
+	if id.begins_with("zenite_"):
 		var base := "res://dev/maps/zenite/" + id
 		_bg.texture = load(base + "_bg.webp")
 		_fit_backdrop()
@@ -236,7 +231,7 @@ func _draw_painted(unit: float) -> void:
 			draw_texture_rect(_painted, Rect2(Vector2(dx, dy) * unit, world * unit), false)
 	if _cracks == null:
 		return
-	if arena_id in GRID.ZENITE:
+	if arena_id.begins_with("zenite_"):
 		for i in _grid.fragile.size():
 			if not (_broken & (1 << i)):
 				var origin := Vector2(_grid.fragile[i]) * GRID.TILE

@@ -60,7 +60,7 @@ Comparar A (atual) e B (protótipo) pelo controle, na mesma arena e à distânci
 - [ ] Com três ou quatro jogadores, eliminar um enquanto os outros duelam. Eles mantêm a visão e o controle? Conferir também A desligado e modos oficiais.
 - [ ] Jogar uma partida até cinco pontos. O oitavo abate ainda agrada ou já dá vontade de pular o efeito? O perdedor consegue explicar como teria escapado?
 
-**Registro de decisão:** ao testar, anotar versão, arena, participantes, A ou B preferido, o que ficou mais claro, o que cansou e decisão (ajustar, manter, descartar). Pendente: impressão de Lucas e Isa. Teste automatizado não substitui essa decisão.
+**Registro de decisão (18/12/2026):** no review em vídeo da v0.9.5, Lucas aprovou manter o Protótipo Impacto e pediu melhoria (nota técnica: no build testado em 18/12 o botão do menu não estava conectado ao controlador de câmera/FX/áudio na `main`, o que explicava a sensação sutil). O protótipo foi integrado de fato na `main` (Modo Dev isolado, alternável em *Testes rápidos* e pela tecla `[6]`) e aprimorado com áudio estéreo full-spectrum (`tla-criar-sfx`), anel de impacto direcional mais legível, zoom fatal 3,8% e câmera lenta 0,20×. Aguardando nova validação jogável A/B com Lucas e Isa antes de qualquer promoção ao jogo oficial.
 
 ## Fila preservada — uma frente por vez
 

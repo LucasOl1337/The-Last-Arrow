@@ -186,18 +186,15 @@ def extract_rows(path: Path, expected_counts: list[int], merge_gap: int = 8, kee
 
 
 def foot_anchor_x(rgba: np.ndarray, grounded: bool = True) -> int:
-	"""Center anchor on the feet/stance midpoint for grounded poses, or body center for air."""
+	"""Center horizontal anchor on head/upper-torso median so running frames never teleport."""
 	h, w = rgba.shape[:2]
 	solid = rgba[..., 3] > 0
-	if grounded:
-		# Bottom 12% holds the sandals; take midpoint of leftmost & rightmost foot pixels.
-		band = solid[max(0, h - max(6, int(h * 0.12))):]
-		xs = np.nonzero(band.any(0))[0]
-		if len(xs):
-			return int(round(0.5 * (xs.min() + xs.max())))
-	# Body core x: ignore extreme thin cyan bow/spark pixels by weighting darker/clothing pixels.
+	y0, y1 = int(h * 0.10), max(int(h * 0.10) + 1, int(h * 0.62))
+	ys, xs = np.nonzero(solid[y0:y1, :])
+	if len(xs):
+		return max(0, min(w - 1, int(round(float(np.median(xs))))))
 	xs_all = np.nonzero(solid)[1]
-	return int(round(xs_all.mean()))
+	return max(0, min(w - 1, int(round(xs_all.mean())))) if len(xs_all) else w // 2
 
 
 def body_height_no_bow(rgba: np.ndarray) -> int:

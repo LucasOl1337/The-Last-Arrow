@@ -1,24 +1,54 @@
 extends Node
 
-# Authored hero combat clips, procedural retro-arcade match SFX + preserved sample cues
-# (game/audio/clips/sfx, built deterministically by tools/sfx.py), plus compact
-# procedural cues for campaign calls and cadences.
+# Official LoL · Lâmina & Vento full-spectrum stereo 44.1 kHz SFX banks
+# (game/audio/clips/sfx/, generated via tla-criar-sfx / tools/sfx_official_lol.py),
+# plus compact procedural cues for campaign-only monster calls and cadences.
 const MUSIC := preload("res://audio/clips/music.mp3")
-const CLIPS := {
-	"mizu_shoot": preload("res://audio/clips/mizu_shoot.wav"),
-	"mizu_dash": preload("res://audio/clips/mizu_dash.ogg"),
-	"mizu_melee": preload("res://audio/clips/mizu_melee.wav"),
-	"storm_shoot": preload("res://audio/clips/storm_shoot.ogg"),
-	"storm_dash": preload("res://audio/clips/storm_dash.ogg"),
-	"storm_melee": preload("res://audio/clips/storm_melee.ogg"),
-	"storm_ult": preload("res://audio/clips/storm_ult.wav"),
-	"vyra_melee": preload("res://audio/clips/vyra_melee.ogg"),
-	"vyra_ult": preload("res://audio/clips/vyra_ult.ogg"),
-	"knight_melee": preload("res://audio/clips/knight_melee.ogg"),
-	"knight_shoot": preload("res://audio/clips/knight_shoot.ogg"),
-	"knight_ult": preload("res://audio/clips/knight_ult.ogg"),
-}
 const SFX_BANKS := {
+	"mizu_shoot": [
+		preload("res://audio/clips/sfx/mizu_shoot_1.ogg"),
+		preload("res://audio/clips/sfx/mizu_shoot_2.ogg"),
+	],
+	"mizu_dash": [
+		preload("res://audio/clips/sfx/mizu_dash_1.ogg"),
+		preload("res://audio/clips/sfx/mizu_dash_2.ogg"),
+	],
+	"mizu_melee": [
+		preload("res://audio/clips/sfx/mizu_melee_1.ogg"),
+		preload("res://audio/clips/sfx/mizu_melee_2.ogg"),
+	],
+	"storm_shoot": [
+		preload("res://audio/clips/sfx/storm_shoot_1.ogg"),
+		preload("res://audio/clips/sfx/storm_shoot_2.ogg"),
+	],
+	"storm_dash": [
+		preload("res://audio/clips/sfx/storm_dash_1.ogg"),
+		preload("res://audio/clips/sfx/storm_dash_2.ogg"),
+	],
+	"storm_melee": [
+		preload("res://audio/clips/sfx/storm_melee_1.ogg"),
+		preload("res://audio/clips/sfx/storm_melee_2.ogg"),
+	],
+	"storm_ult": [
+		preload("res://audio/clips/sfx/storm_ult_1.ogg"),
+		preload("res://audio/clips/sfx/storm_ult_2.ogg"),
+	],
+	"knight_shoot": [
+		preload("res://audio/clips/sfx/knight_shoot_1.ogg"),
+		preload("res://audio/clips/sfx/knight_shoot_2.ogg"),
+	],
+	"knight_dash": [
+		preload("res://audio/clips/sfx/knight_dash_1.ogg"),
+		preload("res://audio/clips/sfx/knight_dash_2.ogg"),
+	],
+	"knight_melee": [
+		preload("res://audio/clips/sfx/knight_melee_1.ogg"),
+		preload("res://audio/clips/sfx/knight_melee_2.ogg"),
+	],
+	"knight_ult": [
+		preload("res://audio/clips/sfx/knight_ult_1.ogg"),
+		preload("res://audio/clips/sfx/knight_ult_2.ogg"),
+	],
 	"impact_stone": [
 		preload("res://audio/clips/sfx/impact_stone_1.ogg"),
 		preload("res://audio/clips/sfx/impact_stone_2.ogg"),
@@ -68,6 +98,7 @@ const SFX_BANKS := {
 	"pickup": [
 		preload("res://audio/clips/sfx/pickup_1.ogg"),
 		preload("res://audio/clips/sfx/pickup_2.ogg"),
+		preload("res://audio/clips/sfx/pickup_3.ogg"),
 	],
 	"chest_open": [
 		preload("res://audio/clips/sfx/chest_open_1.ogg"),
@@ -119,10 +150,24 @@ const SFX_BANKS := {
 	],
 	"accept": [
 		preload("res://audio/clips/sfx/accept_1.ogg"),
+		preload("res://audio/clips/sfx/accept_2.ogg"),
 	],
 	"curtain": [
 		preload("res://audio/clips/sfx/curtain_1.ogg"),
 	],
+}
+const CLIPS := {
+	"mizu_shoot": SFX_BANKS["mizu_shoot"][0],
+	"mizu_dash": SFX_BANKS["mizu_dash"][0],
+	"mizu_melee": SFX_BANKS["mizu_melee"][0],
+	"storm_shoot": SFX_BANKS["storm_shoot"][0],
+	"storm_dash": SFX_BANKS["storm_dash"][0],
+	"storm_melee": SFX_BANKS["storm_melee"][0],
+	"storm_ult": SFX_BANKS["storm_ult"][0],
+	"knight_shoot": SFX_BANKS["knight_shoot"][0],
+	"knight_dash": SFX_BANKS["knight_dash"][0],
+	"knight_melee": SFX_BANKS["knight_melee"][0],
+	"knight_ult": SFX_BANKS["knight_ult"][0],
 }
 # Legacy aliases kept for direct callers.
 const ALIASES := {
@@ -132,30 +177,29 @@ const ALIASES := {
 # Family lookups so streams_for("shoot") / is_cue(stream, "shoot") recognize all heroes.
 const FAMILIES := {
 	"shoot": ["mizu_shoot", "storm_shoot", "knight_shoot"],
-	"dash": ["mizu_dash", "storm_dash"],
-	"melee": ["mizu_melee", "storm_melee", "vyra_melee", "knight_melee"],
+	"dash": ["mizu_dash", "storm_dash", "knight_dash"],
+	"melee": ["mizu_melee", "storm_melee", "knight_melee"],
 }
-# All sfx/*.ogg peak at -1 dBFS; authored hero clips are trimmed to match combat balance
-# (original mizu_shoot.wav peaks near -28.8 dBFS).
+# All sfx/*.ogg are native stereo 44.1 kHz mastered to -1.0 dBFS peak (LoL · Lâmina & Vento).
 const GAIN := {
-	"mizu_shoot": 16.5, "storm_shoot": -10.5, "knight_shoot": -10.5,
-	"mizu_dash": -16.5, "storm_dash": -11.5,
-	"mizu_melee": -10.5, "storm_melee": -11.0, "vyra_melee": -11.0, "knight_melee": -10.0,
-	"storm_ult": -14.0, "mizu_ult": -12.0, "mizu": -12.0, "vyra_ult": -11.0, "knight_ult": -10.5,
-	"jump": -15.5, "boost": -14.5,
-	"land_stone": -21.5, "land_wood": -21.0, "land_ice": -20.5,
-	"impact": -16.5, "impact_stone": -16.5, "impact_wood": -16.0, "impact_ice": -15.5,
-	"pickup": -16.0, "catch": -11.0, "clash": -11.5, "parry": -11.5,
-	"kill": -10.5, "explosion": -11.5, "bolt": -12.5, "echo": -13.0,
-	"crack": -13.5, "chest_open": -12.5,
-	"count": -13.0, "start": -11.5, "round": -11.5, "victory": -11.0,
-	"navigate": -18.0, "accept": -15.0, "curtain": -11.0,
+	"mizu_shoot": -10.5, "storm_shoot": -10.5, "knight_shoot": -10.5,
+	"mizu_dash": -12.0, "storm_dash": -11.5, "knight_dash": -11.5,
+	"mizu_melee": -9.5, "storm_melee": -10.0, "knight_melee": -9.5,
+	"storm_ult": -9.5, "mizu_ult": -8.5, "mizu": -8.5, "knight_ult": -9.5,
+	"jump": -14.5, "boost": -13.5,
+	"land_stone": -20.5, "land_wood": -20.0, "land_ice": -19.5,
+	"impact": -15.5, "impact_stone": -15.5, "impact_wood": -15.0, "impact_ice": -14.5,
+	"pickup": -13.5, "catch": -10.0, "clash": -10.5, "parry": -9.5,
+	"kill": -9.5, "explosion": -10.5, "bolt": -11.5, "echo": -10.5,
+	"crack": -12.5, "chest_open": -10.5,
+	"count": -12.5, "start": -11.0, "round": -11.0, "victory": -10.5,
+	"navigate": -15.5, "accept": -12.5, "curtain": -11.0,
 }
 # Subtle pitch jitter only on high-frequency combat actions (never on UI or stings).
 const JITTER := {
 	"mizu_shoot": 0.03, "storm_shoot": 0.03, "knight_shoot": 0.03,
-	"mizu_dash": 0.03, "storm_dash": 0.03,
-	"mizu_melee": 0.03, "storm_melee": 0.03, "vyra_melee": 0.03, "knight_melee": 0.03,
+	"mizu_dash": 0.03, "storm_dash": 0.03, "knight_dash": 0.03,
+	"mizu_melee": 0.03, "storm_melee": 0.03, "knight_melee": 0.03,
 	"jump": 0.05, "land_stone": 0.06, "land_wood": 0.06, "land_ice": 0.06,
 	"impact_stone": 0.05, "impact_wood": 0.05, "impact_ice": 0.05,
 	"pickup": 0.04, "clash": 0.04, "parry": 0.04,
@@ -176,7 +220,7 @@ const DEV_GAIN := {
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
 	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
-	"vyra_ult": true, "knight_ult": true,
+	"knight_ult": true,
 	"round": true, "victory": true, "start": true, "ally_fall": true,
 }
 # Compact procedural cues kept for campaign-only mechanics without dedicated samples.
@@ -643,9 +687,7 @@ func record(events: Array, state: Dictionary) -> void:
 					elif e.type == "melee":
 						play("knight_melee")
 					else:
-						play("storm_dash", 0.90)
-				elif hero == "vyra" and e.type == "melee":
-					play("vyra_melee")
+						play("knight_dash")
 				else:
 					var family := "storm" if hero == "storm" else "mizu"
 					play(family + "_" + e.type)
@@ -654,12 +696,10 @@ func record(events: Array, state: Dictionary) -> void:
 			"ult":
 				if hero == "knight":
 					play("knight_ult")
-				elif hero == "vyra":
-					play("vyra_ult")
 				else:
 					play("storm_ult" if hero == "storm" else "mizu_ult")
 			"explosion":
-				if e.kind not in ["storm", "vyra"]:
+				if e.kind != "storm":
 					play(e.type, 1.05, -2.0)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)

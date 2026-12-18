@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "vyra": 4, "regente": 0, "sol": 1}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,7 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
-	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "vyra": Color("52eba4"), "regente": Color("38b6ff"), "sol": Color("f2c94c"),
+	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const ECHO := Color("75f5ff")
 const MARGIN := 160.0
@@ -41,7 +41,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
-	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "vyra": Color("38df96"), "regente": Color("38b6ff"), "sol": Color("f2c94c"),
+	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const FPS := 60.0
 const GHOST_STEPS := [8, 20]
@@ -229,10 +229,6 @@ static func _elapsed(f: Dictionary, action: String, seconds: float) -> float:
 static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 	if id == "knight":
 		return DevMode.knight_clips(opts)
-	if id == "vyra":
-		return DevMode.vyra_clips()
-	if id == "regente":
-		return DevMode.regente_clips()
 	if id == "sol":
 		return DevMode.sol_clips()
 	return Art.CLIPS[id]
@@ -241,10 +237,6 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 static func _texture_for(id: String, action: String, opts: Dictionary) -> Texture2D:
 	if id == "knight":
 		return DevMode.knight_texture(opts, action)
-	if id == "vyra":
-		return DevMode.vyra_texture()
-	if id == "regente":
-		return DevMode.regente_texture()
 	if id == "sol":
 		return DevMode.sol_texture()
 	return TEXTURES[id]
@@ -289,16 +281,6 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 			"run", "idle", "wall": phase = fposmod(t / knight_duration(key), 1.0)
 			"jump", "fall", "land", "crouch", "aim": phase = t / knight_duration(key)
 		return frames[clampi(int(phase * frames.size()), 0, frames.size() - 1)]
-	if id == "regente":
-		match action:
-			"dash": return clips.dash[0]
-			"aim", "shoot": return clips.aim[0]
-			"run": return clips.run[0]
-			"jump", "fall", "wall": return clips.jump[0]
-			"melee": return clips.melee[0]
-			"ult": return clips.ult[0]
-			"death": return clips.death[0]
-			_: return clips.idle[0]
 	match action:
 		"idle":
 			frame = int(t * 5.0) % clips.idle.size()
@@ -498,9 +480,9 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			# when an arrow consumes the charge; the mantle lasts through fury.
 			if f.get("berserk_armor", 0) > 0:
 				var center := _snap(feet - Vector2(0, f.half.y + 11.0))
-				var is_kaisa := DevMode.knight_key(look.opts) == "kaisa"
-				var outer := Color("e040fb", bpulse) if is_kaisa else Color("ff6040", bpulse)
-				var inner := Color("ffd6ff", bpulse) if is_kaisa else Color("ffdb98", bpulse)
+				var is_itachi := DevMode.knight_key(look.opts) == "itachi"
+				var outer := Color("ff1e38", bpulse) if is_itachi else Color("ff6040", bpulse)
+				var inner := Color("ffb3bc", bpulse) if is_itachi else Color("ffdb98", bpulse)
 				for side in [0.0, PI]:
 					draw_arc(center, 57, side - .66, side + .66, 18, outer, 3.0, true)
 					draw_arc(center, 54, side - .58, side + .58, 18, inner, 1.5, true)
@@ -567,8 +549,8 @@ func _dash_heading(f: Dictionary, action: String) -> Vector2:
 ## The hero's own colour for the rastro leve. New heroes add one entry to DASH_TINTS;
 ## until then they fall back to their accent.
 static func dash_tint(hero: String, opts := {}) -> Color:
-	if hero == "knight" and DevMode.knight_key(opts) == "kaisa":
-		return Color("e040fb")
+	if hero == "knight" and DevMode.knight_key(opts) == "itachi":
+		return Color("d91e36")
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 

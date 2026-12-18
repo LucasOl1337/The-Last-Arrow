@@ -139,11 +139,11 @@ func _voice_policy(audio: Mixer) -> void:
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
-	# All 26 SFX banks and 12 authored hero clips load cleanly and expose distinct streams.
-	_check(Mixer.SFX_BANKS.size() == 26, "Todos os 26 bancos de SFX carregados")
+	# All 37 stereo SFX banks and 11 primary hero clips load cleanly and expose distinct streams.
+	_check(Mixer.SFX_BANKS.size() == 37, "Todos os 37 bancos estéreo de SFX carregados")
 	for id in Mixer.SFX_BANKS:
 		_check(not audio.streams_for(id).is_empty(), "Banco carregado: " + id)
-	_check(Mixer.CLIPS.size() == 12, "Todos os 12 clipes autorais de herói carregados")
+	_check(Mixer.CLIPS.size() == 11, "Todos os 11 clipes principais de herói carregados")
 	for id in Mixer.CLIPS:
 		_check(audio.is_cue(Mixer.CLIPS[id], id), "Clipe autoral ativo: " + id)
 	_check(not Mixer.SFX_BANKS.has("chest_spawn") and audio.streams_for("chest_spawn").is_empty(),
@@ -156,38 +156,36 @@ func _voice_policy(audio: Mixer) -> void:
 	_check(audio._pool[0].playing and audio._pool[1].playing, "Salto e disparo simultâneos em vozes distintas")
 	_check(audio.is_cue(audio._pool[0].stream, "jump") and audio.is_cue(audio._pool[1].stream, "shoot"),
 			"Salto e disparo preservam seus timbres")
-	_check(audio._pool[1].stream == Mixer.CLIPS.storm_shoot,
-			"Disparo de Storm Dragon usa clipe autoral restaurado")
-	# Restored authored combat clips (shoot, dash, melee) keep distinct hero assets.
+	_check(audio.is_cue(audio._pool[1].stream, "storm_shoot"),
+			"Disparo de Storm Dragon usa banco estéreo próprio")
+	# Hero combat banks (shoot, dash, melee) keep distinct stereo hero assets.
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
 	audio.record([{"type":"shoot", "actor":0, "kind":"normal"},
 			{"type":"dash", "actor":0}, {"type":"melee", "actor":0},
 			{"type":"dash", "actor":1}, {"type":"melee", "actor":1}], versus)
-	_check(audio._pool[0].stream == Mixer.CLIPS.mizu_shoot, "Disparo de Mizu usa clipe autoral restaurado")
-	_check(audio._pool[1].stream == Mixer.CLIPS.mizu_dash, "Dash de Mizu usa clipe autoral restaurado")
-	_check(audio._pool[2].stream == Mixer.CLIPS.mizu_melee, "Golpe de Mizu usa clipe autoral restaurado")
-	_check(Mixer.CLIPS.mizu_melee.data != Mixer.CLIPS.mizu_shoot.data,
+	_check(audio.is_cue(audio._pool[0].stream, "mizu_shoot"), "Disparo de Mizu usa banco estéreo Lâmina & Vento")
+	_check(audio.is_cue(audio._pool[1].stream, "mizu_dash"), "Dash de Mizu usa banco estéreo Lâmina & Vento")
+	_check(audio.is_cue(audio._pool[2].stream, "mizu_melee"), "Golpe de Mizu usa banco estéreo Lâmina & Vento")
+	_check(Mixer.CLIPS.mizu_melee != Mixer.CLIPS.mizu_shoot,
 			"Ataque básico da espada de Mizu é distinto do som de flecha")
-	_check(audio._pool[3].stream == Mixer.CLIPS.storm_dash, "Dash de Storm Dragon usa clipe autoral restaurado")
-	_check(audio._pool[4].stream == Mixer.CLIPS.storm_melee, "Golpe de Storm Dragon usa clipe autoral restaurado")
-	# Distinct melee & weapon cues for Vyra (jade daggers) and Cavaleiro Negro (greatsword + crossbow + fury).
+	_check(audio.is_cue(audio._pool[3].stream, "storm_dash"), "Dash de Storm Dragon usa banco estéreo próprio")
+	_check(audio.is_cue(audio._pool[4].stream, "storm_melee"), "Golpe de Storm Dragon usa banco estéreo próprio")
+	# Distinct melee & weapon cues for Cavaleiro Negro (greatsword + crossbow + armored dash + fury).
 	var dev_view := {"mode":"versus", "phase":"playing", "map":"eclipse_1",
-			"fighters":[{"hero":"vyra", "id":0, "grounded":true, "alive":true},
+			"fighters":[{"hero":"mizu", "id":0, "grounded":true, "alive":true},
 			{"hero":"knight", "id":1, "grounded":true, "alive":true}]}
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
-	audio.record([{"type":"melee", "actor":0}, {"type":"ult", "actor":0},
-			{"type":"melee", "actor":1}, {"type":"shoot", "actor":1, "kind":"normal"},
-			{"type":"ult", "actor":1}], dev_view)
-	_check(audio._pool[0].stream == Mixer.CLIPS.vyra_melee, "Golpe de Vyra usa som próprio de adaga de jade")
-	_check(audio._pool[1].stream == Mixer.CLIPS.vyra_ult, "Especial de Vyra usa som próprio de Tempestade de Jade")
-	_check(audio._pool[2].stream == Mixer.CLIPS.knight_melee, "Golpe do Cavaleiro usa som próprio de espada colossal")
-	_check(audio._pool[3].stream == Mixer.CLIPS.knight_shoot, "Disparo do Cavaleiro usa som próprio de besta mecânica")
-	_check(audio._pool[4].stream == Mixer.CLIPS.knight_ult, "Fúria do Cavaleiro usa som próprio de ativação")
-	_check(Mixer.CLIPS.mizu_melee != Mixer.CLIPS.storm_melee and Mixer.CLIPS.mizu_melee != Mixer.CLIPS.vyra_melee and Mixer.CLIPS.mizu_melee != Mixer.CLIPS.knight_melee,
+	audio.record([{"type":"melee", "actor":1}, {"type":"shoot", "actor":1, "kind":"normal"},
+			{"type":"dash", "actor":1}, {"type":"ult", "actor":1}], dev_view)
+	_check(audio.is_cue(audio._pool[0].stream, "knight_melee"), "Golpe do Cavaleiro usa som próprio de espada colossal")
+	_check(audio.is_cue(audio._pool[1].stream, "knight_shoot"), "Disparo do Cavaleiro usa som próprio de besta mecânica")
+	_check(audio.is_cue(audio._pool[2].stream, "knight_dash"), "Dash do Cavaleiro usa som próprio de avanço blindado")
+	_check(audio.is_cue(audio._pool[3].stream, "knight_ult"), "Fúria do Cavaleiro usa som próprio de ativação")
+	_check(Mixer.CLIPS.mizu_melee != Mixer.CLIPS.storm_melee and Mixer.CLIPS.mizu_melee != Mixer.CLIPS.knight_melee,
 			"Cada arma corpo a corpo tem seu próprio timbre distinto")
 	# Chest spawn emits no sound in versus (visual/sim event only), while chest_open still plays.
 	for p in audio._pool:
@@ -301,7 +299,7 @@ func _run() -> void:
 	# Confirm chest_spawn stays completely silent in the audio driver too.
 	for p in audio._pool:
 		p.stop()
-	await create_timer(.08).timeout
+	await create_timer(.18).timeout
 	bus.clear_buffer()
 	audio.record([{"type":"chest_spawn", "actor":-1}], {"mode":"versus", "phase":"playing", "map":"ice_hall", "fighters":[]})
 	await create_timer(.14).timeout

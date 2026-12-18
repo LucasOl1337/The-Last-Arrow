@@ -96,10 +96,6 @@ func _round() -> void:
 		_campaign.stage()
 	elif state.round > 1 and not state.training and state.map in Maps.ECLIPSE:
 		state.map = Maps.next_eclipse(state.map)
-	elif state.round > 1 and not state.training and state.map in Maps.DEV_MAPS:
-		state.map = Maps.next_dev_map(state.map)
-	elif state.round > 1 and not state.training and state.map in Maps.ZENITE:
-		state.map = Maps.next_zenite(state.map)
 	_reset_field()
 	if _campaign:
 		_wave()
@@ -112,7 +108,7 @@ func _round() -> void:
 func switch_dev_level(id: String, allow_fortress := false) -> bool:
 	if _campaign or state.is_empty() or state.phase == "matchover" or id == state.map:
 		return false
-	var allowed := Maps.ECLIPSE + Maps.DEV_MAPS + Maps.ZENITE + ["ice_hall"]
+	var allowed := Maps.ECLIPSE + ["ice_hall"]
 	if allow_fortress:
 		allowed.append("ice")
 	if id not in allowed or state.map not in allowed:

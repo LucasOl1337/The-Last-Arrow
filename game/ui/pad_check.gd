@@ -80,7 +80,7 @@ func _ready() -> void:
 
 func lesson(id: String, visuals: Dictionary) -> void:
 	# The preview uses a synthetic fighter id (3), not the seat being taught.
-	var opts := visuals.duplicate() if id in ["knight", "vyra"] else {}
+	var opts := visuals.duplicate() if id == "knight" else {}
 	opts.erase("picks")
 	if not teaching or id != hero or opts != _preview.dev_opts:
 		_reset_preview()

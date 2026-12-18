@@ -33,7 +33,7 @@ const WORLD_NODES := {
 }
 const WORLD_INFO := {
 	"ice": "7 salões congelados",
-	"eclipse": "4 fases · Muralhas, Rosácea, Abismo e Eclipse",
+	"eclipse": "6 fases · Muralhas, Rosácea, Abismo, Eclipse, Salão e Colunas",
 }
 const COOP_ROUTE := [
 	Vector2(112, 156), Vector2(189, 148), Vector2(276, 174), Vector2(382, 150), Vector2(284, 72),
@@ -338,7 +338,7 @@ func _dev_setup() -> void:
 	config.mode = "versus"
 	config.humans = clampi(devices().size(), 1, 4)
 	config.bots = 0
-	config.characters = ["guts", "mizu", "storm", "vyra"]
+	config.characters = ["guts_spritegen", "mizu", "storm", "sol"]
 	confirmed.fill(false)
 	_archers_snapshot = {}
 	config.erase("pads")
@@ -770,8 +770,8 @@ func _archers() -> void:
 		var opts := DevMode.for_pick(pick)
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.vyra_portrait() if hero == "vyra" else (DevMode.regente_portrait() if hero == "regente" else (DevMode.sol_portrait() if hero == "sol" else SPLASH[hero])))
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero in ["regente", "sol"] else Rect2(0, 12, 384, 225))
+		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.sol_portrait() if hero == "sol" else SPLASH[hero])
+		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "sol" else Rect2(0, 12, 384, 225))
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -1041,9 +1041,15 @@ func _world() -> void:
 		_row("stage", "Fase %d / %d" % [config.stage, reached], stage_name, Rect2(84, 238, 224, 20), 134)
 	elif dev_mode:
 		var index := DevMode.MAP_MODES.find(dev_opts.map_mode)
-		var node: Vector2 = ICE_NODE if dev_opts.map_mode in ["ice", "atual", "nanobanana"] else Vector2(75 + index % 5 * 82, 85 + (floori(index / 5.0) % 2) * 76)
-		_draw_world_ice_beacon(node, pulse)
-		var tag := Rect2(clampf(node.x - 80, 10, 310), node.y + 18, 160, 16)
+		var is_ice: bool = dev_opts.map_mode in ["ice", "atual", "nanobanana"]
+		var node: Vector2 = ICE_NODE if is_ice else ECLIPSE_NODE
+		var other_node: Vector2 = ECLIPSE_NODE if is_ice else ICE_NODE
+		_draw_world_inactive_node(other_node, "eclipse" if is_ice else "ice")
+		if is_ice:
+			_draw_world_ice_beacon(node, pulse)
+		else:
+			_draw_world_eclipse_beacon(node, pulse)
+		var tag := Rect2(clampf(node.x - 84, 10, 302), node.y + 18, 168, 16)
 		box(tag, Color("061820eb"), GOLD)
 		write(DevMode.MAP_LABELS[dev_opts.map_mode], tag.get_center().x, tag.position.y + 12, PALE, 1, CENTER)
 		_row("dev_map", "Mapa %d/%d" % [index + 1, DevMode.MAP_MODES.size()], DevMode.MAP_LABELS[dev_opts.map_mode], Rect2(84, 238, 224, 20), 153)
@@ -1971,6 +1977,12 @@ func handle_event(e: InputEvent) -> void:
 			KEY_ESCAPE, KEY_BACKSPACE: _key("back")
 			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE: _key("confirm")
 			KEY_F5: _key("quick")
+			KEY_Q:
+				if page == "compare":
+					_adjust("clip", -1)
+			KEY_E:
+				if page == "compare":
+					_adjust("clip", 1)
 			KEY_8:
 				if page == "sfx_lab":
 					_adjust("sfx_kit", 1)
@@ -2248,13 +2260,23 @@ func _pad_button(e: InputEventJoypadButton) -> void:
 			JOY_BUTTON_X:
 				if _keypad:
 					_key("erase")
+				elif page == "compare":
+					comparison.toggle_pause()
+					command.emit("navigate")
+					queue_redraw()
 			JOY_BUTTON_Y:
 				if page == "settings":
 					_activate("test_pad")
+				elif page == "compare":
+					_adjust("speed", 1)
 			JOY_BUTTON_LEFT_SHOULDER:
 				if page == "sfx_lab":
 					_adjust("sfx_kit", -1)
+				elif page == "compare":
+					_adjust("clip", -1)
 			JOY_BUTTON_RIGHT_SHOULDER:
 				if page == "sfx_lab":
 					_adjust("sfx_kit", 1)
+				elif page == "compare":
+					_adjust("clip", 1)
 			JOY_BUTTON_START: _key("quick")

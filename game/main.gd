@@ -17,6 +17,9 @@ const Players := preload("res://controls/players.gd")
 const Mixer := preload("res://audio/mixer.gd")
 const Duel := preload("res://net/duel.gd")
 const DevMode := preload("res://dev/dev_mode.gd")
+const ImpactController := preload("res://dev/impact/impact_controller.gd")
+const ImpactFx := preload("res://dev/impact/impact_fx.gd")
+const ImpactAudio := preload("res://dev/impact/impact_audio.gd")
 const NEUTRAL := {"cancel":true}
 const END_HOLD := 1.05
 const DEV_PAD_DEBOUNCE_MS := 220
@@ -26,10 +29,13 @@ var level := Landscape.new()
 var swarm_art := SwarmArt.new()
 var cast := Cast.new()
 var effects := Effects.new()
+var impact_fx := ImpactFx.new()
 var curtain := Curtain.new()
 var hud := Hud.new()
 var menu := Menu.new()
 var audio := Mixer.new()
+var impact_audio := ImpactAudio.new()
+var impact := ImpactController.new()
 var field := Node2D.new()
 var framing := Framing.new()
 var arena := Arena.new()
@@ -86,13 +92,14 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_world)
 	_world.add_child(field)
 	# The curtain covers the whole arena, under the HUD's own canvas.
-	for layer in [level, swarm_art, cast, effects, curtain]:
+	for layer in [level, swarm_art, cast, effects, impact_fx, curtain]:
 		field.add_child(layer)
 	curtain.closing.connect(audio.play.bind("curtain"))
 	var interface := PixelScreen.make(self, PixelScreen.UI, true)
 	interface.add_child(hud)
 	interface.add_child(menu)
 	add_child(audio)
+	add_child(impact_audio)
 	field.hide()
 	hud.hide()
 	menu.server_port = Duel.PORT
@@ -134,6 +141,8 @@ func _ready() -> void:
 			elif arg.begins_with("--dev-sfx=") and arg.substr(10) in DevMode.SFX_KITS:
 				menu.dev_opts = DevMode.select(menu.dev_opts, "sfx_kit", arg.substr(10))
 				audio.set_dev_sfx_kit(menu.dev_opts.sfx_kit)
+			elif arg == "--dev-impact":
+				menu.dev_opts.impact_proto = true
 		if "--dev-play" in args:
 			var options := menu.config.duplicate(true)
 			options.seed = 42
@@ -148,6 +157,7 @@ func _quit() -> void:
 	process_mode = Node.PROCESS_MODE_DISABLED
 	duel.close()
 	audio.shutdown()
+	impact_audio.shutdown()
 	# Give the mixer time to release active streams before stopping the engine.
 	await get_tree().create_timer(.35, true, false, true).timeout
 	get_tree().quit()
@@ -229,9 +239,11 @@ func _apply_preferences(save := true) -> void:
 	if save and not _demo:
 		Preferences.store(menu.prefs)
 	audio.apply(menu.prefs)
+	impact_audio.apply(menu.prefs)
 	hud.names = menu.prefs.names
 	hud.muted = menu.prefs.muted
 	effects.motion = menu.prefs.motion
+	impact_fx.motion = menu.prefs.motion
 	curtain.motion = menu.prefs.motion
 	if not menu.prefs.motion:
 		field.position = framing.view.origin
@@ -381,6 +393,8 @@ func _command(action: String) -> void:
 				cast.reset()
 				curtain.reset()
 				effects.reset(state.map)
+				impact.reset()
+				impact_fx.reset()
 				audio.set_quiet(false)
 				hud.show()
 				_advance_replay(0.0)
@@ -410,6 +424,10 @@ func _home() -> void:
 	framing.reset()
 	cast.reset()
 	curtain.reset()
+	impact.enabled = false
+	impact.reset()
+	impact_fx.enabled = false
+	impact_fx.reset()
 	hud.reset()
 	replay.reset()
 	audio.set_dev_sfx_kit("atual")
@@ -442,6 +460,8 @@ func _start(options: Dictionary) -> void:
 	cast.reset()
 	curtain.reset()
 	effects.reset(state.map)
+	impact.reset()
+	impact_fx.reset()
 	level.arrange(state.map)
 	hud.reset()
 	_apply_dev_visuals()
@@ -484,8 +504,14 @@ func _show_result() -> void:
 		cast.reset()
 		curtain.reset()
 		effects.reset(state.map)
+		impact.reset()
+		impact_fx.reset()
 		hud.reset()
 		_draw_world(state, 0.0)
+	else:
+		impact.reset()
+		impact_fx.reset()
+		field.transform = Transform2D.IDENTITY
 	hud.hide()
 	audio.set_quiet(true)
 	_update_mouse()
@@ -602,14 +628,33 @@ func _consume(events: Array) -> void:
 			get_tree().quit(0 if replay.available() else 2)
 
 
+func _impact_enabled() -> bool:
+	return dev_active and bool(menu.dev_opts.get("impact_proto", false))
+
+
 func _play_events(events: Array, view: Dictionary) -> void:
+	var base_events := events
+	var perfect_catches: Array = []
+	if _impact_enabled():
+		var fb := impact.observe(events, view, menu.prefs.motion, mode != "replay")
+		if not fb.fx.is_empty():
+			impact_fx.record(fb.fx)
+		if not fb.audio.is_empty():
+			impact_audio.play_packet(fb.audio)
+		perfect_catches = fb.perfect_catch_actors
+		if fb.unarmed_victory:
+			hud.impact_unarmed_win = true
+			hud.impact_unarmed_cause = fb.unarmed_cause
+		base_events = impact.filter_base_events(events, fb.suppress_base)
 	# A telegraphed attack can start on an otherwise silent simulation tick.
-	if not events.is_empty() or view.get("mode") == "campaign":
-		audio.record(events, view)
+	if not base_events.is_empty() or view.get("mode") == "campaign":
+		audio.record(base_events, view)
 	if events.is_empty():
 		return
 	effects.record(events)
 	hud.record(events)
+	for actor: int in perfect_catches:
+		hud.set_perfect_catch(actor)
 
 
 func _process(dt: float) -> void:
@@ -639,6 +684,12 @@ func _apply_dev_visuals() -> void:
 		hud.dev_opts = {}
 		hud.dev_banner = ""
 		hud.dev_hints = ""
+		impact.enabled = false
+		impact.reset()
+		impact_fx.enabled = false
+		impact_fx.reset()
+		hud.impact_unarmed_win = false
+		hud.impact_unarmed_cause = ""
 		return
 	var opts: Dictionary = menu.dev_opts
 	audio.set_dev_sfx_kit(opts.get("sfx_kit", "atual"))
@@ -655,7 +706,18 @@ func _apply_dev_visuals() -> void:
 		cast.reset()
 		curtain.reset()
 		effects.reset(state.level)
+		impact.reset()
+		impact_fx.reset()
 		hud.reset()
+	var want_impact: bool = bool(opts.get("impact_proto", false))
+	var impact_changed: bool = impact.enabled != want_impact
+	impact.enabled = want_impact
+	impact_fx.enabled = want_impact
+	if not want_impact:
+		impact.reset()
+		impact_fx.reset()
+		hud.impact_unarmed_win = false
+		hud.impact_unarmed_cause = ""
 	if opts.map_mode == "nanobanana":
 		level.set_dev_override(DevMode.map_layers(opts), true)
 	else:
@@ -666,12 +728,12 @@ func _apply_dev_visuals() -> void:
 	cast.dev_opts = opts.duplicate(true)
 	hud.dev_opts = cast.dev_opts
 	if opts.show_banner:
-		hud.dev_banner = "MODO DEV  ·  " + DevMode.MAP_LABELS[opts.map_mode] + "  ·  " + DevMode.sfx_label(opts.get("sfx_kit", "atual"))
-		hud.dev_hints = DevMode.hints(menu.using_pad)
+		hud.dev_banner = "MODO DEV  ·  " + DevMode.MAP_LABELS[opts.map_mode] + "  ·  " + DevMode.sfx_label(opts.get("sfx_kit", "atual")) + ("  ·  Impacto ON" if want_impact else "")
+		hud.dev_hints = DevMode.hints(menu.using_pad) + ("" if menu.using_pad else " · [6] Impacto")
 	else:
 		hud.dev_banner = ""
 		hud.dev_hints = ""
-	if changed or costume_changed:
+	if changed or costume_changed or impact_changed:
 		# While paused there is no process tick to refresh the field behind the menu.
 		_draw_world(state, 0.0)
 	cast.queue_redraw()
@@ -700,7 +762,7 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 	var changed := false
 	if key:
 		match event.keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4:
+			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 				var index: int = event.keycode - KEY_1
 				if index < DevMode.Maps.ECLIPSE.size():
 					menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", DevMode.Maps.ECLIPSE[index])
@@ -708,13 +770,20 @@ func _handle_dev_shortcut(event: InputEvent, key: bool, pad: bool) -> bool:
 			KEY_N, KEY_O, KEY_Z:
 				var choice := "nanobanana" if event.keycode == KEY_N else "atual"
 				if event.keycode == KEY_Z:
-					var cur: String = menu.dev_opts.get("map_mode", "")
-					choice = DevMode.Maps.next_zenite(cur) if cur in DevMode.Maps.ZENITE else DevMode.Maps.ZENITE[0]
+					choice = DevMode.Maps.ECLIPSE[5] if DevMode.Maps.ECLIPSE.size() > 5 else DevMode.Maps.ECLIPSE[-1]
 				menu.dev_opts = DevMode.select(menu.dev_opts, "map_mode", choice)
 				changed = true
 			KEY_TAB:
 				return _next_dev_pick(0)
 
+			KEY_6:
+				var next_impact := not bool(menu.dev_opts.get("impact_proto", false))
+				menu.dev_opts.impact_proto = next_impact
+				audio.play("navigate")
+				if dev_active:
+					_apply_dev_visuals()
+					hud.notify_player("Protótipo Impacto: " + ("Ligado" if next_impact else "Desligado"))
+				return true
 			KEY_7:
 				menu.dev_opts.show_banner = not menu.dev_opts.get("show_banner", true)
 				changed = true
@@ -774,16 +843,26 @@ func _advance_replay(dt: float) -> void:
 
 
 func _draw_world(view: Dictionary, dt: float) -> void:
-	_elapsed += dt
+	var visual_dt := dt
+	var render_view := view
+	var impact_transform := Transform2D.IDENTITY
+	if _impact_enabled() and mode != "replay":
+		var frame := impact.advance(dt, mode == "playing" and _hitstop > 0, view, menu.prefs.motion)
+		visual_dt = frame.visual_dt
+		impact_transform = frame.transform
+		render_view = impact.present_state(view, visual_dt)
+	_elapsed += visual_dt
 	# Arenas with several layouts deal a new one each round.
-	level.arrange(view.get("level", view.map), view.get("broken", 0))
+	level.arrange(render_view.get("level", render_view.map), render_view.get("broken", 0))
 	level.set_flow_time(_elapsed if menu.prefs.motion else 0.0)
 	swarm_art.motion = menu.prefs.motion
-	swarm_art.present(view, _elapsed)
-	cast.present(view, _elapsed)
-	curtain.present(view, _elapsed)
-	# The pixel grid has no zoom: the whole arena stays in view at scale 1.
-	field.transform = framing.follow(view, 1 if role == GUEST else 0, false, menu.prefs.motion, dt)
-	field.position += effects.present(view, _elapsed, dt)
+	swarm_art.present(render_view, _elapsed)
+	cast.present(render_view, _elapsed)
+	curtain.present(render_view, _elapsed)
+	# The pixel grid has no zoom by default; Impacto adds subtle anchored zoom only after fatal elimination.
+	var base_transform := framing.follow(render_view, 1 if role == GUEST else 0, false, menu.prefs.motion, visual_dt)
+	field.transform = impact_transform if impact_transform != Transform2D.IDENTITY else base_transform
+	field.position += effects.present(render_view, _elapsed, visual_dt)
+	impact_fx.present(visual_dt)
 	hud.view = framing.view
 	hud.present(view, dt)

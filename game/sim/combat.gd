@@ -32,7 +32,7 @@ func step() -> void:
 	_close_combat()
 	_echoes()
 	_projectiles()
-	if grid.level in Maps.ECLIPSE or grid.level in Maps.ZENITE:
+	if grid.level in Maps.ECLIPSE:
 		_melee_boxes()
 	for id: int in hits:
 		_kill(state.fighters[id], hits[id].actor, hits[id].cause)
@@ -205,7 +205,7 @@ func _close_combat() -> void:
 		if m.ult == 0 and f.hero == "mizu":
 			state.echoes.append({"pos": f.pos, "owner": f.id, "aim": f.aim,
 					"delay": R.ECHO_DELAY * R.DT, "age": 0.0})
-		elif m.ult == stats.impact and f.hero in ["storm", "vyra"]:
+		elif m.ult == stats.impact and f.hero == "storm":
 			_release(f, stats)
 
 		var blade := _blade_reach(f, m, stats)
@@ -279,9 +279,9 @@ func _in_arc(f: Dictionary, p: Vector2, reach: float, threshold: float) -> bool:
 
 
 func _release(f: Dictionary, stats: Dictionary) -> void:
-	# Storm/Vyra discharge: a blast around the body that also severs the
+	# Storm discharge: a blast around the body that also severs the
 	# arrows already in flight inside its radius (not in the campaign).
-	_blast(f.pos, f.id, "vyra" if f.hero == "vyra" else "storm", stats.radius)
+	_blast(f.pos, f.id, "storm", stats.radius)
 	if state.mode == "campaign":
 		return
 	for a: Dictionary in state.arrows:

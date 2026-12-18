@@ -179,7 +179,7 @@ func _solo_training() -> void:
 	_check(app.mode == "playing" and app.state.phase == "playing" and app.state.training
 			and app.state.fighters.size() == 1 and app.state.map == "eclipse"
 			and app.state.level in Maps.ECLIPSE,
-			"Treino livre inicia na Cidade do Eclipse oficial com uma das 4 fases")
+			"Treino livre inicia na Cidade do Eclipse oficial com uma das 6 fases")
 	app._home()
 	await _draw_frame()
 	await _tap(KEY_ENTER)

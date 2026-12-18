@@ -4,39 +4,32 @@
 
 ## Elenco
 
-Cada coluna escolhe um personagem diretamente com esquerda/direita. Mizu, Storm Dragon, Grifo, Vyra, Ferro Negro, Breu, Ônix, Cinza Lunar, Orla · 6, Orla · 16, Brasa, Musgo, Sol, Ameixa, Coral, Cinza, Âmbar, Veneno, Rubi e Ferrugem têm entradas individuais. É possível usar Grifo e Ônix ou Brasa e Musgo ao mesmo tempo. Os cartões têm artes independentes, mas personagens da mesma classe compartilham física e golpes. Orla tem repouso e corrida próprios e usa Ferro nas demais ações da partida.
+Cada coluna escolhe um personagem diretamente com esquerda/direita. O elenco curado do Modo Dev mantém **8 entradas**: **Mizu**, **Storm Dragon**, **Itachi** (entrega paralela integrada), as quatro variantes HD 2× mantidas do **Guts (Cavaleiro Negro)** — **Guts · SpriteGen** (técnica principal #1), **Guts · Video2Sprite**, **Guts · Dotomata** e **Guts · 3D-2D** — além de **Sol** (em desenvolvimento com a Isa). Personagens reprovados (`Kai'Sa`, `Guts · Rig2D`, `Guts` 4× antigo, `Vyra`, `Ferro Negro`, `Breu` e `Regente`) foram removidos do projeto.
 
-O menu guarda IDs visuais e o renderizador consulta `dev_opts.picks` por participante. Só a classe base entra na simulação. Para regenerar os dez arqueiros da Isa use `python3 -I tools/isa_cast.py`.
+O menu guarda IDs visuais e o renderizador consulta `dev_opts.picks` por participante. Só a classe base entra na simulação. Todas as animações seguem a regra obrigatória **anti-teleporte** (ancoragem horizontal pelo centro do tronco, validada automaticamente em `game/tests/cast.gd` e `game/tests/modo_dev.gd`).
 
 ## Testes rápidos
 
-Acesse pelas **Regras** ou pela **Pausa**. Selecione o participante, personagem, mapa e faixa de atalhos. **Voltar** descarta o rascunho. **Aplicar** mantém a pontuação para trocas dentro da classe. Na pausa, uma mudança de classe pede **Reiniciar partida** e zera o placar.
+Acesse pelas **Regras** ou pela **Pausa**. Selecione o participante, personagem, mapa, kit de SFX, faixa de atalhos ou o **Protótipo Impacto**. **Voltar** descarta o rascunho. **Aplicar** mantém a pontuação para trocas dentro da classe. Na pausa, uma mudança de classe pede **Reiniciar partida** e zera o placar.
 
-**Comparar animações** abre duas escolhas independentes que não alteram a partida. Cima/baixo navega, esquerda/direita ajusta A, B, ação, ritmo ou quadro. Mover o quadro pausa os dois lados na mesma fase. Retome em Ritmo. Ações sem arte são indicadas no painel correspondente.
+**Comparar animações** abre duas escolhas independentes em uma coluna vertical limpa (sem alterar a partida): **↑↓** navega entre `Personagem A`, `Personagem B`, `Ação`, `Ritmo`, `Quadro` e `Voltar`; **←→** ajusta o item focado; no controle, **LB/RB** troca a ação de qualquer linha, **Y** alterna o ritmo e **X** pausa/retoma; no teclado, **Q/E** troca a ação. Mover o quadro pausa os dois lados na mesma fase.
 
-Durante o combate: R3 avança o mapa, L3 percorre o elenco do jogador e Tab faz o mesmo para P1, Share/View ou 7 alterna a faixa. 1 a 4 selecionam as fases da Cidade, N e O alternam para os dois acabamentos do salão. No menu, Tab continua navegando. Start ou Esc pausa.
+Durante o combate: **R3** avança o mapa, **L3** percorre o elenco do jogador (**Tab** no teclado), **View/Share** ou **8/9** alterna o kit de SFX, **6** liga/desliga o **Protótipo Impacto** e **7** alterna a faixa de atalhos. **1 a 5** e **Z** selecionam as 6 fases da Cidade do Eclipse; **N** e **O** alternam entre os dois acabamentos do salão de gelo. **Start** ou **Esc** pausa.
 
 ## Mapa-múndi
 
-Use esquerda/direita para escolher entre 13 destinos, inclusive a Fortaleza de Gelo do Versus com os sete salões. `--dev --dev-play --dev-map=ice` abre esse treino diretamente.
+Use esquerda/direita para escolher entre os **9 destinos curados**: as **6 fases oficiais da Cidade do Eclipse** e os **3 mapas de gelo** (**Gelo · Nano Banana**, **Salão de Gelo** e **Fortaleza de Gelo** com os sete salões). `--dev --dev-play --dev-map=ice` abre a Fortaleza diretamente.
 
-**Cidade do Eclipse** começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a quarta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar. Trocar só o acabamento ou alternar entre **Gelo · Nano Banana** e **Salão de Gelo** no Salão Congelado não altera a partida.
+**Cidade do Eclipse** (pacote oficial de 6 fases no Versus, LAN e Modo Dev) começa nas Muralhas. Com dois ou mais participantes (inclusive bots), cada rodada avança para a próxima fase e a sexta volta à primeira se a partida continuar. No treino, troque livremente. A mudança de geometria recoloca todos nos pontos seguros da fase, limpa os projéteis e preserva o placar.
 
-Nas passarelas finas, dê dois toques para baixo, soltando entre eles, para descer. Um só toque agacha. No HUD, o raio em zigue-zague e a palavra **RAIO** indicam que o próximo disparo atravessa paredes.
+1. **Muralhas** (`eclipse_1`) — atravesse a ponte alta, passe sob as caixas ou abra os portões com um golpe de perto ou uma explosão.
+2. **Rosácea** (`eclipse_3`) — santuário inundado com ponte central quebrável sob a rosácea, pilares destrutíveis e quedas pelo espelho d'água.
+3. **Abismo** (`eclipse_4`) — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
+4. **Eclipse** (`eclipse_5`) — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
+5. **Salão do Eclipse** (`zenite_1`) — duas passarelas longas sob o eclipse e altar central elevado.
+6. **Pátio das Colunas** (`zenite_2`) — pilares altos de wall-jump e combate aéreo aberto.
 
-1. **Muralhas** — atravesse a ponte alta, passe sob as caixas ou abra os portões com um golpe de perto ou uma explosão.
-2. **Rosácea** — santuário inundado com ponte central quebrável sob a rosácea, pilares destrutíveis e quedas pelo espelho d'água.
-3. **Abismo** — ilhas em torno do poço; caia pelo centro para reaparecer no alto.
-4. **Eclipse** — altar entre dois anéis, com trechos frágeis e passagens destrutíveis.
-
-Seis mapas em teste seguem a Cidade no seletor (R3, **Mapa-múndi**, **Testes rápidos → Mapa** ou `--dev-map=<id>`; sem tecla própria no teclado). Em duelo com dois ou mais participantes eles giram entre si a cada rodada, como as fases da Cidade; no treino a troca é livre. A geometria já é a de playtest — plataformas sólidas reforçadas, simetria exata e inícios sobre pedra — mas a pintura ainda é emprestada de arenas existentes até ganharem arte própria:
-
-1. **Porto das Lanternas** (`porto_das_lanternas`) — mastros e cais de pedra, vergas finas e caixotes quebráveis sobre o píer.
-2. **Biblioteca Invertida** (`biblioteca_invertida`) — estantes inclusive no teto, galerias finas e a pilha de livros quebrável no centro baixo.
-3. **Deserto de Sal** (`deserto_de_sal`) — crosta escorregadia e rachada sobre rocha de sal; os inícios pisam em pedra.
-4. **Torre do Relógio** (`torre_do_relogio`) — ponteiros finos, contrapesos quebráveis e a engrenagem central embaixo.
-5. **Minas de Vidro** (`minas_de_vidro`) — vidro escorregadio entre rocha escura e cristais quebráveis, sem vão vazio no fundo.
-6. **Cemitério de Navios** (`cemiterio_de_navios`) — cascos e mastros de pedra, cordas finas, barris quebráveis e píeres largos.
+Mapas descartados (`Porto das Lanternas`, `Biblioteca Invertida`, `Deserto de Sal`, `Torre do Relógio`, `Minas de Vidro`, `Cemitério de Navios` e as fases redundantes `Zênite 3–7`) foram removidos do jogo.
 
 A arena Dev renderiza em 3840×2160 quando a saída comporta essa resolução. As plataformas são compostas em 4K; as pinturas distantes têm resolução menor. A interface e o jogo oficial continuam em 1920×1080.
 
@@ -48,7 +41,7 @@ A partida só carrega recursos locais. Os experimentos não mudam o elenco nem a
 
 A partir da raiz do projeto, com Pillow e NumPy:
 
-- `python3 -I tools/eclipse_cast.py` lê as pinturas em `tools/eclipse_src/`, recompõe as poses, as duas folhas, o atlas comum e o retrato.
+- `python3 -I tools/guts_spritegen_cast.py` (e scripts irmãos `guts_vid2spr_cast.py`, `guts_dotomata_cast.py`, `guts_3d2d_cast.py`, `itachi_cast.py`) recompõem folhas, atlas e retratos do Modo Dev com ancoragem anti-teleporte.
 - `python3 -I tools/eclipse_city.py` usa as grades de `game/sim/maps.gd` para gerar o plano sólido, as passarelas e as peças quebráveis na ordem da máscara de colisão. Aceita os números das fases como argumentos. `sky.gd` e `air.gdshader` usam o relógio da arena para o movimento dos fundos.
 - `python3 -I tools/tide_title.py` redesenha as pinceladas, os links, o selo Dev e a sombra inferior da ilustração.
 - Depois de importar no Godot, use `tools/test-session.sh` e `godot --headless --path game --script res://tests/modo_dev.gd` (com dados de usuário temporários). `tools/build-linux.sh` exporta, testa e instala na pasta usada por `jogar`. Teste também os recursos carregados dinamicamente com `godot --headless --main-pack "$PWD/build/linux/TheLastArrow.pck" --script "$PWD/game/tests/modo_dev.gd"`.
