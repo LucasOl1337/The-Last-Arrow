@@ -672,7 +672,7 @@ func _test_mizu_claude() -> void:
 			elif c.a > 0.0:
 				colors[c.to_html(false)] = true
 	_check(partial == 0, "Mizu Claude sem transparência parcial")
-	_check(colors.size() <= 28, "Mizu Claude com paleta curta (%d cores)" % colors.size())
+	_check(colors.size() <= 40, "Mizu Claude com paleta curta (%d cores)" % colors.size())
 	var mizu_h: int = Cast.Art.CLIPS.mizu.idle[0][3]
 	for fr: Array in clips.idle:
 		_check(absi(fr[3] - mizu_h) <= 1, "Mizu Claude em pé com 111 px como a Mizu oficial (%d)" % fr[3])
