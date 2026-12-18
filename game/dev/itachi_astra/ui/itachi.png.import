@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyqc0m4ib1u1j"
-path="res://.godot/imported/itachi.png-7037b652a1c8507dad70057df4adf1d8.ctex"
+uid="uid://22xgvet8kyp4"
+path="res://.godot/imported/itachi.png-b68812cc950900c80129547752f2a2c9.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://dev/ui/itachi.png"
-dest_files=["res://.godot/imported/itachi.png-7037b652a1c8507dad70057df4adf1d8.ctex"]
+source_file="res://dev/itachi_astra/ui/itachi.png"
+dest_files=["res://.godot/imported/itachi.png-b68812cc950900c80129547752f2a2c9.ctex"]
 
 [params]
 

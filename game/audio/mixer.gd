@@ -5,6 +5,22 @@ extends Node
 # plus compact procedural cues for campaign-only monster calls and cadences.
 const MUSIC := preload("res://audio/clips/music.mp3")
 const SFX_BANKS := {
+	"itachi_astra_shoot": [
+		preload("res://dev/itachi_astra/sfx/itachi_astra_shoot_1.ogg"),
+		preload("res://dev/itachi_astra/sfx/itachi_astra_shoot_2.ogg"),
+	],
+	"itachi_astra_dash": [
+		preload("res://dev/itachi_astra/sfx/itachi_astra_dash_1.ogg"),
+		preload("res://dev/itachi_astra/sfx/itachi_astra_dash_2.ogg"),
+	],
+	"itachi_astra_melee": [
+		preload("res://dev/itachi_astra/sfx/itachi_astra_melee_1.ogg"),
+		preload("res://dev/itachi_astra/sfx/itachi_astra_melee_2.ogg"),
+	],
+	"itachi_astra_ult": [
+		preload("res://dev/itachi_astra/sfx/itachi_astra_ult_1.ogg"),
+		preload("res://dev/itachi_astra/sfx/itachi_astra_ult_2.ogg"),
+	],
 	"mizu_shoot": [
 		preload("res://audio/clips/sfx/mizu_shoot_1.ogg"),
 		preload("res://audio/clips/sfx/mizu_shoot_2.ogg"),
@@ -164,6 +180,10 @@ const CLIPS := {
 	"storm_dash": SFX_BANKS["storm_dash"][0],
 	"storm_melee": SFX_BANKS["storm_melee"][0],
 	"storm_ult": SFX_BANKS["storm_ult"][0],
+	"itachi_astra_shoot": SFX_BANKS.itachi_astra_shoot[0],
+	"itachi_astra_dash": SFX_BANKS.itachi_astra_dash[0],
+	"itachi_astra_melee": SFX_BANKS.itachi_astra_melee[0],
+	"itachi_astra_ult": SFX_BANKS.itachi_astra_ult[0],
 	"knight_shoot": SFX_BANKS["knight_shoot"][0],
 	"knight_dash": SFX_BANKS["knight_dash"][0],
 	"knight_melee": SFX_BANKS["knight_melee"][0],
@@ -176,12 +196,13 @@ const ALIASES := {
 }
 # Family lookups so streams_for("shoot") / is_cue(stream, "shoot") recognize all heroes.
 const FAMILIES := {
-	"shoot": ["mizu_shoot", "storm_shoot", "knight_shoot"],
-	"dash": ["mizu_dash", "storm_dash", "knight_dash"],
-	"melee": ["mizu_melee", "storm_melee", "knight_melee"],
+	"shoot": ["mizu_shoot", "storm_shoot", "knight_shoot", "itachi_astra_shoot"],
+	"dash": ["mizu_dash", "storm_dash", "knight_dash", "itachi_astra_dash"],
+	"melee": ["mizu_melee", "storm_melee", "knight_melee", "itachi_astra_melee"],
 }
 # All sfx/*.ogg are native stereo 44.1 kHz mastered to -1.0 dBFS peak (LoL · Lâmina & Vento).
 const GAIN := {
+	"itachi_astra_shoot": -11.0, "itachi_astra_melee": -10.5, "itachi_astra_dash": -12.0, "itachi_astra_ult": -9.5,
 	"mizu_shoot": -10.5, "storm_shoot": -10.5, "knight_shoot": -10.5,
 	"mizu_dash": -12.0, "storm_dash": -11.5, "knight_dash": -11.5,
 	"mizu_melee": -9.5, "storm_melee": -10.0, "knight_melee": -9.5,
@@ -220,7 +241,7 @@ const DEV_GAIN := {
 const PROTECTED := {
 	"kill": true, "catch": true, "clash": true, "parry": true,
 	"explosion": true, "storm_ult": true, "mizu_ult": true, "mizu": true,
-	"knight_ult": true,
+	"knight_ult": true, "itachi_astra_ult": true,
 	"round": true, "victory": true, "start": true, "ally_fall": true,
 }
 # Compact procedural cues kept for campaign-only mechanics without dedicated samples.
@@ -681,25 +702,17 @@ func record(events: Array, state: Dictionary) -> void:
 				else:
 					play(e.type, 1.0, -3.0 if e.type == "pickup" else 0.0)
 			"dash", "shoot", "melee":
-				if hero == "knight":
-					if e.type == "shoot":
-						play("knight_shoot")
-					elif e.type == "melee":
-						play("knight_melee")
-					else:
-						play("knight_dash")
-				else:
-					var family := "storm" if hero == "storm" else "mizu"
-					play(family + "_" + e.type)
+				var family := hero if hero in ["itachi_astra", "storm", "knight"] else "mizu"
+				play(family + "_" + e.type)
 				if e.get("kind") in ["bolt", "drill"]:
 					play(e.kind)
 			"ult":
-				if hero == "knight":
-					play("knight_ult")
+				if hero in ["knight", "itachi_astra"]:
+					play(hero + "_ult")
 				else:
 					play("storm_ult" if hero == "storm" else "mizu_ult")
 			"explosion":
-				if e.kind != "storm":
+				if e.kind not in ["storm", "itachi_astra"]:
 					play(e.type, 1.05, -2.0)
 			"kill": play("ally_fall" if _campaign else "kill", 1.0, 1.5)
 			"catch": play("catch", 1.0, -2.0 if _campaign else 1.0)

@@ -173,6 +173,11 @@ func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -
 		var future := Maps.delta(f.pos, grid.trace(rival.pos, travel))
 		if d.length() < stats.radius + 15.0 and future.length() < stats.radius + 20.0:
 			return d.normalized()
+	elif f.hero == "itachi_astra":
+		var wave := clampi(roundi(d.length() * 3.0 / stats.range), 1, 3)
+		var future: Vector2 = d + rival.vel * (stats.impact * wave * R.DT * .65)
+		if future.length() <= stats.range + stats.radius * .65:
+			return future.normalized()
 	elif d.length() < stats.range + 12.0:
 		return d.normalized()
 	return Vector2.ZERO
@@ -266,7 +271,7 @@ func _choose(world: Dictionary, f: Dictionary, input: Dictionary) -> void:
 	# Storm presses in and Mizu keeps a little more room, changing lanes often.
 	if target >= 0 and not f.ammo.is_empty():
 		var gap := Maps.delta(f.pos, goal)
-		var stance: float = {"storm": 226.0, "mizu": 290.0, "sol": 275.0}.get(f.hero, 260.0) + preferred
+		var stance: float = {"storm": 226.0, "mizu": 290.0, "sol": 275.0, "itachi_astra": 238.0}.get(f.hero, 260.0) + preferred
 		if nearest < stance and absf(gap.y) < 105.0:
 			var away := -signf(gap.x) if absf(gap.x) > 3.0 else float(-f.facing)
 			goal = Maps.wrap_pos(f.pos + Vector2(away * (stance - nearest + 38.0), 0.0))

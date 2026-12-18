@@ -13,7 +13,7 @@ const TEXTURES := {
 	"mizu": preload("res://art/cast_px/mizu.png"),
 	"storm": preload("res://art/cast_px/storm.png"),
 }
-const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1}
+const IMPACT_FRAME := {"mizu": 1, "storm": 3, "knight": 2, "sol": 1, "itachi_astra": 0}
 const ELEVATION := ["_up", "_high", "", "_low", "_down"]
 ## Heroes drawn with one dodge clip per heading (tools/cast_dash.py) pick it from
 ## where the dodge goes, in steps of 45 degrees from straight up to straight down,
@@ -23,6 +23,7 @@ const DASH_HEADINGS := ["dash_up", "dash_diag_up", "dash", "dash_diag_down", "da
 const DASH_POSES := [0.1, 0.4, 0.8]
 const SLOTS := [Color("72dbff"), Color("ff8169"), Color("b5ed7c"), Color("e7a7ff")]
 const ACCENTS := {
+	"itachi_astra": Color("ff5871"),
 	"mizu": Color("84baff"), "storm": Color("65ecff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const ECHO := Color("75f5ff")
@@ -41,6 +42,7 @@ const SHADE := Color(0.02, 0.04, 0.07)
 ##   proportion to the archer as in the approved preview.
 ## A dodge cut short by a cancel or a dash jump still pops SPARK_POP small motes.
 const DASH_TINTS := {
+	"itachi_astra": Color("210f27"),
 	"mizu": Color("40c8c8"), "storm": Color("58b4ff"), "knight": Color("ff5566"), "sol": Color("f2c94c"),
 }
 const FPS := 60.0
@@ -119,7 +121,7 @@ func reset() -> void:
 func present(state: Dictionary, clock: float) -> void:
 	if not dev_opts.is_empty():
 		for f: Dictionary in state.fighters:
-			if f.hero != "knight":
+			if f.hero not in ["knight", "itachi_astra"]:
 				continue
 			if f.alive and f.grounded and _airborne.get(f.id, false) and f.action == "idle":
 				_landed[f.id] = clock
@@ -231,6 +233,8 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 		return DevMode.knight_clips(opts)
 	if id == "sol":
 		return DevMode.sol_clips()
+	if id == "itachi_astra":
+		return DevMode.ITACHI_ASTRA.CLIPS
 	return Art.CLIPS[id]
 
 
@@ -239,6 +243,8 @@ static func _texture_for(id: String, action: String, opts: Dictionary) -> Textur
 		return DevMode.knight_texture(opts, action)
 	if id == "sol":
 		return DevMode.sol_texture()
+	if id == "itachi_astra":
+		return DevMode.itachi_astra_texture()
 	return TEXTURES[id]
 
 
@@ -261,7 +267,24 @@ static func knight_duration(clip: String) -> float:
 static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_clips: Dictionary = {},
 		heading := Vector2.ZERO) -> Array:
 	var id: String = f.hero
-	var clips: Dictionary = custom_clips if not custom_clips.is_empty() else Art.CLIPS[id]
+	var clips: Dictionary = custom_clips if not custom_clips.is_empty() else _clips_for(id, {})
+	if id == "itachi_astra":
+		var clip := "walk" if action == "run" else action
+		if action in ["aim", "shoot"]:
+			var aim: Vector2 = f.get("aim", Vector2.RIGHT)
+			clip += ELEVATION[2 + roundi(atan2(aim.y, absf(aim.x)) / (PI * .25))]
+		elif not f.get("grounded", true) and clips.has("air_" + clip):
+			clip = "air_" + clip
+		var poses: Array = clips[clip]
+		var phase := t
+		match action:
+			# The support foot travels 15 texels per cel, or 100 arena units per cycle.
+			"run": phase = fposmod(t * R.HEROES.itachi_astra.run / 100.0, 1.0)
+			"idle", "wall": phase = fposmod(t, 1.0)
+			"aim": phase = fposmod(t * 1.65, 1.0)
+			"jump", "fall": phase = t / .30
+			"land", "crouch": phase = t / .12
+		return poses[clampi(int(phase * poses.size()), 0, poses.size()-1)]
 	var key := action
 	var frame := 0
 	var berserk: bool = id == "knight" and f.get("berserk", 0.0) > 0.0
@@ -403,8 +426,8 @@ func _look(f: Dictionary) -> Dictionary:
 	if wall != 0:
 		action = "wall"
 		# Unlike the official sprites the warden's hands face right in the source.
-		left = (wall < 0) if id == "knight" else (wall > 0)
-	if id == "knight" and action == "idle" and _landed.has(f.id):
+		left = (wall < 0) if id in ["knight", "itachi_astra"] else (wall > 0)
+	if id in ["knight", "itachi_astra"] and action == "idle" and _landed.has(f.id):
 		var age_landed: float = _clock - _landed[f.id]
 		if age_landed >= 0 and age_landed < knight_duration("land"):
 			action = "land"
@@ -412,7 +435,7 @@ func _look(f: Dictionary) -> Dictionary:
 	var opts := DevMode.for_slot(dev_opts, f.id)
 	var clips := _clips_for(id, opts)
 	var roof := 0.0
-	if id == "knight" and f.alive:
+	if id in ["knight", "itachi_astra"] and f.alive:
 		roof = _clearance(f, _state.get("platforms", []))
 		if roof > 0 and action == "crouch":
 			t = knight_duration("crouch") # never stand back up during the transition
@@ -430,8 +453,12 @@ func _look(f: Dictionary) -> Dictionary:
 	if roof > 0 and roof <= 51.0:
 		angle = 0.0
 	var density := DevMode.knight_density(opts, action) if id == "knight" else 0.0
+	if id == "itachi_astra":
+		density = DevMode.ITACHI_ASTRA.DENSITY
 	# Only fit art under a physical lintel. Crouching in the open keeps its own proportions.
 	var fit := minf(1.0, (roof - 1) * density / (PixelScreen.UNIT * maxf(1, frame[5]))) if roof > 0 else 1.0
+	if id == "itachi_astra" and action in ["aim", "shoot"]:
+		fit = 1.0 # Never size a fighter by a raised blade.
 	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha,
 			"opts": opts, "texture": _texture_for(id, action, opts), "density": density, "fit": fit}
 
@@ -471,7 +498,7 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 		# Storm's dodge carries crackling electric-wind wake streaks behind the silhouette.
 		if action == "dash" and id == "storm" and f.alive:
 			_storm_dash_wake(at, f, t)
-		if action == "ult" and id not in ["mizu", "knight"]:
+		if action == "ult" and id not in ["mizu", "knight", "itachi_astra"]:
 			_aura(at, f, t, accent)
 		_sprite(look.texture, frame, at, flip, look.fit, rim, fade, angle, f.half.y, look.density)
 		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
@@ -480,9 +507,8 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			# when an arrow consumes the charge; the mantle lasts through fury.
 			if f.get("berserk_armor", 0) > 0:
 				var center := _snap(feet - Vector2(0, f.half.y + 11.0))
-				var is_itachi := DevMode.knight_key(look.opts) == "itachi"
-				var outer := Color("ff1e38", bpulse) if is_itachi else Color("ff6040", bpulse)
-				var inner := Color("ffb3bc", bpulse) if is_itachi else Color("ffdb98", bpulse)
+				var outer := Color("ff6040", bpulse)
+				var inner := Color("ffdb98", bpulse)
 				for side in [0.0, PI]:
 					draw_arc(center, 57, side - .66, side + .66, 18, outer, 3.0, true)
 					draw_arc(center, 54, side - .58, side + .58, 18, inner, 1.5, true)
@@ -548,9 +574,7 @@ func _dash_heading(f: Dictionary, action: String) -> Vector2:
 
 ## The hero's own colour for the rastro leve. New heroes add one entry to DASH_TINTS;
 ## until then they fall back to their accent.
-static func dash_tint(hero: String, opts := {}) -> Color:
-	if hero == "knight" and DevMode.knight_key(opts) == "itachi":
-		return Color("d91e36")
+static func dash_tint(hero: String, _opts := {}) -> Color:
 	return DASH_TINTS.get(hero, ACCENTS.get(hero, Color.WHITE))
 
 
@@ -609,8 +633,15 @@ func _track_dodge(f: Dictionary, look: Dictionary) -> void:
 	for k in range(seen.frame + 1, now + 1):
 		# Frames missed by a slow display are emitted where the archer was then.
 		var back := (now - k) / FPS
-		_emit(centre - v * back, v, seen.dir, size, _clock - maxf(age - k / FPS, 0.0),
-				roundi(MOTES[k] * mote_mult), seen.light, edge)
+		var born := _clock - maxf(age - k / FPS, 0.0)
+		if f.hero == "itachi_astra":
+			for j in 2:
+				var side: Vector2 = seen.dir.orthogonal() * (1 - j * 2)
+				_motes.append({"pos": centre - v * back + side * sin(k * 4.2) * 20,
+						"vel": side * (35 + 60 * sin(k * 1.3)) - v * .05,
+						"life": 27, "size": 1, "born": born, "plume": k * 2 + j})
+		else:
+			_emit(centre - v * back, v, seen.dir, size, born, roundi(MOTES[k] * mote_mult), seen.light, edge)
 	seen.frame = maxi(seen.frame, now)
 	_dodges[f.id] = seen
 
@@ -702,6 +733,14 @@ func _draw_motes() -> void:
 		var at: Vector2 = m.pos + m.vel * (_clock - m.born + 1.0 / FPS)
 		var side: float = m.size * texel
 		for p: Vector2 in _wraps(at):
+			if m.has("plume"):
+				var fade := minf(1.0, left / 12.0)
+				draw_set_transform(_snap(p), m.plume * 2.4 + left * .13)
+				draw_colored_polygon(PackedVector2Array([Vector2(-12, 1), Vector2(-3, -4), Vector2(7,-3),
+						Vector2(10,0), Vector2(2,4), Vector2(-1,2), Vector2(-1,4)]), Color("100e20", fade))
+				draw_line(Vector2(-10,1), Vector2(6,-1), Color("eb3251", fade), 1.4)
+				draw_set_transform(Vector2.ZERO)
+				continue
 			var corner := _snap(p)
 			draw_rect(Rect2(corner - Vector2.ONE * texel, Vector2.ONE * (side + 2.0 * texel)), m.edge)
 			draw_rect(Rect2(corner, Vector2.ONE * side), m.tone)

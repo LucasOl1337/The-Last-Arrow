@@ -174,6 +174,12 @@ const HEROES := {
 		"shot": 21, "melee": 32, "melee_cd": 0.55, "reach": 115.0,
 		"ult": 18, "impact": 6, "radius": 96.0, "range": 0.0,
 	},
+	## Isolated Modo Dev hero (Itachi · GPT 6.3 Astra): Revoada Rubra em 3 ondas.
+	"itachi_astra": {
+		"run": 440.0, "jump": 1160.0, "gravity": 3930.0, "dash": 1130.0, "inherit": 0.74,
+		"shot": 22, "melee": 25, "melee_cd": 0.38, "reach": 79.0,
+		"ult": 64, "impact": 17, "radius": 79.0, "range": 336.0,
+	},
 	## Isolated Modo Dev hero (Sol · Eclipse Dourado): agile/balanced solar archer
 	## with full basic animation clips (powers/ult pending design approval).
 	"sol": {

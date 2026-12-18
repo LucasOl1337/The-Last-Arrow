@@ -24,6 +24,7 @@ func _check(ok: bool, msg: String) -> void:
 func _initialize() -> void:
 	_test_roster_isolation()
 	_test_dev_assets_present()
+	_test_itachi_astra()
 	_test_animation_anti_teleport()
 	_test_eclipse_rotation()
 	_test_eclipse_switch()
@@ -36,7 +37,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight nem sol")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 8 personagens (7 curados + Itachi)")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 8 personagens")
 	for removed: String in ["kaisa", "guts_rig2d", "guts", "vyra", "ferro", "breu", "regente"]:
 		_check(removed not in DevMode.DEV_ROSTER and removed not in DevMode.KNIGHT_PIPELINES, "Removido do jogo: " + removed)
 	for id in DevMode.KNIGHT_PIPELINES:
@@ -58,7 +59,7 @@ func _test_dev_assets_present() -> void:
 	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "guts_spritegen", "Muralhas e Guts · SpriteGen por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "zenite_1", "zenite_2", "nanobanana", "atual", "ice"], "Seletor curado com Cidade do Eclipse (6 fases) e mapas de gelo")
 	_check(Maps.ECLIPSE == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "zenite_1", "zenite_2"], "Cidade do Eclipse unificada com 6 fases")
-	_check(DevMode.KNIGHT_PIPELINES == ["guts_spritegen", "itachi", "guts_vid2spr", "guts_dotomata", "guts_3d2d"] and DevMode.knight_density({"knight_pipeline": "itachi"}) == 4.0, "Pipelines mantidas no Modo Dev (SpriteGen principal + Itachi 4x)")
+	_check(DevMode.KNIGHT_PIPELINES == ["guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"], "4 pipelines HD 2x do Cavaleiro mantidas no Modo Dev")
 	for hd_pipe: String in DevMode.KNIGHT_HD2X:
 		_check(DevMode.knight_density({"knight_pipeline": hd_pipe}) == 2.0, "Densidade HD 2.0x igual Mizu: " + hd_pipe)
 	for mm: String in DevMode.MAP_MODES:
@@ -254,6 +255,65 @@ func _test_animation_scale_consistency() -> void:
 			avg_area /= maxf(1.0, float(clips[cname].size()))
 			var area_ratio := avg_area / maxf(1.0, idle_area)
 			_check(area_ratio >= 0.50 and area_ratio <= 2.10, "Massa corporal consistente %s/%s (%.2fx do idle)" % [pipe, cname, area_ratio])
+
+
+func _test_itachi_astra() -> void:
+	var clips := DevMode.ITACHI_ASTRA.CLIPS
+	var image := DevMode.itachi_astra_texture().get_image()
+	_check(DevMode.label("itachi_astra") == "Itachi · GPT 6.3 Astra" and DevMode.base_hero("itachi_astra") == "itachi_astra", "Identidade independente")
+	_check(DevMode.itachi_astra_portrait().get_size() == Vector2(384, 225), "Retrato do corvo")
+	_check(DevMode.ITACHI_ASTRA.DENSITY == 2.0 and clips.walk.size() == 8, "Passada em oito poses a 2×")
+	for key: String in clips:
+		var seq: Array = clips[key]
+		for j in seq.size():
+			var frame: Array = seq[j]
+			var crop := image.get_region(Rect2i(frame[0], frame[1], frame[2], frame[3]))
+			var bounds := crop.get_used_rect()
+			_check(bounds == Rect2i(3, 3, frame[2]-6, frame[3]-6), "Margens transparentes: " + key)
+			if key not in ["jump", "fall", "wall", "ult_jump", "ult_fall", "ult_wall"] and not "air_" in key:
+				_check(frame[5] == bounds.end.y, "Pivô da sola: " + key)
+			if key in ["walk", "idle"]:
+				var before := _frame_centroid(image, seq[j-1], 2.0)
+				_check(before.distance_to(_frame_centroid(image, frame, 2.0)) < 7.5, "Sem saltos: " + key)
+	var f := {"hero":"itachi_astra", "grounded":true}
+	for i in 5:
+		f.aim = Vector2.from_angle((i-2) * PI / 4)
+		for action in ["aim", "shoot"]:
+			var seq: Array = clips[action + Main.Cast.ELEVATION[i]]
+			_check(Main.Cast._pose(f, action, 0, false) == seq[0], "Ângulo de " + action)
+			_check(Main.Cast._pose(f, action, .45, false) != seq[0], "Animação de " + action)
+	for action in ["shoot", "dash", "melee", "ult"]:
+		var bank: Array = Main.Mixer.SFX_BANKS["itachi_astra_" + action]
+		_check(bank.size() == 2 and bank[0] != bank[1] and bank[0].get_length() > .4 and bank[1].get_length() > .4, "SFX: " + action)
+	var sim := Arena.new()
+	sim.setup({"humans":1, "bots":0, "map":"eclipse_1", "characters":["itachi_astra"]})
+	for tick in R.COUNTDOWN + 2:
+		sim.step([])
+	var fighter: Dictionary = sim.state.fighters[0]
+	fighter.pos = Vector2(630, 768)
+	sim.step([{"shoot":true, "aim":Vector2.RIGHT}])
+	_check(sim.state.arrows.size() == 1 and sim.state.arrows[0].get("kunai", false), "Kunai própria")
+	for tick in 25:
+		sim.step([])
+	var waves := []
+	for tick in R.HEROES.itachi_astra.ult:
+		sim.step([{"ult":tick == 0, "aim":Vector2.RIGHT}])
+		for e in sim.events:
+			if e.type == "explosion" and e.kind == "itachi_astra":
+				waves.append(e.pos.x)
+	_check(waves == [742.0, 854.0, 966.0] and fighter.ult_cd > 0, "Revoada Rubra em três ondas: " + str(waves))
+	# The second wave reaches a rival outside the first radius, with kill credit.
+	sim.setup({"humans":2, "bots":0, "map":"eclipse_1", "characters":["itachi_astra", "storm"]})
+	for tick in R.COUNTDOWN + 2:
+		sim.step([])
+	for actor: Dictionary in sim.state.fighters:
+		actor.pos = Vector2(630 + 224 * actor.id, 768)
+		actor.invuln = 0
+	for tick in 34:
+		sim.step([{"ult":tick == 0, "aim":Vector2.RIGHT}, {}])
+	_check(sim.state.fighters[1].alive, "Primeira onda respeita alcance")
+	sim.step([])
+	_check(not sim.state.fighters[1].alive and sim.state.fighters[0].kills == 1, "Segunda onda elimina o rival")
 
 
 func _test_eclipse_rotation() -> void:
@@ -498,7 +558,7 @@ func _test_modo_dev_flow() -> void:
 	app.menu._activate("apply_test")
 	_check(app.menu.visible and app.state.level == "eclipse_4" and app.cast.dev_opts.picks[0] == "guts_vid2spr", "Troca rápida na pausa")
 	app.menu._activate("tests")
-	app.menu._adjust("test_pick", -3)
+	app.menu._adjust("test_pick", DevMode.DEV_ROSTER.find("storm") - DevMode.DEV_ROSTER.find("guts_vid2spr"))
 	app.menu._activate("apply_test")
 	_check(not app.menu.visible and app.state.fighters[0].hero == "storm", "Troca de classe reinicia com Storm Dragon")
 	app._home()

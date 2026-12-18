@@ -450,7 +450,9 @@ func _score(f: Dictionary, r: Rect2) -> void:
 	box(r, Color(DARK, .88 * alpha), Color(c, .45 * alpha))
 	var tag := ("P" if f.human else "B") + str(f.id + 1)
 	tiny(tag, x + 3, y + 7, Color(c, alpha))
-	tiny(_hero_label(f), x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
+	# Leave the power binding visible even in the compact four-player HUD.
+	var short_name := "Itachi · Astra" if f.hero == "itachi_astra" else _hero_label(f)
+	tiny(short_name, x + 5 + measure_tiny(tag), y + 7, Color(PALE, alpha))
 	if state.mode != "campaign" and not state.get("training", false):
 		tiny(str(f.score), x + 95, y + 7, Color(TEXT, alpha), RIGHT)
 	if not f.alive:

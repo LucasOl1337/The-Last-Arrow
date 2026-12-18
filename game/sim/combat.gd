@@ -205,6 +205,8 @@ func _close_combat() -> void:
 		if m.ult == 0 and f.hero == "mizu":
 			state.echoes.append({"pos": f.pos, "owner": f.id, "aim": f.aim,
 					"delay": R.ECHO_DELAY * R.DT, "age": 0.0})
+		elif f.hero == "itachi_astra" and m.ult >= 0:
+			_revoada(f, m, stats)
 		elif m.ult == stats.impact and f.hero == "storm":
 			_release(f, stats)
 
@@ -276,6 +278,20 @@ func _in_arc(f: Dictionary, p: Vector2, reach: float, threshold: float) -> bool:
 	if d.length_squared() > 100.0 and d.normalized().dot(f.aim) < threshold:
 		return false
 	return grid.clear_line(f.pos, p)
+
+
+## Three successive flocks on a fixed line. Cover stops the whole wave,
+## rather than stacking multiple attacks on the same wall.
+func _revoada(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
+	if m.ult == 0:
+		f.roost = f.pos
+		m.flock_dir = f.aim
+		m.flock_blocked = false
+	elif m.ult % stats.impact == 0 and not m.flock_blocked:
+		var travel: Vector2 = m.flock_dir * stats.range * (float(m.ult) / (3.0 * stats.impact))
+		var center := grid.trace(f.roost, travel)
+		m.flock_blocked = Maps.delta(f.roost, center).length() + .01 < travel.length()
+		_blast(center, f.id, "itachi_astra", stats.radius)
 
 
 func _release(f: Dictionary, stats: Dictionary) -> void:
@@ -381,6 +397,8 @@ func _arrow(owner: int, kind: String, p: Vector2, vel: Vector2) -> Dictionary:
 	var arrow := {"id": next_arrow, "owner": owner, "kind": kind,
 			"pos": Maps.wrap_pos(p), "vel": vel, "angle": vel.angle(),
 			"stuck": false, "age": 0.0, "hits": 0, "last_open": Maps.wrap_pos(p)}
+	if owner >= 0 and state.fighters[owner].hero == "itachi_astra":
+		arrow.kunai = true
 	next_arrow += 1
 	state.arrows.append(arrow)
 	return arrow
@@ -558,6 +576,8 @@ func _impact(a: Dictionary, contact: Vector2) -> void:
 	a.vel = Vector2.ZERO
 	events.append({"type": "impact", "pos": a.pos, "actor": a.owner, "kind": a.kind,
 			"dir": Vector2.from_angle(a.angle)})
+	if a.get("kunai", false):
+		events.back().kunai = true
 	if a.kind == "bomb":
 		_blast(a.pos, a.owner, a.kind, R.BOMB_RADIUS)
 		a.spent = true

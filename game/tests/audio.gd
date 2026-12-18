@@ -139,11 +139,10 @@ func _voice_policy(audio: Mixer) -> void:
 	for p in audio._pool:
 		p.stop()
 	audio._next = 0
-	# All 37 stereo SFX banks and 11 primary hero clips load cleanly and expose distinct streams.
-	_check(Mixer.SFX_BANKS.size() == 37, "Todos os 37 bancos estéreo de SFX carregados")
+	_check(Mixer.SFX_BANKS.size() == 37 + 4, "37 bancos base e 4 do corvo carregados")
 	for id in Mixer.SFX_BANKS:
 		_check(not audio.streams_for(id).is_empty(), "Banco carregado: " + id)
-	_check(Mixer.CLIPS.size() == 11, "Todos os 11 clipes principais de herói carregados")
+	_check(Mixer.CLIPS.size() == 11 + 4, "11 clipes principais de herói e 4 do corvo carregados")
 	for id in Mixer.CLIPS:
 		_check(audio.is_cue(Mixer.CLIPS[id], id), "Clipe autoral ativo: " + id)
 	_check(not Mixer.SFX_BANKS.has("chest_spawn") and audio.streams_for("chest_spawn").is_empty(),
@@ -187,6 +186,14 @@ func _voice_policy(audio: Mixer) -> void:
 	_check(audio.is_cue(audio._pool[3].stream, "knight_ult"), "Fúria do Cavaleiro usa som próprio de ativação")
 	_check(Mixer.CLIPS.mizu_melee != Mixer.CLIPS.storm_melee and Mixer.CLIPS.mizu_melee != Mixer.CLIPS.knight_melee,
 			"Cada arma corpo a corpo tem seu próprio timbre distinto")
+	dev_view.fighters[1].hero = "itachi_astra"
+	for p in audio._pool:
+		p.stop()
+	audio._next = 0
+	for action in ["shoot", "dash", "melee", "ult"]:
+		var slot := audio._next
+		audio.record([{"type":action, "actor":1, "kind":"normal"}], dev_view)
+		_check(audio.is_cue(audio._pool[slot].stream, "itachi_astra_" + action), "Som exclusivo: " + action)
 	# Chest spawn emits no sound in versus (visual/sim event only), while chest_open still plays.
 	for p in audio._pool:
 		p.stop()

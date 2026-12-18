@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cemdljd3uk15d"
-path="res://.godot/imported/knight_itachi.png-345c36f692be3cc577b48972fd2f83f2.ctex"
+uid="uid://dfcb52vn7ac4y"
+path="res://.godot/imported/cast.png-6bdc50f66d4dc8ea78f473c753455404.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://dev/cast/knight_itachi.png"
-dest_files=["res://.godot/imported/knight_itachi.png-345c36f692be3cc577b48972fd2f83f2.ctex"]
+source_file="res://dev/itachi_astra/cast.png"
+dest_files=["res://.godot/imported/cast.png-6bdc50f66d4dc8ea78f473c753455404.ctex"]
 
 [params]
 

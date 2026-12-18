@@ -41,6 +41,7 @@ func frames(id: String) -> Array:
 	match DevMode.base_hero(id):
 		"knight":
 			clips = DevMode.knight_clips(DevMode.for_pick(id))
+		"itachi_astra": clips = DevMode.ITACHI_ASTRA.CLIPS
 		"sol": clips = DevMode.sol_clips()
 		_: clips = Cast.Art.CLIPS[id]
 	return clips.get(clip, [])
@@ -48,13 +49,15 @@ func frames(id: String) -> Array:
 func _texture(id: String) -> Texture2D:
 	match DevMode.base_hero(id):
 		"knight": return DevMode.knight_texture(DevMode.for_pick(id), clip)
+		"itachi_astra": return DevMode.itachi_astra_texture()
 		"sol": return DevMode.sol_texture()
 		_: return Cast.TEXTURES[id]
 
 func _density(id: String) -> float:
-	if DevMode.base_hero(id) == "knight":
-		return DevMode.knight_density(DevMode.for_pick(id), clip)
-	return Cast.Art.DENSITY
+	match DevMode.base_hero(id):
+		"knight": return DevMode.knight_density(DevMode.for_pick(id), clip)
+		"itachi_astra": return DevMode.ITACHI_ASTRA.DENSITY
+		_: return Cast.Art.DENSITY
 
 func tick(delta: float) -> bool:
 	if SPEEDS[speed] == 0:

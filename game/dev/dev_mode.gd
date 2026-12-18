@@ -1,7 +1,7 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "itachi", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"]
+const DEV_ROSTER := ["mizu", "storm", "itachi_astra", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
@@ -15,11 +15,10 @@ const MAP_LABELS := {
 	"atual": "Salão de Gelo",
 	"ice": "Fortaleza de Gelo",
 }
-const KNIGHT_PIPELINES := ["guts_spritegen", "itachi", "guts_vid2spr", "guts_dotomata", "guts_3d2d"]
+const KNIGHT_PIPELINES := ["guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"]
 const KNIGHT_HD2X := ["guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"]
 const KNIGHT_LABELS := {
 	"guts_spritegen": "Guts · SpriteGen",
-	"itachi": "Itachi",
 	"guts_vid2spr": "Guts · Video2Sprite",
 	"guts_dotomata": "Guts · Dotomata",
 	"guts_3d2d": "Guts · 3D-2D",
@@ -44,7 +43,7 @@ const GUTS_SPRITEGEN := preload("res://dev/cast/guts_spritegen_atlas.gd").CLIPS
 const GUTS_VID2SPR := preload("res://dev/cast/guts_vid2spr_atlas.gd").CLIPS
 const GUTS_DOTOMATA := preload("res://dev/cast/guts_dotomata_atlas.gd").CLIPS
 const GUTS_3D2D := preload("res://dev/cast/guts_3d2d_atlas.gd").CLIPS
-const ITACHI := preload("res://dev/cast/itachi_atlas.gd").CLIPS
+const ITACHI_ASTRA := preload("res://dev/itachi_astra/atlas.gd")
 const SOL_CLIPS := preload("res://dev/sol/atlas.gd").CLIPS
 static var _images := {}
 
@@ -54,7 +53,7 @@ static func base_hero(id: String) -> String:
 	return id
 
 static func label(id: String) -> String:
-	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "sol":"Sol"}.get(id, id))
+	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "sol":"Sol", "itachi_astra":"Itachi · GPT 6.3 Astra"}.get(id, id))
 
 static func sfx_label(kit_id: String) -> String:
 	return SFX_LABELS.get(kit_id, SFX_LABELS["atual"])
@@ -143,7 +142,6 @@ static func knight_density(opts: Dictionary, _clip := "walk") -> float:
 
 static func knight_clips(opts: Dictionary) -> Dictionary:
 	match knight_key(opts):
-		"itachi": return ITACHI
 		"guts_vid2spr": return GUTS_VID2SPR
 		"guts_dotomata": return GUTS_DOTOMATA
 		"guts_3d2d": return GUTS_3D2D
@@ -152,6 +150,14 @@ static func knight_clips(opts: Dictionary) -> Dictionary:
 
 static func portrait(opts: Dictionary) -> Texture2D:
 	return _image("res://dev/ui/%s.png" % knight_key(opts))
+
+
+static func itachi_astra_texture() -> Texture2D:
+	return _image("res://dev/itachi_astra/cast.png")
+
+
+static func itachi_astra_portrait() -> Texture2D:
+	return _image("res://dev/itachi_astra/ui/itachi.png")
 
 
 static func sol_texture() -> Texture2D:

@@ -269,6 +269,8 @@ func _draw() -> void:
 		if f.action == "ult":
 			if f.hero == "mizu":
 				_mizu_lunge(f)
+			elif f.hero == "itachi_astra":
+				_raven_warning(f)
 			else:
 				_telegraph(f)
 		if f.hero == "knight" and f.action == "melee":
@@ -678,7 +680,43 @@ func _lightning(a: Dictionary) -> void:
 				_spark(at, ARROW.bolt, 5, Color.WHITE)
 
 
+## Pivot at the point, including the sway of a kunai embedded in stone.
+func _kunai(a: Dictionary) -> void:
+	var angle: float = _shown.get(a.id, a.angle) if a.stuck else a.angle
+	if a.stuck and embedded(a, _state.get("platforms", [])):
+		angle = a.angle + (_sway.angle(a.id) if motion else 0.0)
+	var axis := Vector2.from_angle(angle)
+	var normal := axis.orthogonal()
+	var red := Color("fa214a")
+	var ink := Color("140d24")
+	for shift in _wrap(a.pos, 112):
+		var tip: Vector2 = a.pos + shift
+		var ring := tip - axis * 33
+		if not a.stuck and motion:
+			var tail := ring - axis * minf(72, a.age * 760)
+			if ring.distance_to(tail) > 4:
+				_beam(tail, ring, 5, Color("170d25aa"))
+				_beam(tail, ring, 2, Color("e5204690"))
+				_line(tail.lerp(ring, .35) + normal * 5, ring + normal * 4, red, 3)
+		var hilt := tip - axis * 20
+		var point := tip - axis * 14
+		_beam(ring, hilt, 4, ink)
+		_line(ring, hilt, red)
+		draw_circle(ring, 5, ink)
+		draw_circle(ring, 4, red)
+		draw_circle(ring, 2, ink)
+		draw_colored_polygon(PackedVector2Array([tip, point + normal*7, hilt - axis*3, point - normal*7]), ink)
+		draw_colored_polygon(PackedVector2Array([tip, point + normal*5, hilt, point - normal*5]), red)
+		draw_colored_polygon(PackedVector2Array([tip, point - normal*5, hilt]), Color("8b103e"))
+		_line(tip, point + normal*5, Color("ffe2b8"))
+		if a.kind != "normal":
+			_spark(hilt, ARROW.get(a.kind, Paint.GOLD), 2)
+
+
 func _arrow(a: Dictionary) -> void:
+	if a.get("kunai", false):
+		_kunai(a)
+		return
 	# The release cel already paints the shot. Don't show a second projectile
 	# inside the torso before it clears the gauntlet. Impacts still draw at once.
 	if not a.stuck and a.age < .042 and a.get("owner", -1) >= 0 and a.owner < _state.fighters.size():
@@ -1281,7 +1319,74 @@ func _bomb_bloom(p: Vector2, radius: float, t: float) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
+func _raven_warning(f: Dictionary) -> void:
+	var stats: Dictionary = Rules.HEROES.itachi_astra
+	var progress: float = float(f.anim) * Rules.HZ / stats.impact
+	var origin: Vector2 = f.get("roost", f.pos)
+	var distance := Maps.delta(origin, f.ult_point).length()
+	for wave in range(1, 4):
+		var reach: float = stats.range * wave / 3.0
+		if wave > progress:
+			var mark := Maps.wrap_pos(origin + f.aim * minf(distance, reach))
+			for shift in _wrap(mark, 50):
+				_raven(mark + shift, 1.1 + maxf(0, progress-wave+1), _clock * 19 + wave, .78)
+		if reach >= distance:
+			break
+
+
+func _raven(p: Vector2, size: float, phase: float, alpha: float) -> void:
+	var wing := -6.0 - 8.0 * sin(phase)
+	var dark := Color("100b21", alpha)
+	for side in [-1, 1]:
+		draw_set_transform(p, 0, Vector2(side, 1) * size)
+		draw_colored_polygon(PackedVector2Array([Vector2(-1, 1), Vector2(6, wing*.6-3),
+				Vector2(19, wing-3), Vector2(13, wing+1), Vector2(16, wing+1),
+				Vector2(8, wing*.6+3), Vector2(3, 4), Vector2(5, 8), Vector2(-1, 6)]), dark)
+		draw_line(Vector2(4, wing*.4-2), Vector2(18, wing-3), Color("ff3854", alpha), 1)
+	draw_set_transform(Vector2.ZERO)
+	draw_circle(p, 3.4*size, dark)
+	draw_circle(p + Vector2(1, -1)*size, 1.1*size, Color("ff4157", alpha))
+
+
+func _flock(p: Vector2, radius: float, t: float) -> void:
+	var fade := 1.0 - t*t
+	for shift in _wrap(p, radius + 44):
+		var core := p + shift
+		draw_circle(core, radius * (1.0 - t*.4), Color("ba0d36", .21*fade))
+		for i in 10:
+			var axis := Vector2.from_angle(i*2.4 + t*1.7)
+			var at := core + axis * radius * (t*.70 + .11 + (i%3)*.14)
+			var tail := at - axis.rotated(.48) * 36
+			draw_colored_polygon(PackedVector2Array([at + axis.orthogonal()*5, at - axis.orthogonal()*5, tail]), Color("db113f", .8*fade))
+			_line(at, tail, Color("ff665a", fade))
+			_raven(at, .62 + (i%3)*.29, t*12+i, fade)
+		_raven(core - Vector2(0,t*60), 2.8 - t, t*9, fade)
+
+
 func _effect(e: Dictionary, t: float, age: float) -> void:
+	if e.get("kind") == "itachi_astra":
+		if e.type == "explosion":
+			_flock(e.pos, e.radius, t)
+		elif e.type == "melee":
+			for shift in _wrap(e.pos, 105):
+				var p: Vector2 = e.pos + shift
+				var side := -1.0 if e.dir.x < 0 else 1.0
+				var slash: Vector2 = e.dir.rotated(side * (t*1.4 - .3))
+				var hand := p + Vector2(side*(38-25*t), -24+12*t)
+				var tip := hand + slash*44
+				var back := hand + slash.rotated(-side*.36)*38
+				draw_colored_polygon(PackedVector2Array([hand, tip, back]), Color("ed124b", .57*(1-t)))
+				_line(back, tip, Color("ffb495", 1-t))
+				_spark(tip, Color("ff4558", 1-t), 3)
+		return
+	if e.get("kunai", false):
+		for shift in _wrap(e.pos, 50):
+			for i in 7:
+				var axis: Vector2 = -e.dir.rotated((i-3)*.49)
+				var tip: Vector2 = e.pos + shift + axis*(5+32*t)
+				_beam(tip-axis*10, tip, 2, Color("ff2a52", 1-t))
+			_spark(e.pos + shift, Color("ff4760", 1-t), 3)
+		return
 	if e.type == "explosion" and e.get("kind") == "bomb":
 		_bomb_bloom(e.pos, e.radius, t)
 		return

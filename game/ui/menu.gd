@@ -723,6 +723,7 @@ func _archers() -> void:
 	elif host_setup:
 		sub = "Duelo em rede · Escolha o arqueiro do anfitrião (P1) e do convidado (P2)."
 	_heading("Escolha seu arqueiro", sub)
+	var hero_hint := ""
 	for i in 4:
 		var r := _column(i)
 		var cx := r.get_center().x
@@ -770,8 +771,17 @@ func _archers() -> void:
 		var opts := DevMode.for_pick(pick)
 		var splash_rect := Rect2(r.position.x + 6, r.position.y + 18, 92, 54)
 		box(splash_rect.grow(1), INK, Color(ink, .35 if optional_seat else .55))
-		var tex: Texture2D = DevMode.portrait(opts) if hero == "knight" else (DevMode.sol_portrait() if hero == "sol" else SPLASH[hero])
-		var src := Rect2(0, 42, 640, 376) if hero == "knight" else (Rect2(0, 0, 384, 225) if hero == "sol" else Rect2(0, 12, 384, 225))
+		var tex: Texture2D
+		var src := Rect2(0, 0, 384, 225)
+		match hero:
+			"knight":
+				tex = DevMode.portrait(opts)
+				src = Rect2(0, 42, 640, 376)
+			"itachi_astra": tex = DevMode.itachi_astra_portrait()
+			"sol": tex = DevMode.sol_portrait()
+			_:
+				tex = SPLASH[hero]
+				src.position.y = 12
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):
@@ -781,7 +791,13 @@ func _archers() -> void:
 			chevron(Vector2(r.position.x + 11, cy), false, GOLD if hot else (MUTED if optional_seat else PALE))
 			chevron(Vector2(r.end.x - 11, cy), true, GOLD if hot else (MUTED if optional_seat else PALE))
 		var sub_color: Color = HERO[hero][3]
-		write(DevMode.label(pick), cx, r.position.y + 83, MUTED if optional_seat and not hot else PALE, 1, CENTER)
+		var name_color := MUTED if optional_seat and not hot else PALE
+		if hero == "itachi_astra":
+			_write_fit(DevMode.label(pick), r.position.x + 4, r.position.y + 83, r.size.x - 8, name_color)
+			if hot and status.is_empty():
+				hero_hint = HERO[hero][2]
+		else:
+			write(DevMode.label(pick), cx, r.position.y + 83, name_color, 1, CENTER)
 		write(HERO[hero][1], cx, r.position.y + 93, Color(sub_color, .72) if optional_seat and not hot else sub_color, 1, CENTER)
 		_draw_hero_stats(hero, Rect2(r.position.x + 6, r.position.y + 96, r.size.x - 12, 44), optional_seat and not hot)
 		# Status badge at the bottom of the column.
@@ -825,7 +841,7 @@ func _archers() -> void:
 			write(state_label, cx, badge.position.y + 11, badge_fg, 1, CENTER)
 	# Exclusive status / guidance strip above footer (never overlaps buttons).
 	var needs: int = 0 if host_setup else _distribution.get("missing", 0)
-	var strip_text := status
+	var strip_text := hero_hint if status.is_empty() else status
 	var strip_color := RED if not status.is_empty() else MUTED
 	if strip_text.is_empty():
 		if needs > 0:
