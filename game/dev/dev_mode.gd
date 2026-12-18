@@ -2,7 +2,7 @@ extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
 const DEV_ROSTER := [
-	"mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus",
+	"mizu", "mizu_claude", "storm", "itachi_astra", "itachi_neon", "itachi_opus",
 	"guts_gpt_opus", "guts_gpt_gem",
 	"guts_grokimg_opus", "guts_grokimg_gem",
 	"guts_grokvid_opus", "guts_grokvid_gem",
@@ -85,15 +85,23 @@ const ITACHI_OPUS_CLIPS := preload("res://dev/itachi_opus/atlas.gd").CLIPS
 ## Square crop of the face in itachi_opus/ui/itachi.png for the small HUD/score icons.
 const ITACHI_OPUS_FACE := Rect2(196, 22, 104, 104)
 const SOL_CLIPS := preload("res://dev/sol/atlas.gd").CLIPS
+## Visual versions of Mizu: own frames, the simulated hero stays "mizu".
+const MIZU_SKINS := ["mizu_claude"]
+const MizuClaude := preload("res://dev/mizu_claude/skin.gd")
+const MIZU_CLAUDE_CLIPS := MizuClaude.CLIPS
+## Square crop of the face in mizu_claude/ui/mizu.png for the small HUD/score icons.
+const MIZU_CLAUDE_FACE := MizuClaude.Atlas.FACE
 static var _images := {}
 
 static func base_hero(id: String) -> String:
 	if id in KNIGHT_PIPELINES:
 		return "knight"
+	if id in MIZU_SKINS:
+		return "mizu"
 	return id
 
 static func label(id: String) -> String:
-	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "sol":"Sol", "itachi_astra":"Itachi · GPT 6.3 Astra", "itachi_neon":"Itachi · Neon", "itachi_opus":"Itachi · Opus 5.5"}.get(id, id))
+	return KNIGHT_LABELS.get(id, {"mizu":"Mizu", "storm":"Storm Dragon", "sol":"Sol", "itachi_astra":"Itachi · GPT 6.3 Astra", "itachi_neon":"Itachi · Neon", "itachi_opus":"Itachi · Opus 5.5", "mizu_claude":"Mizu · Claude"}.get(id, id))
 
 static func sfx_label(kit_id: String) -> String:
 	return SFX_LABELS.get(kit_id, SFX_LABELS["atual"])
@@ -101,7 +109,15 @@ static func sfx_label(kit_id: String) -> String:
 static func for_pick(id: String) -> Dictionary:
 	if id in KNIGHT_PIPELINES:
 		return {"knight_pipeline": id}
+	if id in MIZU_SKINS:
+		return {"mizu_skin": id}
 	return {}
+
+
+## The visual version of Mizu a seat picked, or "" for the official sheet.
+static func mizu_skin(opts: Dictionary) -> String:
+	var skin: String = opts.get("mizu_skin", "")
+	return skin if skin in MIZU_SKINS else ""
 
 static func for_slot(opts: Dictionary, slot: int) -> Dictionary:
 	var picks: Array = opts.get("picks", [])
@@ -230,6 +246,18 @@ static func itachi_opus_clips() -> Dictionary:
 
 static func itachi_opus_portrait() -> Texture2D:
 	return _image("res://dev/itachi_opus/ui/itachi.png")
+
+
+static func mizu_claude_texture() -> Texture2D:
+	return _image("res://dev/mizu_claude/cast.png")
+
+
+static func mizu_claude_clips() -> Dictionary:
+	return MIZU_CLAUDE_CLIPS
+
+
+static func mizu_claude_portrait() -> Texture2D:
+	return _image("res://dev/mizu_claude/ui/mizu.png")
 
 
 static func sol_texture() -> Texture2D:
