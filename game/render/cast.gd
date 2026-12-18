@@ -248,8 +248,8 @@ static func knight_duration(clip: String) -> float:
 	match clip:
 		"walk": return 180.0 / stats.run
 		"ult_walk": return 180.0 / (stats.run * R.BERSERK_SPEED)
-		"idle", "wall": return 1.0 / .86
-		"ult_idle", "ult_wall": return 1.0 / 1.35
+		"idle", "wall": return 1.0 / .56
+		"ult_idle", "ult_wall": return 1.0 / .85
 		"jump", "fall", "ult_jump", "ult_fall": return .26
 		"dash", "ult_dash", "air_dash", "ult_air_dash": return R.DASH * R.DT
 		"melee", "ult_melee", "air_melee", "ult_air_melee": return stats.melee * R.DT

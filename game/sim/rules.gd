@@ -124,8 +124,8 @@ const ARROW_MAX_FALL := 1650.0
 const ARROW_EMBED := 2.0
 ## Height of the bow above the soles, standing and crouched. Shots leave and
 ## the aim marker sits at this height instead of the middle of the body.
-const BOW := 48.0
-const BOW_LOW := 30.0
+const BOW := 55.0
+const BOW_LOW := 33.0
 const BOLT_GRAVITY := 20.0
 const BOMB_RADIUS := 92.0
 ## Arrows in flight bend lightly toward the nearest living rival ahead, the

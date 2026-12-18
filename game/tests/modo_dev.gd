@@ -205,6 +205,55 @@ func _test_animation_anti_teleport() -> void:
 		for i in pts.size():
 			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
 		_check(max_jump <= 7.5, "Anti-teleporte Dev sol/%s (salto %.1fu <= 7.5u)" % [cname, max_jump])
+	_test_animation_scale_consistency()
+
+
+static func _frame_opaque_area(image: Image, frame: Array, density: float) -> float:
+	var x0: int = frame[0]
+	var y0: int = frame[1]
+	var w: int = frame[2]
+	var h: int = frame[3]
+	var count := 0
+	for dy in range(0, h, 2):
+		for dx in range(0, w, 2):
+			if image.get_pixel(x0 + dx, y0 + dy).a > 0.3:
+				count += 1
+	return float(count * 4) / (density * density)
+
+
+## Regra anti-encolhimento/anti-crescimento entre ações: o personagem não pode
+## mudar drasticamente de escala corporal entre idle, walk, shoot, jump, dash e melee.
+func _test_animation_scale_consistency() -> void:
+	for pipe: String in DevMode.KNIGHT_PIPELINES:
+		var opts := {"knight_pipeline": pipe}
+		var img := DevMode.knight_texture(opts).get_image()
+		var clips := DevMode.knight_clips(opts)
+		var dens := DevMode.knight_density(opts)
+		var idle_h := 0.0
+		var idle_area := 0.0
+		for fr: Array in clips.idle:
+			idle_h += float(fr[3]) / dens
+			idle_area += _frame_opaque_area(img, fr, dens)
+		idle_h /= maxf(1.0, float(clips.idle.size()))
+		idle_area /= maxf(1.0, float(clips.idle.size()))
+		for cname: String in ["walk", "shoot", "aim"]:
+			if not clips.has(cname):
+				continue
+			var avg_h := 0.0
+			for fr: Array in clips[cname]:
+				avg_h += float(fr[3]) / dens
+			avg_h /= maxf(1.0, float(clips[cname].size()))
+			var ratio := avg_h / maxf(1.0, idle_h)
+			_check(ratio >= 0.78 and ratio <= 1.28, "Escala constante %s/%s (%.2fx do idle)" % [pipe, cname, ratio])
+		for cname: String in ["melee", "jump", "dash"]:
+			if not clips.has(cname):
+				continue
+			var avg_area := 0.0
+			for fr: Array in clips[cname]:
+				avg_area += _frame_opaque_area(img, fr, dens)
+			avg_area /= maxf(1.0, float(clips[cname].size()))
+			var area_ratio := avg_area / maxf(1.0, idle_area)
+			_check(area_ratio >= 0.50 and area_ratio <= 2.10, "Massa corporal consistente %s/%s (%.2fx do idle)" % [pipe, cname, area_ratio])
 
 
 func _test_eclipse_rotation() -> void:
