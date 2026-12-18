@@ -159,6 +159,26 @@ def sole_pivot(
     return px, py
 
 
+def head_to_sole_height(im: Image.Image) -> int:
+    """Measure standing body height from crown of head to solid sole,
+    ignoring weapons or chakra arcs raised laterally above head height."""
+    arr = np.array(im.convert("RGBA"))
+    a = arr[:, :, 3] > 130
+    ys, xs = np.where(a)
+    if len(xs) == 0:
+        return im.height
+    row_counts = np.bincount(ys, minlength=im.height)
+    solid_rows = np.where(row_counts >= 6)[0]
+    sole_y = int(solid_rows[-1]) if len(solid_rows) > 0 else int(ys.max())
+    torso = (ys >= im.height * 0.40) & (ys <= im.height * 0.80)
+    tx = int(np.median(xs[torso])) if np.any(torso) else int(np.median(xs))
+    half_w = max(8, int(round(im.width * 0.08)))
+    band = a[:, max(0, tx - half_w) : min(im.width, tx + half_w + 1)]
+    head_ys = np.where(band.any(axis=1))[0]
+    head_y = int(head_ys[0]) if len(head_ys) > 0 else int(ys.min())
+    return max(1, sole_y - head_y)
+
+
 def build() -> None:
     # 1. Selection portrait (640x640 RGB matching game/dev/ui/kaisa.png)
     OUT_UI.mkdir(parents=True, exist_ok=True)
@@ -201,6 +221,30 @@ def build() -> None:
     c3_arr[:310, :65] = 0
     s3[0][3] = crop_alpha(Image.fromarray(c3_arr, "RGBA"), pad=2)
 
+    # Sheet 3 row 1 boundary cleanup: around x~1393 (col 1 melee_slash vs col 2 melee_follow),
+    # col 1's upper crimson arc glow reaches x~1405 (y<1140) while col 2's lower cloak hem tip
+    # reaches left to x~1377 (y~1304..1322). Split cleanly with a stepped seam at y_band=400.
+    s3_row_proj = (s3_arr[:, :, 3] > 16).sum(axis=1)
+    y_ctr_s3 = s3_im.height // 2
+    y_lo_s3, y_hi_s3 = max(0, y_ctr_s3 - int(s3_im.height * 0.12)), min(s3_im.height, y_ctr_s3 + int(s3_im.height * 0.12))
+    y_split_s3 = y_lo_s3 + int(np.argmin(s3_row_proj[y_lo_s3:y_hi_s3]))
+    s3_a1 = s3_arr[y_split_s3:, :, 3] > 16
+    s3_r1_proj = s3_a1.sum(axis=0)
+    r1_x1 = 680 - 200 + int(np.argmin(s3_r1_proj[480:880]))
+    r1_x2 = 1360 - 200 + int(np.argmin(s3_r1_proj[1160:1560]))
+    r1_x3 = 2040 - 200 + int(np.argmin(s3_r1_proj[1840:2240]))
+    y_band_r1 = 400
+    # Col 1 (melee_slash -> melee[0]): preserve full upper crimson arc up to r1_x2+15, clear lower cloak tip past r1_x2-35
+    r1_c1_end = min(s3_im.width, r1_x2 + 15)
+    r1_c1 = s3_arr[y_split_s3:, r1_x1:r1_c1_end].copy()
+    r1_c1[y_band_r1:, max(0, (r1_x2 - 35) - r1_x1) :] = 0
+    s3[1][1] = crop_alpha(Image.fromarray(r1_c1, "RGBA"), pad=2)
+    # Col 2 (melee_follow -> melee[2]): preserve full lower cloak hem tip from r1_x2-35, clear upper arc bleed up to r1_x2+15
+    r1_c2_start = max(0, r1_x2 - 35)
+    r1_c2 = s3_arr[y_split_s3:, r1_c2_start : min(s3_im.width, r1_x3 + 10)].copy()
+    r1_c2[:y_band_r1, : max(0, (r1_x2 + 15) - r1_c2_start)] = 0
+    s3[1][2] = crop_alpha(Image.fromarray(r1_c2, "RGBA"), pad=2)
+
     # 3. Uniform per-sheet / per-row scale factors calibrated to Mizu's 222 px standing height @ 4x
     idle_raw = s1[0] + s1[1]
     # Combat stance has knees slightly bent (~98% of upright standing height = ~218 px)
@@ -220,9 +264,8 @@ def build() -> None:
     # Sheet 5: death_1 (s5[1][0]) is upright standing reference
     k_s5 = STAND_H / float(s5[1][0].height)
 
-    # Sheet 6 row 0: aim_high (s6[0][0]) is upright standing (head-to-sole, arm points diagonally right)
-    # aim_up extends higher only because arm+kunai points straight up!
-    k_s6_aim = STAND_H / float(s6[0][0].height)
+    # Sheet 6 row 0: calibrate by aim_high's actual head-to-sole body height (excluding raised kunai above head)
+    k_s6_aim = STAND_H / float(head_to_sole_height(s6[0][0]))
 
     # Sheet 6 row 1 (Susanoo Ultimate): ult_activate raises sword ~24% above head -> total ~276 px for 222 px head-to-sole body
     k_s6_ult = (STAND_H + 54.0) / float(s6[1][0].height)
@@ -417,11 +460,15 @@ def build() -> None:
     gd_path.write_text("\n".join(lines), encoding="utf-8")
     print(f"Atlas script saved: {gd_path} ({len(clips_spec)} clips)")
 
-    for key in ("idle", "walk", "shoot", "melee", "jump", "fall", "crouch", "dash", "death", "ult_idle", "ult_walk", "ult_melee"):
+    for key in (
+        "idle", "walk", "aim", "shoot", "aim_high", "aim_up", "aim_low", "aim_down",
+        "melee", "jump", "fall", "crouch", "dash", "death", "ult_idle", "ult_walk", "ult_melee",
+    ):
         hs = [placed[r][3] for r in clips_spec[key]]
         pys = [placed[r][5] for r in clips_spec[key]]
         uniq = len(set(clips_spec[key]))
-        print(f"  {key:10s}: {len(hs)} slots ({uniq} unique) | h={min(hs)}..{max(hs)} | pivot_y={min(pys)}..{max(pys)}")
+        h2s0 = head_to_sole_height(unique[clips_spec[key][0]][0])
+        print(f"  {key:10s}: {len(hs)} slots ({uniq} unique) | h={min(hs)}..{max(hs)} | pivot_y={min(pys)}..{max(pys)} | head_to_sole[0]={h2s0}")
 
 
 if __name__ == "__main__":
