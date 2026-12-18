@@ -1,0 +1,27 @@
+[Unit]
+Description=Painel de ROI — The Last Arrow
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/painel-roi-the-last-arrow
+EnvironmentFile=-/etc/painel-roi-the-last-arrow.env
+Environment=PAINEL_HOST=127.0.0.1
+Environment=PAINEL_PORTA=8843
+ExecStart=/usr/bin/python3 /opt/painel-roi-the-last-arrow/app.py --host 127.0.0.1 --porta 8843
+Restart=on-failure
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/painel-roi-the-last-arrow
+MemoryMax=256M
+CPUQuota=80%
+
+[Install]
+WantedBy=multi-user.target

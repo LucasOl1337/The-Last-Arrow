@@ -1,0 +1,8 @@
+.env
+roi.sqlite3
+roi.sqlite3-wal
+roi.sqlite3-shm
+cache/
+__pycache__/
+*.pyc
+*.tmp

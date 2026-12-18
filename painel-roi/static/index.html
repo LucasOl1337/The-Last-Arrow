@@ -1,0 +1,1073 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<title>The Last Arrow · Painel de ROI</title>
+<style>
+:root {
+  color-scheme: light;
+  --d-fundo: #f6f7f9;
+  --d-cartao: #ffffff;
+  --d-fio: #e6e8ec;
+  --d-fio-forte: #d5d9df;
+  --d-tinta: #16181d;
+  --d-tinta-2: #646b76;
+  --d-tinta-3: #7a828e;
+  --d-marca: #0f7b5f;
+  --d-marca-escura: #0b5f49;
+  --d-marca-clara: #eaf4ef;
+  --ok: #17804f;
+  --alerta: #c27c0e;
+  --ruim: #b42318;
+  --d-raio: 14px;
+  --d-raio-p: 10px;
+  --d-raio-pilula: 999px;
+  --d-sombra: 0 1px 2px rgba(16, 24, 40, .05);
+  --d-espaco: 16px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: var(--d-fundo); color: var(--d-tinta);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+.d-tela { max-width: 1080px; margin: 0 auto; padding: 28px 24px 56px; display: grid; gap: var(--d-espaco); }
+
+/* Topo limpo e silencioso (igual painel.sherlocker.dev) */
+.d-topo { display: grid; gap: 12px; }
+.d-titulo-linha { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.d-topo h1 { margin: 0; font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
+.d-topo .d-subtitulo { color: var(--d-tinta-3); font-size: 13px; }
+.d-acoes-topo { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+.botao { border: 1px solid var(--d-fio-forte); background: #fff; color: var(--d-tinta);
+  border-radius: 9px; padding: 5px 12px; font-size: 12.5px; font-weight: 550; text-decoration: none;
+  display: inline-flex; align-items: center; gap: 5px; line-height: 1.4; }
+.botao:hover { background: var(--d-fundo); }
+.botao.primario { background: var(--d-tinta); border-color: var(--d-tinta); color: #fff; }
+.botao.primario:hover { background: #2c313a; }
+.botao.sutil { border-color: transparent; background: none; color: var(--d-tinta-2); padding: 4px 8px; }
+.botao.sutil:hover { background: var(--d-fundo); color: var(--d-tinta); }
+.botao.perigo { color: var(--ruim); }
+
+/* Barra de período + datas livres */
+.d-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.d-periodo { display: inline-flex; flex-wrap: wrap; background: #fff; border: 1px solid var(--d-fio-forte);
+  border-radius: 9px; padding: 2px; gap: 2px; }
+.d-periodo .filtro { border: 0; border-radius: 7px; padding: 4px 11px; font-size: 12.5px; font-weight: 550;
+  color: var(--d-tinta-2); background: none; }
+.d-periodo .filtro:hover { color: var(--d-tinta); }
+.d-periodo .filtro[aria-pressed="true"] { background: var(--d-marca-clara); color: var(--d-marca-escura); }
+.d-datas { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--d-tinta-2); }
+.d-datas[hidden] { display: none; }
+.d-datas input { border: 1px solid var(--d-fio-forte); border-radius: 8px; padding: 4px 8px; background: #fff;
+  font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+/* Subtabs (exatamente como no Sherlocker) */
+.d-subtabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.d-subtab { border: 0; background: none; border-radius: var(--d-raio-pilula); padding: 6px 14px;
+  font-size: 13px; font-weight: 600; color: var(--d-tinta-2); }
+.d-subtab:hover { background: #fff; color: var(--d-tinta); }
+.d-subtab[aria-selected="true"] { background: var(--d-tinta); color: #fff; }
+
+#conteudo { display: grid; gap: var(--d-espaco); }
+#conteudo[aria-busy="true"] { opacity: .55; transition: opacity .15s; pointer-events: none; }
+
+/* 4 KPIs no topo */
+.d-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 860px) { .d-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .d-kpis { grid-template-columns: 1fr; } }
+
+.d-kpi { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 16px 18px;
+  background: var(--d-cartao); border: 1px solid var(--d-fio); border-radius: var(--d-raio); box-shadow: var(--d-sombra); min-width: 0; }
+.d-kpi small { color: var(--d-tinta-2); font-size: 12px; font-weight: 550; }
+.d-kpi b { font-size: 24px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-kpi .d-nota { color: var(--d-tinta-3); font-size: 11.5px; margin-top: 3px; line-height: 1.35; }
+.d-kpi.vazio b { color: var(--d-tinta-3); font-weight: 450; font-size: 20px; }
+.d-kpi.bom b { color: var(--ok); }
+.d-kpi.ruim b { color: var(--ruim); }
+.d-kpi.alerta b { color: var(--alerta); }
+
+/* Rodinha circular de ROI no primeiro KPI */
+.d-kpi.roi-card { flex-direction: row; align-items: center; gap: 14px; }
+.roi-anel { width: 64px; height: 64px; flex: none; position: relative; display: grid; place-items: center; }
+.roi-anel svg { width: 64px; height: 64px; transform: rotate(-90deg); display: block; }
+.roi-anel .trilho { fill: none; stroke: var(--d-fio); stroke-width: 6.5; }
+.roi-anel .arco { fill: none; stroke: var(--alerta); stroke-width: 6.5; stroke-linecap: round;
+  transition: stroke-dashoffset .35s ease; }
+.roi-anel.bateu .arco { stroke: var(--d-marca); }
+.roi-anel.vazio .arco { stroke: transparent; }
+.roi-anel span { position: absolute; font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums;
+  color: var(--d-tinta-2); }
+.roi-anel.bateu span { color: var(--d-marca-escura); }
+.roi-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+/* Cartão padrão */
+.d-cartao { background: var(--d-cartao); border: 1px solid var(--d-fio); border-radius: var(--d-raio);
+  box-shadow: var(--d-sombra); padding: 18px 20px; min-width: 0; }
+.d-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px; }
+.d-cab h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.d-cab .d-sub { flex-basis: 100%; color: var(--d-tinta-3); font-size: 12px; margin: 0; }
+.d-cab .d-direita { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--d-tinta-3); font-size: 12px; }
+
+/* Tabela simples (cópia fiel da .d-tabela do Sherlocker) */
+.d-rolar { overflow-x: auto; }
+.d-tabela { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.d-tabela th { text-align: left; padding: 9px 12px; background: var(--d-fundo); border-bottom: 1px solid var(--d-fio);
+  font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--d-tinta-2); white-space: nowrap; }
+.d-tabela th:first-child { border-top-left-radius: var(--d-raio-p); }
+.d-tabela th:last-child { border-top-right-radius: var(--d-raio-p); }
+.d-tabela td { padding: 10px 12px; border-bottom: 1px solid var(--d-fio); vertical-align: middle; }
+.d-tabela td:first-child { font-weight: 600; }
+.d-tabela td small { display: block; font-weight: 400; color: var(--d-tinta-3); font-size: 11.5px; }
+.d-tabela .num { text-align: right; white-space: nowrap; }
+.d-tabela .bom { color: var(--ok); font-weight: 600; }
+.d-tabela .ruim { color: var(--ruim); font-weight: 600; }
+.d-tabela .alerta { color: var(--alerta); font-weight: 600; }
+.d-tabela .vazio { color: var(--d-tinta-3); }
+.d-tabela tbody tr.clicavel { cursor: pointer; }
+.d-tabela tbody tr:hover td { background: color-mix(in srgb, var(--d-marca-clara) 45%, #fff); }
+.d-tabela tbody tr.ativo td { background: var(--d-marca-clara); }
+.d-tabela tr.total td { background: var(--d-fundo); font-weight: 650; border-bottom: 0; }
+.d-tabela tr.total td:first-child { border-bottom-left-radius: var(--d-raio-p); }
+.d-tabela tr.total td:last-child { border-bottom-right-radius: var(--d-raio-p); }
+.d-tabela .acoes { text-align: right; white-space: nowrap; width: 1%; }
+
+/* Funil com custo por etapa (cópia fiel do Sherlocker) */
+.funil { display: grid; grid-template-columns: minmax(150px, 230px) minmax(120px, 1fr) minmax(88px, auto) minmax(130px, 190px); align-items: stretch; }
+@media (max-width: 720px) { .funil { grid-template-columns: minmax(110px, 1fr) 70px auto auto; } }
+.funil > div { border-bottom: 1px solid var(--d-fio); min-height: 54px; display: flex; flex-direction: column; justify-content: center; padding: 6px 10px; }
+.funil > :nth-last-child(-n+4) { border-bottom: 0; }
+.funil .rot { font-weight: 600; font-size: 13px; padding-left: 0; }
+.funil .rot small { color: var(--d-tinta-3); font-weight: 450; font-size: 11.5px; }
+.funil .forma { padding: 0 8px; }
+.funil .forma div { width: 100%; height: 100%; min-height: 54px; }
+.funil .fnum { text-align: right; font-variant-numeric: tabular-nums; }
+.funil .fnum b { font-size: 15px; font-weight: 650; }
+.funil .fnum small { color: var(--d-tinta-3); font-size: 11.5px; }
+.funil .fcusto { border-left: 1px dashed var(--d-fio-forte); font-variant-numeric: tabular-nums; padding-left: 14px; }
+.funil .fcusto b { font-size: 14px; font-weight: 650; }
+.funil .fcusto b.vazio { color: var(--d-tinta-3); font-weight: 450; }
+.funil .fcusto small { color: var(--d-tinta-3); font-size: 11px; }
+
+/* Gráfico SVG (exato Sherlocker) */
+.d-legenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--d-tinta-2); margin-bottom: 8px; }
+.d-legenda span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 99px; background: var(--cor); margin-right: 6px; }
+.d-grafico { display: block; width: 100%; height: auto; overflow: visible; }
+.d-grafico text { font-size: 11px; fill: var(--d-tinta-3); font-variant-numeric: tabular-nums; }
+.d-grafico .grade { stroke: var(--d-fio); stroke-dasharray: 2 4; }
+
+/* Detalhes recolhidos (Resumo + Como contamos) */
+.d-detalhe { margin-top: 12px; }
+.d-detalhe > summary { cursor: pointer; font-size: 12.5px; color: var(--d-tinta-3); user-select: none; }
+.d-detalhe > summary:hover { color: var(--d-tinta); }
+.d-detalhe ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--d-tinta-2); font-size: 12.5px; }
+
+.d-vazio { color: var(--d-tinta-3); font-size: 13px; margin: 4px 0; }
+.d-rodape { color: var(--d-tinta-3); font-size: 12px; text-align: right; margin: 0; }
+
+/* Status simples em Integrações */
+.ponto { display: inline-block; width: 8px; height: 8px; border-radius: 99px; margin-right: 6px; background: var(--d-tinta-3); }
+.ponto.ok { background: var(--ok); }
+.ponto.aviso { background: var(--alerta); }
+.ponto.erro { background: var(--ruim); }
+
+/* Modal limpo de lançamento */
+dialog { border: 1px solid var(--d-fio); border-radius: var(--d-raio); padding: 20px 22px; width: min(460px, calc(100vw - 32px));
+  box-shadow: 0 18px 40px rgba(16, 24, 40, .18); background: #fff; color: var(--d-tinta); }
+dialog::backdrop { background: rgba(22, 24, 29, .35); }
+dialog h3 { margin: 0 0 14px; font-size: 16px; font-weight: 650; }
+.form-grid { display: grid; gap: 10px; }
+.form-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.campo { display: grid; gap: 4px; }
+.campo label { font-size: 12px; font-weight: 600; color: var(--d-tinta-2); }
+.campo input, .campo select { border: 1px solid var(--d-fio-forte); border-radius: 8px; padding: 7px 10px; background: #fff; font-size: 13.5px; width: 100%; }
+.campo input:focus, .campo select:focus { outline: 2px solid color-mix(in srgb, var(--d-marca) 28%, transparent); border-color: var(--d-marca); }
+.campo-check { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--d-tinta-2); margin-top: 2px; }
+.campo-check input { width: 15px; height: 15px; accent-color: var(--d-marca); }
+.modal-pe { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.erro-msg { color: var(--ruim); font-size: 12.5px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<main class="d-tela">
+  <header class="d-topo">
+    <div class="d-titulo-linha">
+      <h1>The Last Arrow</h1>
+      <span class="d-subtitulo">Godot Steam + Demo web</span>
+      <div class="d-acoes-topo">
+        <button type="button" class="botao" id="btn-novo-custo">+ Gasto</button>
+        <button type="button" class="botao" id="btn-nova-receita">+ Receita</button>
+      </div>
+    </div>
+
+    <div class="d-filtros">
+      <div class="d-periodo" id="barra-periodo" role="group" aria-label="Período">
+        <button type="button" class="filtro" data-p="hoje">Hoje</button>
+        <button type="button" class="filtro" data-p="ontem">Ontem</button>
+        <button type="button" class="filtro" data-p="7d">7 dias</button>
+        <button type="button" class="filtro" data-p="30d" aria-pressed="true">30 dias</button>
+        <button type="button" class="filtro" data-p="total">Total</button>
+        <button type="button" class="filtro" data-p="livre">Livre</button>
+      </div>
+      <div class="d-datas" id="box-livre" hidden>
+        <label>De <input type="date" id="inp-de"></label>
+        <label>Até <input type="date" id="inp-ate"></label>
+        <button type="button" class="botao" id="btn-aplicar">Aplicar</button>
+      </div>
+    </div>
+
+    <nav class="d-subtabs" id="barra-abas" role="tablist" aria-label="Seções">
+      <button type="button" class="d-subtab" role="tab" data-aba="visao" aria-selected="true">Visão geral</button>
+      <button type="button" class="d-subtab" role="tab" data-aba="gasto" aria-selected="false">Gasto</button>
+      <button type="button" class="d-subtab" role="tab" data-aba="retorno" aria-selected="false">Retorno</button>
+      <button type="button" class="d-subtab" role="tab" data-aba="integracoes" aria-selected="false">Integrações</button>
+    </nav>
+  </header>
+
+  <section id="conteudo" aria-live="polite">
+    <p class="d-vazio">Carregando…</p>
+  </section>
+</main>
+
+<dialog id="dlg-custo">
+  <form id="form-custo" method="dialog">
+    <h3 id="dlg-custo-titulo">Lançar gasto</h3>
+    <div class="form-grid">
+      <div class="campo" id="wrap-modelo" hidden>
+        <label for="c-modelo">Preencher modelo (opcional)</label>
+        <select id="c-modelo"></select>
+      </div>
+      <div class="form-dupla">
+        <div class="campo">
+          <label for="c-data">Data</label>
+          <input type="date" id="c-data" required>
+        </div>
+        <div class="campo">
+          <label for="c-cat">Categoria</label>
+          <select id="c-cat">
+            <option value="anuncio">Anúncio</option>
+            <option value="llm">LLM / IA</option>
+            <option value="variavel">Variável / Taxas</option>
+            <option value="fixo">Custo fixo</option>
+            <option value="compra_inicial">Compra inicial</option>
+          </select>
+        </div>
+      </div>
+      <div class="campo">
+        <label for="c-desc">Descrição</label>
+        <input type="text" id="c-desc" placeholder="Ex.: Domínio, Meta Ads, API…" required>
+      </div>
+      <div class="form-dupla">
+        <div class="campo">
+          <label for="c-valor">Valor (R$)</label>
+          <input type="number" id="c-valor" step="0.01" min="0.01" placeholder="0,00" required>
+        </div>
+        <div class="campo">
+          <label for="c-forn">Fornecedor</label>
+          <input type="text" id="c-forn" placeholder="Opcional">
+        </div>
+      </div>
+      <p class="erro-msg" id="c-erro" hidden></p>
+    </div>
+    <div class="modal-pe">
+      <button type="button" class="botao" id="c-cancelar">Cancelar</button>
+      <button type="submit" class="botao primario">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-receita">
+  <form id="form-receita" method="dialog">
+    <h3 id="dlg-receita-titulo">Lançar receita</h3>
+    <div class="form-grid">
+      <div class="form-dupla">
+        <div class="campo">
+          <label for="r-data">Data</label>
+          <input type="date" id="r-data" required>
+        </div>
+        <div class="campo">
+          <label for="r-canal">Canal</label>
+          <select id="r-canal"></select>
+        </div>
+      </div>
+      <div class="form-dupla">
+        <div class="campo">
+          <label for="r-cliente">Comprador / Lote</label>
+          <input type="text" id="r-cliente" placeholder="Nome ou identificador">
+        </div>
+        <div class="campo">
+          <label for="r-tipo">Tipo</label>
+          <select id="r-tipo"></select>
+        </div>
+      </div>
+      <div class="form-dupla">
+        <div class="campo">
+          <label for="r-bruto">Valor bruto (R$)</label>
+          <input type="number" id="r-bruto" step="0.01" min="0.01" placeholder="0,00" required>
+        </div>
+        <div class="campo">
+          <label for="r-taxa">Taxa (R$)</label>
+          <input type="number" id="r-taxa" step="0.01" min="0" value="0">
+        </div>
+      </div>
+      <label class="campo-check">
+        <input type="checkbox" id="r-teste"> Teste, equipe ou simulado (fica fora do ROI)
+      </label>
+      <p class="erro-msg" id="r-erro" hidden></p>
+    </div>
+    <div class="modal-pe">
+      <button type="button" class="botao" id="r-cancelar">Cancelar</button>
+      <button type="submit" class="botao primario">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const KIND = "tla";
+const PRODUCT_NAME = "The Last Arrow";
+const CANAIS = [["steam", "Steam (30%)"], ["itch", "itch.io (10%)"], ["venda_direta", "Venda direta"], ["bundle", "Bundle"], ["dlc_ost", "DLC / Trilha"]];
+const TIPOS = [["loja", "Venda em loja"], ["avulso", "Venda direta"], ["bundle", "Bundle"], ["dlc", "DLC / OST"]];
+const MODELOS = [{"rotulo": "Taxa Steam Direct (US$ 100)", "cat": "compra_inicial", "desc": "Taxa Steam Direct The Last Arrow", "forn": "Valve / Steam"}, {"rotulo": "Assets / arte / áudio", "cat": "compra_inicial", "desc": "Compra de assets / áudio", "forn": "Fornecedor"}, {"rotulo": "Anúncios / festival indie", "cat": "anuncio", "desc": "Campanha anúncios / criadores", "forn": "Meta / Reddit"}, {"rotulo": "Hospedagem demo web", "cat": "fixo", "desc": "Servidor demo arrow.symbiose.si", "forn": "Hostinger"}];
+
+const CAT_LABELS = {
+  anuncio: "Anúncio",
+  llm: "LLM / IA",
+  variavel: "Variável",
+  fixo: "Fixo",
+  compra_inicial: "Compra inicial",
+  taxa: "Taxa"
+};
+
+const fmtBrl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const fmtBrlInt = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const fmtNum = new Intl.NumberFormat("pt-BR");
+const SEM_DADO = "sem dado";
+
+const $ = (s) => document.querySelector(s);
+function el(tag, cls = "", txt = null) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt !== null && txt !== undefined) n.textContent = String(txt);
+  return n;
+}
+function brl(v) { return (v === null || v === undefined || Number.isNaN(v)) ? SEM_DADO : fmtBrl.format(Number(v)); }
+function roiTxt(v) { return (v === null || v === undefined || Number.isNaN(v)) ? null : `${Number(v).toFixed(2).replace(".", ",")}x`; }
+function diaBr(iso) {
+  if (!iso || typeof iso !== "string") return "—";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const ym = /^(\d{4})-(\d{2})$/.exec(iso);
+  return ym ? `${ym[2]}/${ym[1]}` : iso;
+}
+function diaCurto(iso) {
+  if (!iso) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (m) return `${m[3]}/${m[2]}`;
+  const ym = /^(\d{4})-(\d{2})$/.exec(iso);
+  return ym ? `${ym[2]}/${ym[1].slice(2)}` : iso;
+}
+function hojeIso() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
+
+async function api(url, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (opts.method && opts.method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    headers["X-Painel-ROI"] = "1";
+  }
+  const r = await fetch(url, { ...opts, headers });
+  const txt = await r.text();
+  let data = {};
+  try { data = txt ? JSON.parse(txt) : {}; } catch { data = { erro: txt }; }
+  if (!r.ok) throw new Error(data.erro || data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+/* ---------- Adaptador fino para os 4 backends ---------- */
+function numOrNull(v) { return (v === null || v === undefined) ? null : Number(v); }
+
+function normalizarResumo(raw) {
+  if (KIND === "layback") {
+    const v = raw.visao || {};
+    const g = raw.gasto || {};
+    const ret = raw.retorno || {};
+    const cats = g.categorias || {};
+    const an = cats.anuncio ? numOrNull(cats.anuncio.brl ?? cats.anuncio.total) : null;
+    const llm = cats.llm ? numOrNull(cats.llm.brl ?? cats.llm.total) : null;
+    const outros = ["variavel", "fixo", "compra_inicial"].reduce((acc, k) => acc + (Number(cats[k]?.brl ?? cats[k]?.total ?? 0) || 0), 0);
+    const pulso = (raw.pulso || []).map((p) => ({
+      id: p.id, rotulo: p.rotulo, gasto: numOrNull(p.gasto_brl), retorno: numOrNull(p.retorno_brl),
+      lucro: numOrNull(p.lucro_brl), roi: numOrNull(p.roi)
+    }));
+    const serie = ((raw.serie && raw.serie.pontos) || []).map((pt) => ({
+      rotulo: pt.dia || pt.mes || pt.chave || pt.rotulo || "",
+      gasto: numOrNull(pt.gasto_brl ?? pt.gasto),
+      retorno: numOrNull(pt.retorno_brl ?? pt.retorno)
+    }));
+    const etapas = ((v.funil && v.funil.etapas) || []).map((e) => ({
+      rotulo: e.rotulo || e.nome || e.etapa,
+      n: Number(e.n ?? e.total ?? 0),
+      pctInicio: e.pct_inicio ?? e.pctInicio ?? null,
+      pctAnterior: e.pct_anterior ?? e.pctAnterior ?? null,
+      custo: numOrNull(e.custo_por_pessoa ?? e.custo)
+    }));
+    return {
+      de: raw.periodo?.de, ate: raw.periodo?.ate, granularidade: raw.periodo?.granularidade || "diario",
+      roi: { valor: numOrNull(v.roi?.valor), meta: Number(v.roi?.meta || 2), retorno: numOrNull(v.roi?.retorno), gasto: numOrNull(v.roi?.gasto) },
+      lucro: numOrNull(v.lucro_liquido),
+      cac: numOrNull(v.cac), tetoCac: numOrNull(v.teto_cac), novos: Number(v.novos_clientes || 0),
+      ltv: { brl: numOrNull(v.ltv?.brl), clientes: Number(v.ltv?.clientes || 0) },
+      permanencia: { dias: numOrNull(v.permanencia?.mediana_dias), prontaEm: v.permanencia?.pronta_em, minDias: Number(v.permanencia?.minimo_dias || 30), clientes: Number(v.permanencia?.clientes || 0) },
+      gasto: { total: numOrNull(g.total), anuncio: an, operacao: (llm === null && outros === 0) ? null : ((llm || 0) + outros), completo: !!g.completo },
+      retorno: { total: numOrNull(ret.liquido_brl ?? ret.total), vendas: Number(ret.qtd || 0), tiquete: numOrNull(ret.tiquete_medio_brl), mrr: null },
+      pulso, serie, etapas, frases: raw.frases || [],
+      integracoes: [
+        { nome: "Tokens / LLM (tokens.symbiose.si)", ok: !!raw.integracoes?.tokens?.ok, status: raw.integracoes?.tokens?.status || "sem dado",
+          detalhe: raw.integracoes?.tokens?.dados ? `${fmtNum.format(Math.round((raw.integracoes.tokens.dados.tokens_assinatura_fixa || 0) / 1e6))}M tokens em assinatura fixa · API paga: ${brl(raw.integracoes.tokens.dados.custo_api_pago_brl || 0)}` : (raw.integracoes?.tokens?.erro || "Sem dados") },
+        { nome: "Métricas (metricas.symbiose.si)", ok: !!raw.integracoes?.metricas?.ok, status: raw.integracoes?.metricas?.status || "sem dado",
+          detalhe: raw.integracoes?.metricas?.dados?.status_detalhe || "Pronto para slug layback/combo" },
+        { nome: "Meta Ads", ok: !!raw.integracoes?.meta_ads?.ok, status: raw.integracoes?.meta_ads?.configurado ? "ativo" : "não configurado",
+          detalhe: raw.integracoes?.meta_ads?.configurado ? "Spend real conectado" : "Opcional — use + Gasto ou configure o .env" },
+      ]
+    };
+  }
+  if (KIND === "evolution") {
+    const k = raw.kpis || {};
+    const g = raw.gasto || {};
+    const r = raw.receita || {};
+    const cats = new Map((g.porCategoria || []).map((c) => [c.categoria, c]));
+    const an = cats.has("anuncio") ? numOrNull(cats.get("anuncio").brl) : null;
+    const op = ["llm", "variavel", "fixo", "compra_inicial"].reduce((acc, key) => acc + (Number(cats.get(key)?.brl || 0)), 0);
+    const pulso = (raw.pulso || []).map((p) => ({
+      id: p.periodo, rotulo: p.rotulo, gasto: numOrNull(p.gasto), retorno: numOrNull(p.retorno),
+      lucro: numOrNull(p.liquido), roi: numOrNull(p.roi)
+    }));
+    const serie = ((raw.serie && raw.serie.pontos) || []).map((pt) => ({
+      rotulo: pt.rotulo || pt.dia || pt.mes || pt.chave || "",
+      gasto: numOrNull(pt.gasto), retorno: numOrNull(pt.retorno)
+    }));
+    const etapas = ((raw.funil && raw.funil.etapas) || []).map((e) => ({
+      rotulo: e.rotulo || e.nome || e.etapa,
+      n: Number(e.n ?? e.total ?? 0),
+      pctInicio: e.pctInicio ?? e.pct_inicio ?? null,
+      pctAnterior: e.pctAnterior ?? e.pct_anterior ?? null,
+      custo: numOrNull(e.custo ?? e.custoPorPessoa)
+    }));
+    const ir = raw.integracoesResumo || {};
+    return {
+      de: raw.de, ate: raw.ate, granularidade: raw.serie?.granularidade || "diario",
+      roi: { valor: numOrNull(k.roi?.valor), meta: Number(k.roi?.meta || 2), retorno: numOrNull(k.roi?.retorno), gasto: numOrNull(k.roi?.gasto) },
+      lucro: numOrNull(k.liquido),
+      cac: numOrNull(k.cac), tetoCac: numOrNull(k.tetoCac), novos: Number(k.novosClientes || 0),
+      ltv: { brl: numOrNull(k.ltv?.brl), clientes: Number(k.ltv?.clientes || 0) },
+      permanencia: { dias: numOrNull(k.permanencia?.medianaDias), prontaEm: k.permanencia?.prontaEm, minDias: Number(k.permanencia?.minimoDias || 30), clientes: Number(k.permanencia?.clientes || 0) },
+      gasto: { total: numOrNull(g.total), anuncio: an, operacao: g.total === null ? null : op, completo: !!g.completo },
+      retorno: { total: numOrNull(r.liquido), vendas: Number(r.vendas || 0), tiquete: numOrNull(r.tiqueteMedioLiquido), mrr: null },
+      pulso, serie, etapas, frases: raw.frases || [],
+      integracoes: Object.values(ir).map((x) => ({
+        nome: x.nome, ok: !!x.ativo, status: x.status || "sem dado",
+        detalhe: x.nota || x.erro || (x.nome.includes("Tokens") && raw.tokens ? `${fmtNum.format(Math.round((raw.tokens.tokensAssinatura || 0) / 1e6))}M tokens em assinatura fixa` : "Pronto")
+      }))
+    };
+  }
+  if (KIND === "tla") {
+    const k = raw.kpis || {};
+    const g = raw.gasto || {};
+    const r = raw.retorno || {};
+    const cats = g.categorias || {};
+    const an = cats.anuncio ? numOrNull(cats.anuncio.total ?? cats.anuncio.brl) : null;
+    const op = ["llm", "variavel", "fixo", "compra_inicial"].reduce((acc, key) => acc + (Number(cats[key]?.total ?? cats[key]?.brl ?? 0) || 0), 0);
+    const pulso = (raw.pulso || []).map((p) => ({
+      id: p.id, rotulo: p.rotulo, gasto: numOrNull(p.gasto), retorno: numOrNull(p.retornoLiquido),
+      lucro: numOrNull(p.lucro), roi: numOrNull(p.roi)
+    }));
+    const serie = (raw.serie || []).map((pt) => ({
+      rotulo: pt.rotulo || pt.chave || "", gasto: numOrNull(pt.gasto), retorno: numOrNull(pt.retornoLiquido)
+    }));
+    const etapas = ((raw.funil && raw.funil.etapas) || []).map((e) => ({
+      rotulo: e.rotulo || e.nome || e.etapa,
+      n: Number(e.n ?? e.total ?? 0),
+      pctInicio: e.pctInicio ?? e.pct_inicio ?? null,
+      pctAnterior: e.pctAnterior ?? e.pct_anterior ?? null,
+      custo: numOrNull(e.custo ?? e.custoPorPessoa)
+    }));
+    return {
+      de: raw.periodo?.de, ate: raw.periodo?.ate, granularidade: raw.periodo?.granularidade || "diario",
+      roi: { valor: numOrNull(k.roi?.valor), meta: Number(k.roi?.meta || 2), retorno: numOrNull(k.roi?.retorno), gasto: numOrNull(k.roi?.gasto) },
+      lucro: numOrNull(k.lucroLiquido),
+      cac: numOrNull(k.cac), tetoCac: numOrNull(k.tetoCac), novos: Number(k.novosClientes || 0),
+      ltv: { brl: numOrNull(k.ltv?.brl), clientes: Number(k.ltv?.clientes || 0) },
+      permanencia: { dias: numOrNull(k.permanencia?.medianaDias), prontaEm: k.permanencia?.prontaEm, minDias: Number(k.permanencia?.minimoDias || 30), clientes: Number(k.permanencia?.clientes || 0) },
+      gasto: { total: numOrNull(g.total), anuncio: an, operacao: g.total === null ? null : op, completo: !!g.completo },
+      retorno: { total: numOrNull(r.liquido), vendas: Number(r.vendas || 0), tiquete: numOrNull(r.tiqueteMedio), mrr: null },
+      pulso, serie, etapas, frases: raw.resumoFrases || [],
+      integracoes: [
+        { nome: "Tokens / LLM (tokens.symbiose.si)", ok: raw.tokens?.status === "ok", status: raw.tokens?.status || "sem dado",
+          detalhe: raw.tokens?.assinaturaFixa ? `${fmtNum.format(Math.round((raw.tokens.assinaturaFixa.total || 0) / 1e6))}M tokens em assinatura fixa · API paga: US$ ${Number(raw.tokens.apiPaga?.custoUsd || 0).toFixed(2)}` : "Sem dado" },
+        { nome: "Métricas Demo Web (arrow.symbiose.si)", ok: raw.metricasWeb?.status === "ok", status: raw.metricasWeb?.status || "sem dado",
+          detalhe: raw.metricasWeb?.encontrado ? `${fmtNum.format(raw.metricasWeb.janelas?.["30d"]?.visitors || 0)} visitantes em 30d` : "Aguardando dados" },
+        { nome: "Meta Ads", ok: false, status: "não configurado", detalhe: "Opcional — defina as chaves no .env ou lance em Gasto" },
+      ]
+    };
+  }
+  /* lojasync */
+  const k = raw.kpis || {};
+  const g = raw.gasto || {};
+  const r = raw.retorno || {};
+  const cats = g.por_categoria || {};
+  const an = cats.anuncio ? numOrNull(cats.anuncio.total_brl ?? cats.anuncio.brl) : null;
+  const op = ["llm", "variavel", "fixo", "compra_inicial"].reduce((acc, key) => acc + (Number(cats[key]?.total_brl ?? cats[key]?.brl ?? 0) || 0), 0);
+  const pulsoObj = raw.pulso || {};
+  const pulso = ["hoje", "7d", "30d", "total"].filter((id) => pulsoObj[id]).map((id) => {
+    const p = pulsoObj[id];
+    return { id, rotulo: p.rotulo, gasto: numOrNull(p.gasto_brl), retorno: numOrNull(p.retorno_brl), lucro: numOrNull(p.lucro_brl), roi: numOrNull(p.roi) };
+  });
+  const serie = (raw.serie || []).map((pt) => ({
+    rotulo: pt.rotulo || pt.chave || "", gasto: pt.tem_dado ? numOrNull(pt.gasto_brl) : null, retorno: numOrNull(pt.retorno_brl)
+  }));
+  const etapas = ((raw.funil && raw.funil.etapas) || []).map((e) => ({
+    rotulo: e.rotulo || e.nome || e.etapa,
+    n: Number(e.n ?? e.total ?? 0),
+    pctInicio: e.pct_inicio ?? e.pctInicio ?? null,
+    pctAnterior: e.pct_anterior ?? e.pctAnterior ?? null,
+    custo: numOrNull(e.custo_brl ?? e.custo)
+  }));
+  return {
+    de: raw.periodo?.de, ate: raw.periodo?.ate, granularidade: raw.periodo?.granularidade || "diario",
+    roi: { valor: numOrNull(k.roi?.valor), meta: Number(k.roi?.meta || 2), retorno: numOrNull(k.roi?.retorno_brl), gasto: numOrNull(k.roi?.gasto_brl) },
+    lucro: numOrNull(k.lucro_brl),
+    cac: numOrNull(k.cac_brl), tetoCac: numOrNull(k.teto_cac_brl), novos: Number(k.novos_tenants || 0),
+    ltv: { brl: numOrNull(k.ltv?.brl), clientes: Number(k.ltv?.tenants || 0) },
+    permanencia: { dias: numOrNull(k.permanencia?.mediana_dias), prontaEm: k.permanencia?.pronta_em, minDias: Number(k.permanencia?.minimo_dias || 30), clientes: Number(k.permanencia?.tenants || 0) },
+    gasto: { total: numOrNull(g.total_brl), anuncio: an, operacao: g.total_brl === null ? null : op, completo: !!g.completo },
+    retorno: { total: numOrNull(r.liquido_brl), vendas: Number(r.itens || 0), tiquete: numOrNull(r.ticket_medio_tenant_brl), mrr: numOrNull(raw.mrr?.ativo_brl) },
+    pulso, serie, etapas, frases: raw.frases || [],
+    integracoes: [
+      { nome: "Tokens / LLM comercial", ok: !!raw.tokens_ia?.ok, status: raw.tokens_ia?.ok ? "conectado" : "indisponível",
+        detalhe: raw.tokens_ia ? `${fmtNum.format(Math.round((raw.tokens_ia.tokens_assinatura_fixa || 0) / 1e6))}M tokens comerciais · ${raw.tokens_ia.excluidos_napassarela?.qtd || 0} itens da Na Passarela isolados` : "Sem dado" },
+      { nome: "Site comercial (lojasync.com.br)", ok: true, status: "conectado", detalhe: "Isolado da loja física Na Passarela" },
+      { nome: "Meta Ads & Asaas Comercial", ok: false, status: "opcional", detalhe: "Configure as chaves comerciais no .env quando ativar" },
+    ]
+  };
+}
+
+async function carregarLancamentos(de, ate) {
+  const qs = de && ate ? `?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}` : "";
+  if (KIND === "tla") {
+    const [c, r] = await Promise.all([api(`/api/lancamentos${qs}`), api(`/api/receitas${qs}`)]);
+    return {
+      custos: (c.itens || []).map((x) => ({
+        id: x.id, data: x.data, categoria: x.categoria, descricao: x.descricao, fornecedor: x.fornecedor || "",
+        valor: Number(x.valorBrl ?? (x.valorCentavos || 0) / 100)
+      })),
+      receitas: (r.itens || []).map((x) => ({
+        id: x.id, data: x.data, cliente: x.cliente || "", canal: x.canal || "", tipo: x.tipo || "",
+        bruto: Number(x.valorBruto ?? 0), taxa: Number(x.taxa ?? 0), liquido: Number(x.valorLiquido ?? 0),
+        excluido: !!(x.simulado || x.equipe)
+      }))
+    };
+  }
+  const d = await api(`/api/lancamentos${qs}`);
+  return {
+    custos: (d.custos || []).map((x) => ({
+      id: x.id, data: x.data, categoria: x.categoria, descricao: x.descricao, fornecedor: x.fornecedor || "",
+      valor: Number(x.valor_brl ?? (x.valor_centavos || 0) / 100)
+    })),
+    receitas: (d.receitas || []).map((x) => ({
+      id: x.id, data: x.data, cliente: x.cliente || x.tenant_nome || "", canal: x.canal || "", tipo: x.tipo || "",
+      bruto: Number(x.valor_bruto_brl ?? (x.valor_bruto_centavos || 0) / 100),
+      taxa: Number(x.taxa_brl ?? (x.taxa_centavos ?? x.taxa_plataforma_centavos ?? 0) / 100),
+      liquido: Number(x.valor_liquido_brl ?? (x.valor_liquido_centavos || 0) / 100),
+      excluido: !!(x.simulado || x.equipe || x.teste_ou_equipe || x.simulado_ou_piloto)
+    }))
+  };
+}
+
+async function salvarCusto(id, form) {
+  const centavos = Math.round(form.valor * 100);
+  if (KIND === "tla") {
+    const body = { data: form.data, categoria: form.categoria, descricao: form.descricao, fornecedor: form.fornecedor, valor: form.valor, valorCentavos: centavos };
+    return api(id ? `/api/lancamentos/${id}` : "/api/lancamentos", { method: id ? "PUT" : "POST", body: JSON.stringify(body) });
+  }
+  const body = { data: form.data, categoria: form.categoria, descricao: form.descricao, fornecedor: form.fornecedor, valor_brl: form.valor, valor_centavos: centavos, moeda_original: "BRL" };
+  return api(id ? `/api/custos/${id}` : "/api/custos", { method: id ? "PUT" : "POST", body: JSON.stringify(body) });
+}
+
+async function excluirCusto(id) {
+  const url = KIND === "tla" ? `/api/lancamentos/${id}` : `/api/custos/${id}`;
+  return api(url, { method: "DELETE" });
+}
+
+async function salvarReceita(id, form) {
+  const brutoC = Math.round(form.bruto * 100);
+  const taxaC = Math.round(form.taxa * 100);
+  const liqC = Math.max(0, brutoC - taxaC);
+  let body;
+  if (KIND === "tla") {
+    body = { data: form.data, canal: form.canal, cliente: form.cliente, tipo: form.tipo, valorBruto: form.bruto, taxa: form.taxa, valorLiquido: liqC / 100, simulado: form.teste };
+  } else if (KIND === "lojasync") {
+    body = { data: form.data, canal: form.canal, tenant_nome: form.cliente || "Tenant", tipo: form.tipo, valor_bruto_brl: form.bruto, taxa_brl: form.taxa, valor_liquido_brl: liqC / 100, valor_bruto_centavos: brutoC, taxa_centavos: taxaC, valor_liquido_centavos: liqC, simulado_ou_piloto: form.teste, novo_tenant: true };
+  } else if (KIND === "evolution") {
+    body = { data: form.data, canal: form.canal, cliente: form.cliente, tipo: form.tipo, valor_bruto_centavos: brutoC, taxa_plataforma_centavos: taxaC, valor_liquido_centavos: liqC, teste_ou_equipe: form.teste };
+  } else {
+    body = { data: form.data, canal: form.canal, cliente: form.cliente, tipo: form.tipo, valor_bruto_centavos: brutoC, taxa_centavos: taxaC, valor_liquido_centavos: liqC, simulado: form.teste };
+  }
+  return api(id ? `/api/receitas/${id}` : "/api/receitas", { method: id ? "PUT" : "POST", body: JSON.stringify(body) });
+}
+
+async function excluirReceita(id) {
+  return api(`/api/receitas/${id}`, { method: "DELETE" });
+}
+
+async function sincronizarFontes() {
+  const url = KIND === "tla" ? "/api/sincronizar" : "/api/integracoes/sincronizar";
+  return api(url, { method: "POST", body: "{}" });
+}
+
+function csvHref(de, ate) {
+  const qs = de && ate ? `?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}` : "";
+  if (KIND === "layback") return `/api/custos/export.csv${qs}`;
+  if (KIND === "evolution") return `/api/lancamentos/export.csv${qs}`;
+  if (KIND === "tla") return `/api/exportar.csv${qs}`;
+  return `/api/custos.csv${qs}`;
+}
+
+/* ---------- Componentes visuais limpos (clone Sherlocker + rodinha ROI) ---------- */
+function cardRoi(roi) {
+  const tem = roi.valor !== null && roi.valor !== undefined;
+  const bateu = tem && roi.valor >= roi.meta;
+  const pct = tem && roi.meta > 0 ? Math.max(0, Math.min(100, Math.round((roi.valor / roi.meta) * 100))) : 0;
+  const r = 25, circ = 2 * Math.PI * r;
+  const offset = circ * (1 - pct / 100);
+
+  const card = el("div", "d-kpi roi-card" + (!tem ? " vazio" : bateu ? " bom" : " alerta"));
+  const anel = el("div", "roi-anel" + (!tem ? " vazio" : bateu ? " bateu" : ""));
+  anel.innerHTML = `<svg viewBox="0 0 64 64" aria-hidden="true">
+    <circle class="trilho" cx="32" cy="32" r="${r}"></circle>
+    <circle class="arco" cx="32" cy="32" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"></circle>
+  </svg><span>${tem ? pct + "%" : "—"}</span>`;
+  anel.setAttribute("role", "meter");
+  anel.setAttribute("aria-valuemin", "0");
+  anel.setAttribute("aria-valuemax", String(roi.meta));
+  anel.setAttribute("aria-valuenow", tem ? String(roi.valor) : "0");
+
+  const info = el("div", "roi-info");
+  info.append(
+    el("small", "", "ROI"),
+    el("b", "", tem ? roiTxt(roi.valor) : SEM_DADO),
+    el("span", "d-nota", tem ? `${brl(roi.retorno)} ÷ ${brl(roi.gasto)} · meta ${roiTxt(roi.meta)}` : `meta ${roiTxt(roi.meta)} · falta gasto`)
+  );
+  card.append(anel, info);
+  return card;
+}
+
+function cardKpi(rotulo, valor, nota, tom = "") {
+  const vazio = valor === null || valor === undefined || valor === SEM_DADO || valor === "sem dado ainda";
+  const card = el("div", "d-kpi" + (vazio ? " vazio" : tom ? " " + tom : ""));
+  card.append(el("small", "", rotulo), el("b", "", vazio ? (valor || SEM_DADO) : valor));
+  if (nota) card.append(el("span", "d-nota", nota));
+  return card;
+}
+
+function bloco(titulo, direitaEl, ...filhos) {
+  const sec = el("section", "d-cartao");
+  const cab = el("div", "d-cab");
+  cab.append(el("h3", "", titulo));
+  if (direitaEl) {
+    const dir = el("div", "d-direita");
+    if (typeof direitaEl === "string") dir.textContent = direitaEl;
+    else dir.append(direitaEl);
+    cab.append(dir);
+  }
+  sec.append(cab, ...filhos.filter(Boolean));
+  return sec;
+}
+
+function desenharFunil(etapas) {
+  if (!etapas.length) return el("p", "d-vazio", "Sem dados de funil no período.");
+  const base = Math.max(1, etapas[0].n || 0);
+  const f = el("div", "funil");
+  const larg = (n) => etapas[0].n ? Math.max(8, (100 * n) / base) : 8;
+  etapas.forEach((e, i) => {
+    const topo = larg(e.n), baixo = larg((etapas[i + 1] || e).n);
+    const rot = el("div", "rot", e.rotulo);
+    if (i > 0 && e.pctAnterior !== null && e.pctAnterior !== undefined) rot.append(el("small", "", `${Math.round(e.pctAnterior)}% da etapa anterior`));
+    const forma = el("div", "forma"), faixa = el("div");
+    faixa.style.clipPath = `polygon(${50 - topo / 2}% 0, ${50 + topo / 2}% 0, ${50 + baixo / 2}% 100%, ${50 - baixo / 2}% 100%)`;
+    faixa.style.background = `color-mix(in srgb, var(--d-marca) ${24 + Math.round((64 * i) / Math.max(1, etapas.length - 1))}%, #fff)`;
+    forma.append(faixa);
+    const num = el("div", "fnum");
+    num.append(el("b", "", fmtNum.format(e.n)), el("small", "", i ? `${e.pctInicio !== null && e.pctInicio !== undefined ? Math.round(e.pctInicio) + "%" : "—"} do topo` : "topo"));
+    const custo = el("div", "fcusto");
+    const temC = e.custo !== null && e.custo !== undefined;
+    custo.append(el("b", temC ? "" : "vazio", temC ? brl(e.custo) : SEM_DADO), el("small", "", i === etapas.length - 1 ? "CAC" : "por pessoa"));
+    f.append(rot, forma, num, custo);
+  });
+  return f;
+}
+
+function graficoLinha(pontos) {
+  if (!pontos || pontos.length < 2) return null;
+  const ns = "http://www.w3.org/2000/svg";
+  const L = 980, A = 200, esq = 64, dir = 14, topo = 12, base = 26;
+  const mk = (t, a) => { const n = document.createElementNS(ns, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
+  const vals = pontos.flatMap((p) => [p.gasto, p.retorno]).filter((v) => v !== null && v !== undefined);
+  const maior = Math.max(10, ...vals);
+  const passoY = Math.pow(10, Math.floor(Math.log10(maior / 4)));
+  const step = [1, 2, 5, 10].map((m) => m * passoY).find((s) => s >= maior / 4) || 10;
+  const marcas = [0];
+  while (marcas[marcas.length - 1] < maior) marcas.push(marcas[marcas.length - 1] + step);
+  const maxY = marcas[marcas.length - 1];
+  const n = pontos.length;
+  const x = (i) => esq + (i * (L - esq - dir)) / (n - 1);
+  const y = (v) => topo + (A - topo - base) * (1 - v / maxY);
+
+  const svg = mk("svg", { viewBox: `0 0 ${L} ${A}`, class: "d-grafico", role: "img", "aria-label": "Gasto e retorno no período" });
+  for (const m of marcas) {
+    svg.append(mk("line", { x1: esq, x2: L - dir, y1: y(m), y2: y(m), class: "grade" }));
+    const tx = mk("text", { x: esq - 8, y: y(m) + 4, "text-anchor": "end" });
+    tx.textContent = fmtBrlInt.format(m);
+    svg.append(tx);
+  }
+  const stepX = Math.max(1, Math.ceil(n / 10));
+  pontos.forEach((p, i) => {
+    if (i !== n - 1 && i % stepX !== 0) return;
+    const tx = mk("text", { x: x(i), y: A - 6, "text-anchor": i === 0 ? "start" : i === n - 1 ? "end" : "middle" });
+    tx.textContent = diaCurto(p.rotulo);
+    svg.append(tx);
+  });
+
+  const series = [
+    { nome: "Gasto", cor: "#c27c0e", key: "gasto", area: false },
+    { nome: "Retorno", cor: "#0f7b5f", key: "retorno", area: true },
+  ];
+  for (const s of series) {
+    let d = "", ini = null, ult = null;
+    pontos.forEach((p, i) => {
+      const v = p[s.key];
+      if (v === null || v === undefined) { ini = null; return; }
+      d += `${ini === null ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      if (ini === null) ini = i;
+      ult = i;
+    });
+    if (!d) continue;
+    if (s.area && ini !== null) {
+      svg.append(mk("path", { d: `${d}L${x(ult).toFixed(1)},${y(0)}L${x(ini).toFixed(1)},${y(0)}Z`, fill: s.cor, "fill-opacity": ".10" }));
+    }
+    svg.append(mk("path", { d, fill: "none", stroke: s.cor, "stroke-width": "2.2", "stroke-linejoin": "round" }));
+  }
+
+  const wrap = el("div"), leg = el("div", "d-legenda");
+  for (const s of series) { const sp = el("span", "", s.nome); sp.style.setProperty("--cor", s.cor); leg.append(sp); }
+  wrap.append(leg, svg);
+  return wrap;
+}
+
+/* ---------- Estado e renderização ---------- */
+let periodo = "30d", aba = "visao", dados = null, lanc = { custos: [], receitas: [] };
+let editCustoId = null, editReceitaId = null;
+
+function renderVisao(d) {
+  const kpis = el("div", "d-kpis");
+  kpis.append(
+    cardRoi(d.roi),
+    cardKpi("CAC", d.cac !== null ? brl(d.cac) : SEM_DADO,
+      `${d.novos} ${d.novos === 1 ? "novo" : "novos"}` + (d.tetoCac !== null ? ` · teto ${brl(d.tetoCac)}` : "")),
+    cardKpi("LTV", d.ltv.brl !== null ? brl(d.ltv.brl) : SEM_DADO,
+      d.ltv.clientes ? `histórico · ${d.ltv.clientes} clientes` : "histórico total"),
+    cardKpi("Permanência",
+      d.permanencia.dias !== null ? `${String(d.permanencia.dias).replace(".", ",")} dias` : "sem dado ainda",
+      d.permanencia.prontaEm ? `conta após ${diaBr(d.permanencia.prontaEm)}` : `mediana após ${d.permanencia.minDias} dias`)
+  );
+
+  // Bloco 2: Tabela simples por horizonte (Hoje · 7 dias · 30 dias · Total)
+  const tbl = el("table", "d-tabela");
+  tbl.innerHTML = `<thead><tr><th>Período</th><th class="num">Gasto</th><th class="num">Retorno</th><th class="num">Lucro</th><th class="num">ROI</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const p of d.pulso) {
+    const tr = el("tr", "clicavel" + (p.id === periodo ? " ativo" : ""));
+    tr.onclick = () => selecionarPeriodo(p.id);
+    const lCls = p.lucro === null ? "vazio" : p.lucro >= 0 ? "bom" : "ruim";
+    const rCls = p.roi === null ? "vazio" : p.roi >= d.roi.meta ? "bom" : "alerta";
+    tr.append(
+      el("td", "", p.rotulo),
+      el("td", "num" + (p.gasto === null ? " vazio" : ""), brl(p.gasto)),
+      el("td", "num" + (p.retorno === null ? " vazio" : ""), brl(p.retorno)),
+      el("td", "num " + lCls, brl(p.lucro)),
+      el("td", "num " + rCls, p.roi !== null ? roiTxt(p.roi) : SEM_DADO)
+    );
+    tb.append(tr);
+  }
+  tbl.append(tb);
+  const rolar = el("div", "d-rolar"); rolar.append(tbl);
+  const bHoriz = bloco("Resumo por período", `${diaBr(d.de)} a ${diaBr(d.ate)}`, rolar);
+
+  // Bloco 3: Funil com custo por etapa + Resumo recolhido
+  const det = el("details", "d-detalhe");
+  det.append(el("summary", "", "Resumo e como contamos"));
+  const ul = el("ul");
+  for (const f of d.frases.slice(0, 5)) ul.append(el("li", "", f.replace(/\*\*/g, "")));
+  ul.append(el("li", "", "Sem dado nunca vira zero. Testes, equipe e uso em assinatura fixa ficam separados do caixa real."));
+  det.append(ul);
+  const bFunil = bloco("Funil e custo de cada etapa", `${diaBr(d.de)} a ${diaBr(d.ate)}`, desenharFunil(d.etapas), det);
+
+  return [kpis, bHoriz, bFunil];
+}
+
+function renderGasto(d) {
+  const kpis = el("div", "d-kpis");
+  const liqTom = d.lucro === null ? "" : d.lucro >= 0 ? "bom" : "ruim";
+  kpis.append(
+    cardKpi("Gasto", brl(d.gasto.total), d.gasto.completo ? "todas as parcelas" : "parcial no período"),
+    cardKpi("Anúncios", brl(d.gasto.anuncio), "tráfego pago"),
+    cardKpi("LLM & Operação", brl(d.gasto.operacao), "API paga, fixos e compras"),
+    cardKpi("Retorno líquido", brl(d.lucro), "retorno − gasto", liqTom)
+  );
+
+  const blocos = [kpis];
+  const graf = graficoLinha(d.serie);
+  if (graf) blocos.push(bloco("Gasto × Retorno", d.granularidade === "mensal" ? "por mês" : "por dia", graf));
+
+  // Tabela simples de gastos
+  const acoes = el("div");
+  acoes.style.display = "flex"; acoes.style.gap = "8px";
+  const linkCsv = el("a", "botao sutil", "CSV");
+  linkCsv.href = csvHref(d.de, d.ate);
+  const btnAdd = el("button", "botao", "+ Lançar gasto");
+  btnAdd.type = "button"; btnAdd.onclick = () => abrirModalCusto(null);
+  acoes.append(linkCsv, btnAdd);
+
+  const tbl = el("table", "d-tabela");
+  tbl.innerHTML = `<thead><tr><th>Data</th><th>Categoria</th><th>Descrição</th><th class="num">Valor</th><th class="acoes"></th></tr></thead>`;
+  const tb = el("tbody");
+  if (!lanc.custos.length) {
+    const tr = el("tr"), td = el("td", "vazio", "Nenhum gasto lançado neste período.");
+    td.colSpan = 5; tr.append(td); tb.append(tr);
+  } else {
+    let soma = 0;
+    for (const c of lanc.custos) {
+      soma += c.valor;
+      const tr = el("tr");
+      const desc = el("td", "", c.descricao);
+      if (c.fornecedor) desc.append(el("small", "", c.fornecedor));
+      const ac = el("td", "acoes");
+      const bEd = el("button", "botao sutil", "Editar");
+      bEd.type = "button"; bEd.onclick = () => abrirModalCusto(c);
+      const bEx = el("button", "botao sutil perigo", "×");
+      bEx.type = "button"; bEx.title = "Excluir";
+      bEx.onclick = async () => { if (confirm(`Excluir "${c.descricao}"?`)) { await excluirCusto(c.id); await atualizar(); } };
+      ac.append(bEd, bEx);
+      tr.append(el("td", "", diaBr(c.data)), el("td", "", CAT_LABELS[c.categoria] || c.categoria), desc, el("td", "num", brl(c.valor)), ac);
+      tb.append(tr);
+    }
+    const tot = el("tr", "total");
+    tot.append(el("td", "", "Total"), el("td", "", `${lanc.custos.length} itens`), el("td", "", ""), el("td", "num", brl(soma)), el("td", "", ""));
+    tb.append(tot);
+  }
+  tbl.append(tb);
+  const rolar = el("div", "d-rolar"); rolar.append(tbl);
+  blocos.push(bloco("Tabela de gastos e compras", acoes, rolar));
+  return blocos;
+}
+
+function renderRetorno(d) {
+  const kpis = el("div", "d-kpis");
+  const k4 = d.retorno.mrr !== null ? cardKpi("MRR ativo", brl(d.retorno.mrr), "recorrência comercial")
+    : cardKpi("Retorno líquido", brl(d.lucro), "retorno − gasto", d.lucro === null ? "" : d.lucro >= 0 ? "bom" : "ruim");
+  kpis.append(
+    cardKpi("Pago no período", brl(d.retorno.total), `${d.retorno.vendas} ${d.retorno.vendas === 1 ? "venda" : "vendas"}`),
+    cardKpi("Tíquete médio", brl(d.retorno.tiquete), "valor líquido"),
+    cardKpi("Vendas", fmtNum.format(d.retorno.vendas), "confirmadas no período"),
+    k4
+  );
+
+  const btnAdd = el("button", "botao", "+ Lançar receita");
+  btnAdd.type = "button"; btnAdd.onclick = () => abrirModalReceita(null);
+
+  const tbl = el("table", "d-tabela");
+  tbl.innerHTML = `<thead><tr><th>Data</th><th>Cliente / Canal</th><th>Tipo</th><th class="num">Líquido</th><th class="acoes"></th></tr></thead>`;
+  const tb = el("tbody");
+  if (!lanc.receitas.length) {
+    const tr = el("tr"), td = el("td", "vazio", "Nenhuma receita lançada neste período.");
+    td.colSpan = 5; tr.append(td); tb.append(tr);
+  } else {
+    let soma = 0;
+    for (const r of lanc.receitas) {
+      if (!r.excluido) soma += r.liquido;
+      const tr = el("tr");
+      const cl = el("td", "", r.cliente || r.canal || "—");
+      if (r.canal && r.cliente) cl.append(el("small", "", r.canal + (r.excluido ? " · fora do ROI" : "")));
+      const ac = el("td", "acoes");
+      const bEx = el("button", "botao sutil perigo", "×");
+      bEx.type = "button"; bEx.title = "Excluir";
+      bEx.onclick = async () => { if (confirm("Excluir esta receita?")) { await excluirReceita(r.id); await atualizar(); } };
+      ac.append(bEx);
+      tr.append(el("td", "", diaBr(r.data)), cl, el("td", "", r.tipo || "—"), el("td", "num" + (r.excluido ? " vazio" : " bom"), brl(r.liquido)), ac);
+      tb.append(tr);
+    }
+    const tot = el("tr", "total");
+    tot.append(el("td", "", "Total válido"), el("td", "", ""), el("td", "", ""), el("td", "num bom", brl(soma)), el("td", "", ""));
+    tb.append(tot);
+  }
+  tbl.append(tb);
+  const rolar = el("div", "d-rolar"); rolar.append(tbl);
+  return [kpis, bloco("Receitas no período", btnAdd, rolar)];
+}
+
+function renderIntegracoes(d) {
+  const btn = el("button", "botao", "Sincronizar");
+  btn.type = "button";
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = "Sincronizando…";
+    try { await sincronizarFontes(); await atualizar(); } finally { btn.disabled = false; btn.textContent = "Sincronizar"; }
+  };
+  const tbl = el("table", "d-tabela");
+  tbl.innerHTML = `<thead><tr><th>Fonte</th><th>Situação</th><th>Detalhe</th></tr></thead>`;
+  const tb = el("tbody");
+  for (const it of d.integracoes) {
+    const tr = el("tr");
+    const st = el("td");
+    st.append(el("span", "ponto " + (it.ok ? "ok" : "aviso")), document.createTextNode(it.status));
+    tr.append(el("td", "", it.nome), st, el("td", "vazio", it.detalhe));
+    tb.append(tr);
+  }
+  tbl.append(tb);
+  const rolar = el("div", "d-rolar"); rolar.append(tbl);
+  return [bloco("Fontes conectadas", btn, rolar)];
+}
+
+function desenhar() {
+  const c = $("#conteudo");
+  if (!dados) return;
+  const itens = aba === "visao" ? renderVisao(dados)
+    : aba === "gasto" ? renderGasto(dados)
+    : aba === "retorno" ? renderRetorno(dados)
+    : renderIntegracoes(dados);
+  c.replaceChildren(...itens, el("p", "d-rodape", `${PRODUCT_NAME} · ${diaBr(dados.de)} a ${diaBr(dados.ate)} · fuso Brasília`));
+}
+
+async function atualizar() {
+  const c = $("#conteudo");
+  c.setAttribute("aria-busy", "true");
+  try {
+    let qs = `?periodo=${encodeURIComponent(periodo)}`;
+    if (periodo === "livre") {
+      const de = $("#inp-de").value, ate = $("#inp-ate").value;
+      if (de && ate) qs += `&de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`;
+    }
+    const raw = await api(`/api/resumo${qs}`);
+    dados = normalizarResumo(raw);
+    lanc = await carregarLancamentos(dados.de, dados.ate);
+    desenhar();
+  } catch (e) {
+    c.replaceChildren(el("p", "erro-msg", "Não carregou: " + e.message));
+  } finally {
+    c.removeAttribute("aria-busy");
+  }
+}
+
+function selecionarPeriodo(p) {
+  periodo = p;
+  document.querySelectorAll("#barra-periodo .filtro").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === p)));
+  $("#box-livre").hidden = p !== "livre";
+  if (p !== "livre") atualizar();
+}
+
+/* ---------- Modais ---------- */
+function abrirModalCusto(item) {
+  editCustoId = item ? item.id : null;
+  $("#dlg-custo-titulo").textContent = item ? "Editar gasto" : "Lançar gasto";
+  $("#c-data").value = item ? item.data : hojeIso();
+  $("#c-cat").value = item ? item.categoria : "compra_inicial";
+  $("#c-desc").value = item ? item.descricao : "";
+  $("#c-valor").value = item ? item.valor : "";
+  $("#c-forn").value = item ? item.fornecedor : "";
+  $("#c-erro").hidden = true;
+  $("#wrap-modelo").hidden = !!item || !MODELOS.length;
+  if ($("#c-modelo").options.length) $("#c-modelo").value = "";
+  $("#dlg-custo").showModal();
+}
+
+function abrirModalReceita(item) {
+  editReceitaId = item ? item.id : null;
+  $("#dlg-receita-titulo").textContent = "Lançar receita";
+  $("#r-data").value = hojeIso();
+  $("#r-cliente").value = "";
+  $("#r-bruto").value = "";
+  $("#r-taxa").value = "0";
+  $("#r-teste").checked = false;
+  $("#r-erro").hidden = true;
+  $("#dlg-receita").showModal();
+}
+
+/* ---------- Inicialização ---------- */
+document.querySelectorAll("#barra-periodo .filtro").forEach((b) => b.addEventListener("click", () => selecionarPeriodo(b.dataset.p)));
+$("#btn-aplicar").addEventListener("click", atualizar);
+document.querySelectorAll("#barra-abas .d-subtab").forEach((b) => b.addEventListener("click", () => {
+  aba = b.dataset.aba;
+  document.querySelectorAll("#barra-abas .d-subtab").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+  desenhar();
+}));
+$("#btn-novo-custo").addEventListener("click", () => abrirModalCusto(null));
+$("#btn-nova-receita").addEventListener("click", () => abrirModalReceita(null));
+$("#c-cancelar").addEventListener("click", () => $("#dlg-custo").close());
+$("#r-cancelar").addEventListener("click", () => $("#dlg-receita").close());
+
+for (const [val, rot] of CANAIS) $("#r-canal").append(new Option(rot, val));
+for (const [val, rot] of TIPOS) $("#r-tipo").append(new Option(rot, val));
+if (MODELOS.length) {
+  $("#c-modelo").append(new Option("— Escolher modelo —", ""));
+  MODELOS.forEach((m, i) => $("#c-modelo").append(new Option(m.rotulo, String(i))));
+  $("#c-modelo").addEventListener("change", (e) => {
+    const m = MODELOS[Number(e.target.value)];
+    if (!m) return;
+    $("#c-cat").value = m.cat;
+    $("#c-desc").value = m.desc;
+    $("#c-forn").value = m.forn || "";
+  });
+}
+
+$("#form-custo").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#c-erro").hidden = true;
+  try {
+    await salvarCusto(editCustoId, {
+      data: $("#c-data").value, categoria: $("#c-cat").value, descricao: $("#c-desc").value.trim(),
+      fornecedor: $("#c-forn").value.trim(), valor: Number($("#c-valor").value)
+    });
+    $("#dlg-custo").close();
+    await atualizar();
+  } catch (err) {
+    $("#c-erro").textContent = err.message; $("#c-erro").hidden = false;
+  }
+});
+
+$("#form-receita").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#r-erro").hidden = true;
+  try {
+    await salvarReceita(editReceitaId, {
+      data: $("#r-data").value, canal: $("#r-canal").value, cliente: $("#r-cliente").value.trim(),
+      tipo: $("#r-tipo").value, bruto: Number($("#r-bruto").value), taxa: Number($("#r-taxa").value || 0),
+      teste: $("#r-teste").checked
+    });
+    $("#dlg-receita").close();
+    await atualizar();
+  } catch (err) {
+    $("#r-erro").textContent = err.message; $("#r-erro").hidden = false;
+  }
+});
+
+$("#inp-de").value = hojeIso();
+$("#inp-ate").value = hojeIso();
+atualizar();
+</script>
+</body>
+</html>
