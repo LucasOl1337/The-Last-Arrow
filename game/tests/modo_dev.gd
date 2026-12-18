@@ -122,7 +122,7 @@ func _test_dev_assets_present() -> void:
 		var pose := Main.Cast._pose(fv, act, 0.25, false, vclips)
 		_check(pose.size() == 6, "Pose Vyra: " + act)
 
-	# Sol (Eclipse Dourado · Rosto Focado) isolado em game/dev/sol/ com 11 clipes básicos.
+	# Sol (Eclipse Dourado · Castanho-Âmbar Quente) isolado em game/dev/sol/ com 16 clipes (básicos + crouch_walk + dash direcional).
 	var sol_tex := DevMode.sol_texture()
 	var sol_clips := DevMode.sol_clips()
 	var sol_port := DevMode.sol_portrait()
@@ -130,26 +130,38 @@ func _test_dev_assets_present() -> void:
 	_check(sol_port != null and sol_port.get_size() == Vector2(384, 225), "Retrato do Sol 384×225")
 	_check(Main.Cast.ACCENTS.get("sol") == Color("f2c94c") and Main.Cast.DASH_TINTS.get("sol") == Color("f2c94c"), "Acento e rastro dourados do Sol")
 	var sol_expected := {
-		"idle": 4, "walk": 6, "jump": 3, "fall": 2, "crouch": 2, "wall": 2,
-		"aim": 4, "shoot": 4, "dash": 4, "melee": 4, "death": 4,
+		"idle": 4, "walk": 6, "jump": 3, "fall": 2, "crouch": 2, "crouch_walk": 4, "wall": 2,
+		"aim": 4, "shoot": 4, "dash": 4, "dash_up": 4, "dash_diag_up": 4, "dash_diag_down": 4,
+		"dash_down": 4, "melee": 4, "death": 4,
 	}
 	for clip_name: String in sol_expected:
 		_check(sol_clips.has(clip_name) and sol_clips[clip_name].size() == sol_expected[clip_name], "Clipe Sol %s (%d quadros)" % [clip_name, sol_expected[clip_name]])
 		for fr: Array in sol_clips[clip_name]:
 			_check(fr.size() == 6 and fr[0] >= 0 and fr[1] >= 0 and fr[2] > 0 and fr[3] > 0 and fr[0] + fr[2] <= sol_tex.get_width() and fr[1] + fr[3] <= sol_tex.get_height() / 2, "Recorte Sol/%s dentro da metade superior" % clip_name)
 	var fs := {"hero": "sol", "aim": Vector2.RIGHT, "vel": Vector2(455.0, 0.0), "facing": 1, "grounded": true}
+	var fs_still := {"hero": "sol", "aim": Vector2.RIGHT, "vel": Vector2.ZERO, "facing": 1, "grounded": true}
 	_check(Main.Cast._pose(fs, "idle", 0.0, false, sol_clips) == sol_clips.idle[0], "Sol idle[0]")
 	_check(Main.Cast._pose(fs, "idle", 0.4, false, sol_clips) == sol_clips.idle[2], "Sol idle anima")
 	_check(Main.Cast._pose(fs, "run", 0.0, false, sol_clips) == sol_clips.walk[0], "Sol run usa walk[0]")
 	_check(Main.Cast._pose(fs, "run", 0.15, false, sol_clips) in sol_clips.walk, "Sol run anima walk")
 	_check(Main.Cast._pose(fs, "jump", 0.0, false, sol_clips) == sol_clips.jump[0], "Sol jump[0]")
 	_check(Main.Cast._pose(fs, "fall", 0.0, false, sol_clips) == sol_clips.fall[0], "Sol fall[0]")
-	_check(Main.Cast._pose(fs, "crouch", 0.0, false, sol_clips) == sol_clips.crouch[0], "Sol crouch[0]")
+	_check(Main.Cast._pose(fs_still, "crouch", 0.0, false, sol_clips) == sol_clips.crouch[0], "Sol crouch parado usa crouch[0]")
+	_check(Main.Cast._pose(fs, "crouch", 0.15, false, sol_clips) in sol_clips.crouch_walk, "Sol andando agachado usa crouch_walk")
 	_check(Main.Cast._pose(fs, "wall", 0.0, false, sol_clips) == sol_clips.wall[0], "Sol wall[0]")
 	_check(Main.Cast._pose(fs, "aim", 0.0, false, sol_clips) == sol_clips.aim[0], "Sol aim[0]")
 	_check(Main.Cast._pose(fs, "aim", 0.5, false, sol_clips) == sol_clips.aim[3], "Sol aim termina no quadro 3")
 	_check(Main.Cast._pose(fs, "shoot", 0.5, false, sol_clips) == sol_clips.shoot[2], "Sol shoot anima")
-	_check(Main.Cast._pose(fs, "dash", 0.5, false, sol_clips) == sol_clips.dash[2], "Sol dash anima")
+	_check(Main.Cast._pose(fs, "dash", 0.5, false, sol_clips) == sol_clips.dash[2], "Sol dash lateral anima")
+	var fs_up := {"hero": "sol", "aim": Vector2.UP, "vel": Vector2(0.0, -455.0), "facing": 1, "grounded": false}
+	var fs_down := {"hero": "sol", "aim": Vector2.DOWN, "vel": Vector2(0.0, 455.0), "facing": 1, "grounded": false}
+	var fs_dup := {"hero": "sol", "aim": Vector2(1.0, -1.0).normalized(), "vel": Vector2(320.0, -320.0), "facing": 1, "grounded": false}
+	var fs_ddown := {"hero": "sol", "aim": Vector2(1.0, 1.0).normalized(), "vel": Vector2(320.0, 320.0), "facing": 1, "grounded": false}
+	_check(Main.Cast._pose(fs_up, "dash", 0.5, false, sol_clips) in sol_clips.dash_up, "Sol dash para cima usa dash_up")
+	_check(Main.Cast._pose(fs_down, "dash", 0.5, false, sol_clips) in sol_clips.dash_down, "Sol dash para baixo usa dash_down")
+	_check(Main.Cast._pose(fs_dup, "dash", 0.5, false, sol_clips) in sol_clips.dash_diag_up, "Sol dash diagonal cima usa dash_diag_up")
+	_check(Main.Cast._pose(fs_ddown, "dash", 0.5, false, sol_clips) in sol_clips.dash_diag_down, "Sol dash diagonal baixo usa dash_diag_down")
+	_check(Main.Cast.dash_angle(fs_up, false) == 0.0 and Main.Cast.dash_angle(fs_down, false) == 0.0, "Sol com dash direcional não gira o sprite")
 	_check(Main.Cast._pose(fs, "melee", 0.5, false, sol_clips) == sol_clips.melee[2], "Sol melee anima")
 	_check(Main.Cast._pose(fs, "death", 0.9, false, sol_clips) == sol_clips.death[3], "Sol death termina no chão")
 	_check(Main.Cast._pose(fs, "ult", 0.5, false, sol_clips) in sol_clips.aim, "Sol ult faz fallback limpo para aim")
