@@ -37,30 +37,37 @@ DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-
 OUT = ROOT / "game" / "dev" / "sol"
 UI_OUT = OUT / "ui"
 
-# Target standing height in sprite texels (2x HD pixel art, matching Mizu/Isa/Regente).
-TARGET_IDLE_H = 111
+# Target standing height in sprite texels (2x HD pixel art).
+# Intentionally ~13.5% taller than Mizu (111 px) per Isa's visual proportion request.
+TARGET_IDLE_H = 126
+SCALE_RATIO = TARGET_IDLE_H / 111.0
 PADDING = 4
+
+
+def _scaled(px: int) -> int:
+    return int(round(px * SCALE_RATIO))
+
 
 # Sheet specification:
 # (filename, total_frames, [(clip_name, start_idx, end_idx_exclusive), ...], scale_rule)
 SHEETS = [
     ("sheet_idle.png", 4, [("idle", 0, 4)], ("median", TARGET_IDLE_H)),
-    ("sheet_walk.png", 6, [("walk", 0, 6)], ("max", (0, 1, 2, 3, 4, 5), TARGET_IDLE_H - 3)),
+    ("sheet_walk.png", 6, [("walk", 0, 6)], ("max", (0, 1, 2, 3, 4, 5), _scaled(108))),
     ("sheet_jump_fall.png", 5, [("jump", 0, 3), ("fall", 3, 5)], ("max", (0, 2, 4), TARGET_IDLE_H)),
     ("sheet_crouch_wall.png", 4, [("crouch", 0, 2), ("wall", 2, 4)], ("frame", 2, TARGET_IDLE_H)),
     ("sheet_aim.png", 4, [("aim", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
     ("sheet_shoot.png", 4, [("shoot", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
-    ("sheet_dash.png", 4, [("dash", 0, 4)], ("frame", 0, 88)),
-    ("sheet_melee.png", 4, [("melee", 0, 4)], ("frame", 3, TARGET_IDLE_H - 4)),
+    ("sheet_dash.png", 4, [("dash", 0, 4)], ("frame", 0, _scaled(88))),
+    ("sheet_melee.png", 4, [("melee", 0, 4)], ("frame", 3, _scaled(107))),
     ("sheet_death.png", 4, [("death", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
 ]
 
 EXTRA_SHEETS = [
-    ("crouch_walk_agil.png", 4, [("crouch_walk", 0, 4)], ("median", 88)),
-    ("dash_up_impulso.png", 4, [("dash_up", 0, 4)], ("frame", 3, 114)),
-    ("dash_diag_up.png", 4, [("dash_diag_up", 0, 4)], ("frame", 3, 114)),
-    ("dash_diag_down.png", 4, [("dash_diag_down", 0, 4)], ("frame", 0, 112)),
-    ("dash_down_meteoro.png", 4, [("dash_down", 0, 4)], ("frame", 2, 118)),
+    ("crouch_walk_agil.png", 4, [("crouch_walk", 0, 4)], ("median", _scaled(88))),
+    ("dash_up_impulso.png", 4, [("dash_up", 0, 4)], ("frame", 3, _scaled(114))),
+    ("dash_diag_up.png", 4, [("dash_diag_up", 0, 4)], ("frame", 3, _scaled(114))),
+    ("dash_diag_down.png", 4, [("dash_diag_down", 0, 4)], ("frame", 0, _scaled(112))),
+    ("dash_down_meteoro.png", 4, [("dash_down", 0, 4)], ("frame", 2, _scaled(118))),
 ]
 
 CLIP_ORDER = [
@@ -348,14 +355,20 @@ def scale_pose(crop: np.ndarray, scale: float) -> Image.Image:
 
 
 def find_pivot(im: Image.Image, clip_name: str) -> tuple[int, int]:
-    """Compute soles pivot (x, bottom_y) keeping character anchored cleanly on platforms."""
+    """Compute soles pivot (x, bottom_y) anchored by torso/head median (anti-teleport rule)."""
     arr = np.asarray(im)
     ys, xs = np.where(arr[..., 3] > 0)
+    top = int(ys.min())
     bottom = int(ys.max())
     py = bottom + 1
     if clip_name.startswith("dash"):
         px = int(round(float(np.median(xs))))
         return px, py
+    if clip_name in ("idle", "walk", "crouch", "crouch_walk", "jump", "fall"):
+        # Anchor X on the upper torso/head band to prevent foot-to-foot lateral jitter.
+        torso_xs = xs[ys <= top + max(4, int((bottom - top) * 0.58))]
+        if len(torso_xs) > 0:
+            return int(round(float(np.median(torso_xs)))), py
     foot_band = xs[ys >= bottom - max(2, int(im.height * 0.14))]
     px = int(round((int(foot_band.min()) + int(foot_band.max())) * 0.5))
     return px, py
