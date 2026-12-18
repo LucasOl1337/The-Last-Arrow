@@ -4,8 +4,8 @@
 Reads the 9 base animation sprite sheets + portrait from:
     /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-v2-castanho-ambar/
 and the 5 directional/crouch-walk sheets (crouch_walk, dash_up, dash_diag_up,
-dash_diag_down, dash_down) from:
-    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-animacoes/
+dash_diag_down, dash_down — rosto Castanho-Âmbar Quente) from:
+    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-v2-tla-1/
 
 Pipeline:
 1. Removes the solid magenta (#FF00FF) backdrop cleanly via border flood-fill,
@@ -33,7 +33,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-v2-castanho-ambar")
-DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-animacoes")
+DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-v2-tla-1")
 OUT = ROOT / "game" / "dev" / "sol"
 UI_OUT = OUT / "ui"
 
