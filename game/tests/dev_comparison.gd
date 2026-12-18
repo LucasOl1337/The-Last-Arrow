@@ -36,6 +36,9 @@ func _roster() -> void:
 			_check(c.frames(id) == DevMode.SOL_CLIPS.walk, "Corrida de Sol")
 		else:
 			_check(c.frames(id) == Cast.Art.CLIPS[id].walk, "Corrida de " + id)
+	c.open("mizu_claude", "mizu")
+	_check("mizu_claude" in roster and c.frames("mizu_claude") == DevMode.MIZU_CLAUDE_CLIPS.walk and c.frames("mizu") == Cast.Art.CLIPS.mizu.walk, "Corrida de Mizu · Claude ao lado da oficial")
+	_check(c._texture("mizu_claude") == DevMode.mizu_claude_texture() and c._texture("mizu") == Cast.TEXTURES.mizu, "Arte própria: mizu_claude")
 	c.open("mizu", "guts_spritegen")
 	c.clip = "ult_idle"
 	_check(c.frames(c.a).is_empty() and not c.frames(c.b).is_empty(), "Mizu não empresta Fúria do Cavaleiro")

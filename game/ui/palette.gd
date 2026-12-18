@@ -318,6 +318,8 @@ func art(tex: Texture2D, at: Vector2, tint := Color.WHITE) -> void:
 static func visual_label(hero: String, opts: Dictionary) -> String:
 	if hero == "knight":
 		return DevMode.label(DevMode.knight_key(opts))
+	if hero == "mizu" and DevMode.mizu_skin(opts) != "":
+		return DevMode.label(DevMode.mizu_skin(opts))
 	return DevMode.label(hero)
 
 
@@ -326,7 +328,10 @@ func face(hero: String, at: Vector2, small := false, tint := Color.WHITE, opts :
 	if not HERO.has(hero):
 		opts = DevMode.for_pick(hero)
 		hero = DevMode.base_hero(hero)
-	if FACES.has(hero):
+	if hero == "mizu" and DevMode.mizu_skin(opts) != "":
+		var sz := Vector2(16, 16) if small else Vector2(26, 26)
+		draw_texture_rect_region(DevMode.mizu_claude_portrait(), Rect2(at.round(), sz), DevMode.MIZU_CLAUDE_FACE, tint)
+	elif FACES.has(hero):
 		art(FACES[hero][1 if small else 0], at, tint)
 	elif hero == "knight":
 		var sz := Vector2(16, 16) if small else Vector2(26, 26)

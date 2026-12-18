@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_itachi_neon()
 	_test_itachi_opus_identity()
 	_test_itachi_opus_tsukuyomi()
+	_test_mizu_claude()
 	_test_animation_anti_teleport()
 	_test_eclipse_rotation()
 	_test_eclipse_switch()
@@ -40,7 +41,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, itachi nem sol")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_gpt_opus", "guts_gpt_gem", "guts_grokimg_opus", "guts_grokimg_gem", "guts_grokvid_opus", "guts_grokvid_gem", "guts_nb3_gem", "guts_3d_gem", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com os 8 novos competidores do benchmark Guts + base")
+	_check(DevMode.DEV_ROSTER == ["mizu", "mizu_claude", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_gpt_opus", "guts_gpt_gem", "guts_grokimg_opus", "guts_grokimg_gem", "guts_grokvid_opus", "guts_grokvid_gem", "guts_nb3_gem", "guts_3d_gem", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com os 8 novos competidores do benchmark Guts + base")
 	_check("itachi_opus" not in R.ROSTER and "itachi_opus" not in DevMode.KNIGHT_PIPELINES and DevMode.base_hero("itachi_opus") == "itachi_opus", "Itachi · Opus 5.5 isolado no Modo Dev")
 	for removed: String in ["kaisa", "guts_rig2d", "guts", "vyra", "ferro", "breu", "regente"]:
 		_check(removed not in DevMode.DEV_ROSTER and removed not in DevMode.KNIGHT_PIPELINES, "Removido do jogo: " + removed)
@@ -275,6 +276,18 @@ func _test_animation_anti_teleport() -> void:
 		for i in pts.size():
 			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
 		_check(max_jump <= 7.5, "Anti-teleporte Dev itachi_neon/%s (salto %.1fu <= 7.5u)" % [cname, max_jump])
+	# Mizu · Claude meets the official limit (4.5u), not the looser Dev one.
+	var mf_img := DevMode.mizu_claude_texture().get_image()
+	var mf_clips := DevMode.mizu_claude_clips()
+	for cname: String in ["idle", "walk", "crouch_walk"]:
+		var seq: Array = mf_clips[cname]
+		var pts: Array[Vector2] = []
+		for fr: Array in seq:
+			pts.append(_frame_centroid(mf_img, fr, 2.0))
+		var max_jump := 0.0
+		for i in pts.size():
+			max_jump = maxf(max_jump, pts[i].distance_to(pts[(i + 1) % pts.size()]))
+		_check(max_jump <= 4.5, "Anti-teleporte Dev mizu_claude/%s (salto %.1fu <= 4.5u)" % [cname, max_jump])
 	_test_animation_scale_consistency()
 
 
@@ -595,6 +608,146 @@ func _test_knight_berserk_and_armor() -> void:
 	sim.step([{"shoot": true, "shoot_held": true, "aim": Vector2.RIGHT}, {}])
 	sim.step([{"shoot_held": false, "aim": Vector2.RIGHT}, {}])
 	_check(k.ammo.size() == ammo_rec - 1, "Besta volta a disparar normalmente após 1 s")
+
+
+## Mizu · Claude: a visual version of Mizu. Own HD 2x atlas, card and timing;
+## the simulated hero, the rules and the official Mizu sheet stay untouched.
+func _test_mizu_claude() -> void:
+	var tex := DevMode.mizu_claude_texture()
+	var clips := DevMode.mizu_claude_clips()
+	var port := DevMode.mizu_claude_portrait()
+	var Skin := DevMode.MizuClaude
+	var Cast := Main.Cast
+	_check("mizu_claude" not in R.ROSTER and not R.HEROES.has("mizu_claude"), "Mizu · Claude fora do elenco e das regras oficiais")
+	_check(DevMode.base_hero("mizu_claude") == "mizu" and DevMode.for_pick("mizu_claude") == {"mizu_skin": "mizu_claude"}, "Mizu · Claude simula como Mizu")
+	_check(DevMode.label("mizu_claude") == "Mizu · Claude" and Main.Menu.visual_label("mizu", DevMode.for_pick("mizu_claude")) == "Mizu · Claude", "Rótulo Mizu · Claude")
+	_check(Main.Menu.visual_label("mizu", {}) == "Mizu" and DevMode.mizu_skin({}) == "" and DevMode.mizu_skin({"mizu_skin": "x"}) == "", "Mizu oficial mantém o rótulo")
+	_check(Cast._clips_for("mizu", {}) == Cast.Art.CLIPS.mizu and Cast._texture_for("mizu", "idle", {}) == Cast.TEXTURES.mizu, "Mizu oficial mantém a folha")
+	_check(is_same(Cast._clips_for("mizu", DevMode.for_pick("mizu_claude")), clips) and Cast._texture_for("mizu", "idle", DevMode.for_pick("mizu_claude")) == tex, "Folha própria por escolha")
+	_check(tex != null and tex.get_width() == 1024, "Atlas do Mizu · Claude carregado")
+	_check(port != null and port.get_size() == Vector2(384, 225), "Retrato do Mizu · Claude 384×225")
+	_check(Rect2(Vector2.ZERO, port.get_size()).encloses(DevMode.MIZU_CLAUDE_FACE) and DevMode.MIZU_CLAUDE_FACE.size.x == DevMode.MIZU_CLAUDE_FACE.size.y, "Rosto dentro do retrato")
+	var expected := {"idle": 16, "walk": 16, "jump": 8, "fall": 8, "land": 5, "crouch": 7, "crouch_walk": 8, "wall": 4,
+			"melee": 6, "air_melee": 6, "ult": 11, "death": 8}
+	for elev: String in Cast.ELEVATION:
+		expected["aim" + elev] = 10
+		expected["shoot" + elev] = 6
+	for heading: String in Cast.DASH_HEADINGS:
+		expected[heading] = 8
+	_check(clips.size() == expected.size(), "27 ações no atlas")
+	var img := tex.get_image()
+	var half := img.get_height() >> 1
+	var total := 0
+	var grounded := ["idle", "crouch", "crouch_walk", "land", "melee", "ult", "death"]
+	for elev: String in Cast.ELEVATION:
+		grounded.append("aim" + elev)
+		grounded.append("shoot" + elev)
+	for clip_name: String in expected:
+		_check(clips.has(clip_name) and clips[clip_name].size() == expected[clip_name], "Clipe Mizu Claude %s (%d quadros)" % [clip_name, expected[clip_name]])
+		for fr: Array in clips.get(clip_name, []):
+			total += 1
+			var rect := Rect2i(fr[0], fr[1], fr[2], fr[3])
+			_check(fr.size() == 6 and Rect2i(0, 0, img.get_width(), half).encloses(rect), "Recorte Mizu Claude/%s dentro da metade superior" % clip_name)
+			_check(img.get_region(rect).get_used_rect().has_area(), "Mizu Claude/%s com imagem" % clip_name)
+			rect.position.y += half
+			_check(img.get_region(rect).get_used_rect().has_area(), "Mizu Claude/%s com contorno" % clip_name)
+			_check(fr[5] == fr[3] - 1 and fr[4] > 0 and fr[4] < fr[2], "Pivô sob o corpo: Mizu Claude/%s" % clip_name)
+			_check(fr[3] <= 128 * 2, "Mizu Claude/%s cabe na grade da arena" % clip_name)
+			if clip_name in grounded:
+				var row_hit := false
+				for x in fr[2]:
+					if img.get_pixel(fr[0] + x, fr[1] + fr[5]).a > 0.5:
+						row_hit = true
+						break
+				_check(row_hit, "Pés no chão: Mizu Claude/%s" % clip_name)
+	_check(total == 223, "223 quadros desenhados (%d)" % total)
+	# Pixel art gate of the official sheets: opaque or empty texels and a short palette.
+	var colors := {}
+	var partial := 0
+	for y in half:
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			if c.a > 0.0 and c.a < 1.0:
+				partial += 1
+			elif c.a > 0.0:
+				colors[c.to_html(false)] = true
+	_check(partial == 0, "Mizu Claude sem transparência parcial")
+	_check(colors.size() <= 28, "Mizu Claude com paleta curta (%d cores)" % colors.size())
+	var mizu_h: int = Cast.Art.CLIPS.mizu.idle[0][3]
+	for fr: Array in clips.idle:
+		_check(absi(fr[3] - mizu_h) <= 1, "Mizu Claude em pé com 111 px como a Mizu oficial (%d)" % fr[3])
+	_check(clips.crouch[-1][3] < clips.idle[0][3] and clips.crouch[-1][3] >= int(clips.idle[0][3] * 0.72), "Agache mais baixo sem achatar")
+	for elev: String in Cast.ELEVATION:
+		for fr: Array in clips["aim" + elev] + clips["shoot" + elev]:
+			_check(fr[3] >= 100, "Mira %s não encolhe o corpo (%d px)" % [elev, fr[3]])
+	for heading: String in Cast.DASH_HEADINGS:
+		for fr: Array in clips[heading]:
+			_check(fr[3] >= clips.idle[0][3] * 0.6 and fr[3] <= clips.idle[0][3] * 1.5, "Esquiva %s na escala do corpo (%d px)" % [heading, fr[3]])
+	# The renderer picks her frames only through the seat's choice.
+	var f := {"hero": "mizu", "aim": Vector2.RIGHT, "vel": Vector2(465.0, 0.0), "facing": 1, "grounded": true}
+	_check(Cast._pose(f, "idle", 0.0, false, clips) == clips.idle[0] and Cast._pose(f, "idle", 0.85, false, clips) == clips.idle[8], "Repouso a 10 quadros por segundo")
+	_check(Cast._pose(f, "idle", 0.0, false) == Cast.Art.CLIPS.mizu.idle[0], "Sem escolha, a pose é da Mizu oficial")
+	var strides := {}
+	for i in 40:
+		strides[Cast._pose(f, "run", i / 120.0, false, clips)] = true
+	_check(strides.size() == 16, "Corrida passa pelos 16 quadros (%d)" % strides.size())
+	_check(Cast._pose(f, "run", 0.0, false, clips) == Cast._pose(f, "run", 1.0 / 3.0, false, clips), "Passada completa em 1/3 s na velocidade da Mizu")
+	_check(Cast._pose(f, "jump", 0.0, false, clips) == clips.jump[0] and Cast._pose(f, "jump", 5.0, false, clips) in clips.jump.slice(4), "Salto entra e sustenta o laço")
+	_check(Cast._pose(f, "fall", 0.0, false, clips) == clips.fall[0] and Cast._pose(f, "fall", 5.0, false, clips) in clips.fall.slice(4), "Queda entra e sustenta o laço")
+	_check(Cast._pose(f, "land", 0.0, false, clips) == clips.land[0] and Cast._pose(f, "land", 1.0, false, clips) == clips.land[-1], "Pouso amortece e levanta")
+	var still := f.duplicate()
+	still.vel = Vector2.ZERO
+	_check(Cast._pose(still, "crouch", 0.0, false, clips) == clips.crouch[0] and Cast._pose(still, "crouch", 2.0, false, clips) in clips.crouch.slice(3), "Agache entra e respira")
+	_check(Cast._pose(f, "crouch", 0.2, false, clips) in clips.crouch_walk, "Andar agachado próprio")
+	_check(Cast._pose(f, "wall", 0.3, false, clips) in clips.wall, "Parede própria")
+	for j in 5:
+		var aimed := f.duplicate()
+		aimed.aim = Vector2.from_angle((j - 2) * PI * .25)
+		var elev: String = Cast.ELEVATION[j]
+		_check(Cast._pose(aimed, "aim", 0.0, false, clips) == clips["aim" + elev][0], "Mira%s começa a puxada" % elev)
+		_check(Cast._pose(aimed, "aim", 3.0, false, clips) in clips["aim" + elev].slice(6), "Mira%s sustenta a corda" % elev)
+		_check(Cast._pose(aimed, "shoot", 0.0, false, clips) == clips["shoot" + elev][0] and Cast._pose(aimed, "shoot", 0.99, false, clips) == clips["shoot" + elev][-1], "Disparo%s completo" % elev)
+	var headings := {Vector2(1, 0): "dash", Vector2(-1, 0): "dash", Vector2(0, -1): "dash_up", Vector2(0, 1): "dash_down",
+			Vector2(1, -1): "dash_diag_up", Vector2(-1, 1): "dash_diag_down"}
+	for v: Vector2 in headings:
+		var dodge := {"hero": "mizu", "vel": v * 900.0, "facing": 1, "aim": Vector2.RIGHT, "grounded": false}
+		for t: float in [0.0, 0.5, 0.99]:
+			_check(Cast._pose(dodge, "dash", t, v.x < 0, clips) in clips[headings[v]], "Esquiva usa %s indo %s" % [headings[v], v])
+		_check(Cast.dash_angle(dodge, v.x < 0, clips) == 0.0, "Esquiva direcional não gira o quadro")
+	var blade := {}
+	for i in 6:
+		blade[Cast._pose(f, "melee", (i + .5) / 6.0, false, clips)] = true
+	_check(blade.size() == 6 and Cast._pose(f, "melee", 0.5, false, clips) in clips.melee, "Corte iai com 6 quadros")
+	var air := f.duplicate()
+	air.grounded = false
+	_check(Cast._pose(air, "melee", 0.5, false, clips) in clips.air_melee, "Corte aéreo próprio")
+	_check(Cast._pose(f, "death", 0.99, false, clips) == clips.death[-1], "Queda termina no chão")
+	# Corte do Eco keeps the rules' timing: stance, lunge on the impact tick, hold.
+	var stats: Dictionary = R.HEROES.mizu
+	var impact: float = float(stats.impact) / stats.ult
+	var lunge_end: float = float(stats.impact + R.LUNGE) / stats.ult
+	var wind: int = Skin.TIMING.ult.wind
+	_check(Cast._pose(f, "ult", 0.0, false, clips) == clips.ult[0] and Cast._pose(f, "ult", impact - 0.001, false, clips) == clips.ult[wind - 1], "Corte do Eco arma antes do impacto")
+	_check(Cast._pose(f, "ult", impact, false, clips) == clips.ult[wind], "Corte do Eco avança no tick de impacto")
+	_check(Cast._pose(f, "ult", lunge_end - 0.001, false, clips) == clips.ult[wind + Skin.TIMING.ult.lunge - 1] and Cast._pose(f, "ult", 0.999, false, clips) == clips.ult[-1], "Corte do Eco fecha na guarda")
+	_check(Skin.echo(false, 0.0) == clips.idle[0] and Skin.echo(true, 0.2) in clips.ult and Skin.echo(true, 0.8) in clips.ult, "Sombra armada com a silhueta própria")
+	# In the arena: one seat with the Claude frames beside one with the official sheet.
+	var cast: Node2D = Cast.new()
+	cast.dev_opts = DevMode.default_options().merged({"picks": ["mizu_claude", "mizu"]}, true)
+	var base := {"hero": "mizu", "alive": true, "half": R.HALF, "pos": Vector2(400, 400), "vel": Vector2.ZERO, "grounded": true,
+			"facing": 1, "aim": Vector2.RIGHT, "invuln": 0.0, "action": "idle", "anim": 0.0}
+	var mine: Dictionary = base.merged({"id": 0})
+	var hers: Dictionary = base.merged({"id": 1})
+	cast._state = {"fighters": [mine, hers], "platforms": [], "echoes": [], "phase": "playing"}
+	var look_a: Dictionary = cast._look(mine)
+	var look_b: Dictionary = cast._look(hers)
+	_check(look_a.texture == tex and look_a.frame == clips.idle[0] and look_a.flip == false, "Assento 1 desenha Mizu · Claude")
+	_check(look_b.texture == Cast.TEXTURES.mizu and look_b.frame == Cast.Art.CLIPS.mizu.idle[0], "Assento 2 mantém a Mizu oficial")
+	mine.facing = -1
+	mine.aim = Vector2.LEFT
+	_check(cast._look(mine).flip, "Virada para a esquerda espelha o quadro")
+	_check(cast._claude_skin(mine) and not cast._claude_skin(hers), "Só a escolha do assento ativa o visual")
+	cast.free()
 
 
 ## Itachi · Opus 5.5: own HD 2x atlas, 111 px body like Mizu, five aim elevations,

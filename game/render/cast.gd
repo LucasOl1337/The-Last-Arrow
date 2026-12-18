@@ -132,7 +132,7 @@ func reset() -> void:
 func present(state: Dictionary, clock: float) -> void:
 	if not dev_opts.is_empty():
 		for f: Dictionary in state.fighters:
-			if f.hero not in ["knight", "itachi_astra", "itachi_neon"]:
+			if f.hero not in ["knight", "itachi_astra", "itachi_neon"] and not _claude_skin(f):
 				continue
 			if f.alive and f.grounded and _airborne.get(f.id, false) and f.action == "idle":
 				_landed[f.id] = clock
@@ -250,6 +250,8 @@ static func _clips_for(id: String, opts: Dictionary) -> Dictionary:
 		return DevMode.itachi_neon_clips()
 	if id == "itachi_opus":
 		return DevMode.itachi_opus_clips()
+	if id == "mizu" and DevMode.mizu_skin(opts) != "":
+		return DevMode.mizu_claude_clips()
 	return Art.CLIPS.get(id, {})
 
 
@@ -264,6 +266,8 @@ static func _texture_for(id: String, action: String, opts: Dictionary) -> Textur
 		return DevMode.itachi_neon_texture()
 	if id == "itachi_opus":
 		return DevMode.itachi_opus_texture()
+	if id == "mizu" and DevMode.mizu_skin(opts) != "":
+		return DevMode.mizu_claude_texture()
 	return TEXTURES[id]
 
 
@@ -287,6 +291,9 @@ static func _pose(f: Dictionary, action: String, t: float, left: bool, custom_cl
 		heading := Vector2.ZERO) -> Array:
 	var id: String = f.hero
 	var clips: Dictionary = custom_clips if not custom_clips.is_empty() else _clips_for(id, {})
+	if id == "mizu" and is_same(clips, DevMode.MIZU_CLAUDE_CLIPS):
+		# Mizu · Claude carries its own timing next to its atlas.
+		return DevMode.MizuClaude.pose(f, action, t, heading)
 	if id == "itachi_astra":
 		var clip := "walk" if action == "run" else action
 		if action in ["aim", "shoot"]:
@@ -464,9 +471,12 @@ func _look(f: Dictionary) -> Dictionary:
 		action = "wall"
 		# Unlike the official sprites the warden's hands face right in the source.
 		left = (wall < 0) if id in ["knight", "itachi_astra"] else (wall > 0)
-	if id in ["knight", "itachi_astra", "itachi_neon"] and action == "idle" and _landed.has(f.id):
+	var claude_skin := _claude_skin(f)
+	if (id in ["knight", "itachi_astra", "itachi_neon"] or claude_skin) and action == "idle" and _landed.has(f.id):
 		var age_landed: float = _clock - _landed[f.id]
 		var land_dur := knight_duration("land") if id in ["knight", "itachi_astra"] else 0.14
+		if claude_skin:
+			land_dur = DevMode.MizuClaude.LAND_TIME
 		if age_landed >= 0 and age_landed < land_dur:
 			action = "land"
 			t = age_landed
@@ -499,6 +509,11 @@ func _look(f: Dictionary) -> Dictionary:
 		fit = 1.0 # Never size a fighter by a raised blade.
 	return {"action": action, "t": t, "frame": frame, "flip": flip, "angle": angle, "alpha": alpha,
 			"opts": opts, "texture": _texture_for(id, action, opts), "density": density, "fit": fit}
+
+
+## True for a seat playing Mizu with the Claude frames.
+func _claude_skin(f: Dictionary) -> bool:
+	return f.hero == "mizu" and not dev_opts.is_empty() and DevMode.mizu_skin(DevMode.for_slot(dev_opts, f.id)) != ""
 
 
 ## Only the solid lintel directly over the body constrains the silhouette.
@@ -1076,9 +1091,16 @@ func _echo(e: Dictionary) -> void:
 	var clips: Dictionary = Art.CLIPS.mizu
 	var frames: Array = clips["melee_left" if left else "melee"] if ready else clips["idle_left" if left else "idle"]
 	var frame: Array = frames[1 if ratio < 0.5 else 2] if ready else frames[0]
+	var tex: Texture2D = TEXTURES.mizu
+	var flip := false
+	if not dev_opts.is_empty() and DevMode.mizu_skin(DevMode.for_slot(dev_opts, int(e.get("owner", -1)))) != "":
+		# The shadow of a Mizu · Claude keeps her own silhouette.
+		frame = DevMode.MizuClaude.echo(ready, ratio)
+		tex = DevMode.mizu_claude_texture()
+		flip = left
 	# The echo brightens in steps while it waits, then holds.
 	var wait: float = 1.0 - e.delay / (R.ECHO_DELAY * R.DT)
 	var opacity: float = 0.80 if ready else 0.36 + 0.28 * floorf(wait * 3.0) / 3.0
 	for feet: Vector2 in _wraps(e.pos + Vector2(0, R.HALF.y)):
-		_sprite(TEXTURES.mizu, frame, _snap(feet), false, 1.0, Color(ECHO, opacity),
+		_sprite(tex, frame, _snap(feet), flip, 1.0, Color(ECHO, opacity),
 				Color(0.14, 0.85, 1.0, 0.58))

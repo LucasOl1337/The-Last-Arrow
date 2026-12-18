@@ -782,8 +782,11 @@ func _archers() -> void:
 			"itachi_opus": tex = DevMode.itachi_opus_portrait()
 			"sol": tex = DevMode.sol_portrait()
 			_:
-				tex = SPLASH[hero]
-				src.position.y = 12
+				if DevMode.mizu_skin(opts) != "":
+					tex = DevMode.mizu_claude_portrait()
+				else:
+					tex = SPLASH[hero]
+					src.position.y = 12
 		var splash_tint := Color(.72, .78, .82, .9) if optional_seat and not hot else Color.WHITE
 		draw_texture_rect_region(tex, splash_rect, src, splash_tint)
 		if not (human and confirmed[i] and not host_setup):

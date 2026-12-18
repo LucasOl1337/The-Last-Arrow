@@ -38,6 +38,8 @@ func open(first: String, second: String) -> void:
 
 func frames(id: String) -> Array:
 	var clips: Dictionary
+	if id in DevMode.MIZU_SKINS:
+		return DevMode.mizu_claude_clips().get(clip, [])
 	match DevMode.base_hero(id):
 		"knight":
 			clips = DevMode.knight_clips(DevMode.for_pick(id))
@@ -49,6 +51,8 @@ func frames(id: String) -> Array:
 	return clips.get(clip, [])
 
 func _texture(id: String) -> Texture2D:
+	if id in DevMode.MIZU_SKINS:
+		return DevMode.mizu_claude_texture()
 	match DevMode.base_hero(id):
 		"knight": return DevMode.knight_texture(DevMode.for_pick(id), clip)
 		"itachi_astra": return DevMode.itachi_astra_texture()
