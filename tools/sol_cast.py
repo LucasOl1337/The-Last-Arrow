@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Bake Sol (Eclipse Dourado · Castanho-Âmbar Quente) animations into game/dev/sol/.
 
-Reads the 9 base animation sprite sheets + portrait from:
-    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-v2-castanho-ambar/
-and the 5 directional/crouch-walk sheets (crouch_walk, dash_up, dash_diag_up,
-dash_diag_down, dash_down — rosto Castanho-Âmbar Quente) from:
-    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-v2-tla-1/
+Reads the 9 base animation sprite sheets + portrait and the 5 directional/crouch-walk
+sheets (all re-proportioned to Mizu's 111 px compact build, broader torso/arms, shorter legs,
+with the Castanho-Âmbar Quente face) from:
+    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-mizu-prop-tla-1/
 
 Pipeline:
 1. Removes the solid magenta (#FF00FF) backdrop cleanly via border flood-fill,
@@ -32,14 +31,14 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-v2-castanho-ambar")
-DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-novas-v2-tla-1")
+DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-mizu-prop-tla-1")
+DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-mizu-prop-tla-1")
 OUT = ROOT / "game" / "dev" / "sol"
 UI_OUT = OUT / "ui"
 
-# Target standing height in sprite texels (2x HD pixel art).
-# Intentionally ~13.5% taller than Mizu (111 px) per Isa's visual proportion request.
-TARGET_IDLE_H = 126
+# Target standing height in sprite texels (2x HD pixel art), matching Mizu (111 px)
+# per Isa's visual proportion request (same height, wider torso/arms, shorter legs).
+TARGET_IDLE_H = 111
 SCALE_RATIO = TARGET_IDLE_H / 111.0
 PADDING = 4
 
