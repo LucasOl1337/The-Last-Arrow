@@ -338,7 +338,7 @@ func _dev_setup() -> void:
 	config.mode = "versus"
 	config.humans = clampi(devices().size(), 1, 4)
 	config.bots = 0
-	config.characters = ["guts_spritegen", "mizu", "storm", "sol"]
+	config.characters = ["guts_gpt_opus", "guts_grokvid_opus", "guts_nb3_gem", "guts_3d_gem"]
 	confirmed.fill(false)
 	_archers_snapshot = {}
 	config.erase("pads")

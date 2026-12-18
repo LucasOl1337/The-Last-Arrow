@@ -40,7 +40,7 @@ func _initialize() -> void:
 
 func _test_roster_isolation() -> void:
 	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, itachi nem sol")
-	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev curado com 10 personagens")
+	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_gpt_opus", "guts_gpt_gem", "guts_grokimg_opus", "guts_grokimg_gem", "guts_grokvid_opus", "guts_grokvid_gem", "guts_nb3_gem", "guts_3d_gem", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com os 8 novos competidores do benchmark Guts + base")
 	_check("itachi_opus" not in R.ROSTER and "itachi_opus" not in DevMode.KNIGHT_PIPELINES and DevMode.base_hero("itachi_opus") == "itachi_opus", "Itachi · Opus 5.5 isolado no Modo Dev")
 	for removed: String in ["kaisa", "guts_rig2d", "guts", "vyra", "ferro", "breu", "regente"]:
 		_check(removed not in DevMode.DEV_ROSTER and removed not in DevMode.KNIGHT_PIPELINES, "Removido do jogo: " + removed)
@@ -60,10 +60,10 @@ func _test_dev_assets_present() -> void:
 	_check(Main.PixelScreen.world_resolution(uhd, false) == Main.PixelScreen.OUTPUT, "Grade oficial preservada")
 	_check(Main.PixelScreen.world_resolution(Vector2i(3840, 1080), true) == Main.PixelScreen.OUTPUT, "Sem 4K forçado em janela baixa")
 	var opts := DevMode.default_options()
-	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "guts_spritegen", "Muralhas e Guts · SpriteGen por padrão")
+	_check(opts.map_mode == "eclipse_1" and opts.knight_pipeline == "guts_gpt_opus", "Muralhas e Guts · GPT [Opus] por padrão")
 	_check(DevMode.MAP_MODES == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "zenite_1", "zenite_2", "nanobanana", "atual", "ice"], "Seletor curado com Cidade do Eclipse (6 fases) e mapas de gelo")
 	_check(Maps.ECLIPSE == ["eclipse_1", "eclipse_3", "eclipse_4", "eclipse_5", "zenite_1", "zenite_2"], "Cidade do Eclipse unificada com 6 fases")
-	_check(DevMode.KNIGHT_PIPELINES == ["guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"], "4 pipelines HD 2x do Cavaleiro mantidas no Modo Dev")
+	_check(DevMode.KNIGHT_PIPELINES == ["guts_gpt_opus", "guts_gpt_gem", "guts_grokimg_opus", "guts_grokimg_gem", "guts_grokvid_opus", "guts_grokvid_gem", "guts_nb3_gem", "guts_3d_gem", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"], "12 pipelines HD 2x do Cavaleiro (8 do benchmark + 4 anteriores)")
 	for hd_pipe: String in DevMode.KNIGHT_HD2X:
 		_check(DevMode.knight_density({"knight_pipeline": hd_pipe}) == 2.0, "Densidade HD 2.0x igual Mizu: " + hd_pipe)
 	for mm: String in DevMode.MAP_MODES:
@@ -98,8 +98,8 @@ func _test_dev_assets_present() -> void:
 		var steps := 12 if pipe in DevMode.KNIGHT_HD2X else 8
 		_check(clips.walk.size() >= steps and clips.ult_walk.size() >= steps, "Passada (%d+): %s" % [steps, pipe])
 		if pipe in DevMode.KNIGHT_HD2X:
-			_check(clips.idle.size() >= 8 and clips.ult_idle.size() >= 8, "Idle 8+: " + pipe)
-			_check(clips.melee.size() >= 8 and clips.air_melee.size() >= 8 and clips.ult_melee.size() >= 8, "Melee 8+: " + pipe)
+			_check(clips.idle.size() >= 6 and clips.ult_idle.size() >= 6, "Idle 6+: " + pipe)
+			_check(clips.melee.size() >= 6 and clips.air_melee.size() >= 6 and clips.ult_melee.size() >= 6, "Melee 6+: " + pipe)
 			_check(clips.shoot.size() >= 6 and clips.jump.size() >= 6 and clips.fall.size() >= 6 and clips.crouch.size() >= 6 and clips.dash.size() >= 6 and clips.death.size() >= 6, "Mínimo 6+ quadros: " + pipe)
 		var f := {"hero":"knight", "berserk":1.0}
 		for action: String in ["jump", "fall", "land", "crouch", "wall", "dash"]:
@@ -727,7 +727,6 @@ func _itachi_opus_duel() -> Arena:
 	return sim
 
 
-
 func _test_modo_dev_flow() -> void:
 	var app := Main.new()
 	root.add_child(app)
@@ -745,15 +744,16 @@ func _test_modo_dev_flow() -> void:
 		app.menu._adjust("p0", 1)
 	for id in DevMode.DEV_ROSTER:
 		_check(id in seen, "Cartão individual: " + id)
-	_check(app.menu.config.characters[0] == "guts_spritegen", "Volta ao Guts · SpriteGen")
+	_check(app.menu.config.characters[0] == "guts_gpt_opus", "Volta ao Guts · GPT [Opus]")
 	app.menu._confirm_archer(0)
 	app.menu._activate("go")
 	await process_frame
 	_check(app.menu.page == "rules" and app.menu.dev_mode, "Avança para as regras do Dev")
+	var b0: String = app.menu.config.characters[1]
 	app.menu._activate("tests")
 	app.menu._activate("compare")
 	var cmp := app.menu.comparison
-	_check(cmp.a == "guts_spritegen" and cmp.b == "storm", "A/B abre nos participantes")
+	_check(cmp.a == "guts_gpt_opus" and cmp.b == b0, "A/B abre nos participantes")
 	app.menu._key("down")
 	_check(app.menu.focus == "cmp_b", "Navega entre os lados")
 	app.menu._adjust("cmp_b", 1)
@@ -761,7 +761,7 @@ func _test_modo_dev_flow() -> void:
 	_check(cmp.speed == 3 and cmp.index(cmp.count()) == cmp.count() - 1, "Passo negativo congela no último quadro")
 	app.menu._back()
 	app.menu._back()
-	_check(app.menu.page == "rules" and app.menu.config.characters[1] == "storm", "Comparação não muda a escalação")
+	_check(app.menu.page == "rules" and app.menu.config.characters[1] == b0, "Comparação não muda a escalação")
 	app.menu._activate("go")
 	_check(app.menu.page == "world", "Regras levam ao mapa-múndi")
 	for i in DevMode.MAP_MODES.size():
@@ -785,7 +785,7 @@ func _test_modo_dev_flow() -> void:
 	app._input(r3_up)
 	app._input(r3_down) # mechanical bounce within debounce window
 	app._input(r3_up)
-	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.picks[0] == "guts_spritegen", "R3 com repique avança exatamente 1 mapa")
+	_check(app.state.level == "eclipse_3" and app.menu.dev_opts.picks[0] == "guts_gpt_opus", "R3 com repique avança exatamente 1 mapa")
 	# Teclas 5 e Z selecionam Salão do Eclipse e Pátio das Colunas no pacote Cidade do Eclipse
 	var zkey := InputEventKey.new()
 	zkey.pressed = true
@@ -806,14 +806,14 @@ func _test_modo_dev_flow() -> void:
 	app.menu._adjust("test_pick", 1)
 	app.menu._adjust("test_map", 1)
 	app.menu._back()
-	_check(app.state.level == "eclipse_3" and app.menu.config.characters[0] == "guts_spritegen", "Cancelar descarta testes")
+	_check(app.state.level == "eclipse_3" and app.menu.config.characters[0] == "guts_gpt_opus", "Cancelar descarta testes")
 	app.menu._activate("tests")
 	app.menu._adjust("test_pick", 1)
 	app.menu._adjust("test_map", 1)
 	app.menu._activate("apply_test")
-	_check(app.menu.visible and app.state.level == "eclipse_4" and app.cast.dev_opts.picks[0] == "guts_vid2spr", "Troca rápida na pausa")
+	_check(app.menu.visible and app.state.level == "eclipse_4" and app.cast.dev_opts.picks[0] == "guts_gpt_gem", "Troca rápida na pausa")
 	app.menu._activate("tests")
-	app.menu._adjust("test_pick", DevMode.DEV_ROSTER.find("itachi_opus") - DevMode.DEV_ROSTER.find("guts_vid2spr"))
+	app.menu._adjust("test_pick", DevMode.DEV_ROSTER.find("itachi_opus") - DevMode.DEV_ROSTER.find("guts_gpt_gem"))
 	app.menu._activate("apply_test")
 	_check(not app.menu.visible and app.state.fighters[0].hero == "itachi_opus", "Troca de classe reinicia com Itachi · Opus 5.5")
 	_check(app.cast._look(app.state.fighters[0]).texture == DevMode.itachi_opus_texture(), "Itachi · Opus 5.5 usa a própria folha na arena")

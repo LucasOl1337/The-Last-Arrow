@@ -1,7 +1,15 @@
 extends RefCounted
 
 ## Visual IDs belong to seats. Only base_hero() crosses into the simulation.
-const DEV_ROSTER := ["mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"]
+const DEV_ROSTER := [
+	"mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus",
+	"guts_gpt_opus", "guts_gpt_gem",
+	"guts_grokimg_opus", "guts_grokimg_gem",
+	"guts_grokvid_opus", "guts_grokvid_gem",
+	"guts_nb3_gem", "guts_3d_gem",
+	"guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d",
+	"sol",
+]
 const Maps := preload("res://sim/maps.gd")
 const MAP_MODES := Maps.ECLIPSE + ["nanobanana", "atual", "ice"]
 const MAP_LABELS := {
@@ -15,9 +23,29 @@ const MAP_LABELS := {
 	"atual": "Salão de Gelo",
 	"ice": "Fortaleza de Gelo",
 }
-const KNIGHT_PIPELINES := ["guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"]
-const KNIGHT_HD2X := ["guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d"]
+const KNIGHT_PIPELINES := [
+	"guts_gpt_opus", "guts_gpt_gem",
+	"guts_grokimg_opus", "guts_grokimg_gem",
+	"guts_grokvid_opus", "guts_grokvid_gem",
+	"guts_nb3_gem", "guts_3d_gem",
+	"guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d",
+]
+const KNIGHT_HD2X := [
+	"guts_gpt_opus", "guts_gpt_gem",
+	"guts_grokimg_opus", "guts_grokimg_gem",
+	"guts_grokvid_opus", "guts_grokvid_gem",
+	"guts_nb3_gem", "guts_3d_gem",
+	"guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d",
+]
 const KNIGHT_LABELS := {
+	"guts_gpt_opus": "Guts · GPT [Opus]",
+	"guts_gpt_gem": "Guts · GPT [Gemini]",
+	"guts_grokimg_opus": "Guts · GrokImg [Opus]",
+	"guts_grokimg_gem": "Guts · GrokImg [Gemini]",
+	"guts_grokvid_opus": "Guts · GrokVid [Opus]",
+	"guts_grokvid_gem": "Guts · GrokVid [Gemini]",
+	"guts_nb3_gem": "Guts · NB3 [Gemini]",
+	"guts_3d_gem": "Guts · 3D [Gemini]",
 	"guts_spritegen": "Guts · SpriteGen",
 	"guts_vid2spr": "Guts · Video2Sprite",
 	"guts_dotomata": "Guts · Dotomata",
@@ -39,6 +67,14 @@ const SFX_DESCRIPTIONS := {
 	"lol_arcade": "Punch visceral máximo: sub-thump cinético e clareza brutal no PvP 4p.",
 }
 
+const GUTS_GPT_OPUS := preload("res://dev/cast/guts_gpt_opus_atlas.gd").CLIPS
+const GUTS_GPT_GEM := preload("res://dev/cast/guts_gpt_gem_atlas.gd").CLIPS
+const GUTS_GROKIMG_OPUS := preload("res://dev/cast/guts_grokimg_opus_atlas.gd").CLIPS
+const GUTS_GROKIMG_GEM := preload("res://dev/cast/guts_grokimg_gem_atlas.gd").CLIPS
+const GUTS_GROKVID_OPUS := preload("res://dev/cast/guts_grokvid_opus_atlas.gd").CLIPS
+const GUTS_GROKVID_GEM := preload("res://dev/cast/guts_grokvid_gem_atlas.gd").CLIPS
+const GUTS_NB3_GEM := preload("res://dev/cast/guts_nb3_gem_atlas.gd").CLIPS
+const GUTS_3D_GEM := preload("res://dev/cast/guts_3d_gem_atlas.gd").CLIPS
 const GUTS_SPRITEGEN := preload("res://dev/cast/guts_spritegen_atlas.gd").CLIPS
 const GUTS_VID2SPR := preload("res://dev/cast/guts_vid2spr_atlas.gd").CLIPS
 const GUTS_DOTOMATA := preload("res://dev/cast/guts_dotomata_atlas.gd").CLIPS
@@ -146,6 +182,14 @@ static func knight_density(opts: Dictionary, _clip := "walk") -> float:
 
 static func knight_clips(opts: Dictionary) -> Dictionary:
 	match knight_key(opts):
+		"guts_gpt_opus": return GUTS_GPT_OPUS
+		"guts_gpt_gem": return GUTS_GPT_GEM
+		"guts_grokimg_opus": return GUTS_GROKIMG_OPUS
+		"guts_grokimg_gem": return GUTS_GROKIMG_GEM
+		"guts_grokvid_opus": return GUTS_GROKVID_OPUS
+		"guts_grokvid_gem": return GUTS_GROKVID_GEM
+		"guts_nb3_gem": return GUTS_NB3_GEM
+		"guts_3d_gem": return GUTS_3D_GEM
 		"guts_vid2spr": return GUTS_VID2SPR
 		"guts_dotomata": return GUTS_DOTOMATA
 		"guts_3d2d": return GUTS_3D2D
