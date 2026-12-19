@@ -23,6 +23,8 @@ static func fresh() -> Dictionary:
 		"echo_armed": 0, "echo_recast": false, "echo_dir": Vector2.ZERO,
 		"berserk": 0, "berserk_lock": 0, "berserk_armor": 0,
 		"genjutsu": 0, "genjutsu_by": -1,
+		"sol_wings": 0, "sol_flap_cd": 0, "sol_flap_anim": 0,
+		"sol_glide": false, "sol_glide_time": 0.0, "sol_dive": false,
 	}
 
 
@@ -94,7 +96,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		if dash and f.dash_cd <= 0.0:
 			_begin_dash(f, m, stats, move, input)
 		elif input.get("ult", false) and not recasting and m.get("echo_armed", 0) <= 0 \
-				and f.ult_cd <= 0.0 and f.half == R.HALF:
+				and m.get("sol_wings", 0) <= 0 and f.ult_cd <= 0.0 and f.half == R.HALF:
 			_begin_ult(f, m, stats)
 		elif input.get("melee", false) and f.melee_cd <= 0.0:
 			_begin_melee(f, m, stats)
@@ -102,7 +104,7 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 		var buttons := R.dodge_buttons(input)
 		var joining_chord: bool = m.dash_age <= R.DASH_CHORD and (buttons > m.dash_buttons or buttons >= 2)
 		if input.get("ult", false) and not recasting and m.get("echo_armed", 0) <= 0 \
-				and f.ult_cd <= 0.0 and f.half == R.HALF:
+				and m.get("sol_wings", 0) <= 0 and f.ult_cd <= 0.0 and f.half == R.HALF:
 			_cancel_dash(f, m, stats)
 			_begin_ult(f, m, stats)
 		elif input.get("melee", false) and f.melee_cd <= 0.0:
@@ -157,6 +159,17 @@ func advance(f: Dictionary, m: Dictionary, input: Dictionary) -> void:
 	_bow(f, m, stats, input)
 	f.dash_stall = m.dash_stall
 	f.catch_lock = m.catch_lock
+	f["dash_buttons"] = m.dash_buttons if m.dash > 0 else 1
+	if f.hero == "sol":
+		if m.dash > 0 or f.grounded:
+			m.sol_glide = false
+			m.sol_dive = false
+			m.sol_glide_time = 0.0
+		f["sol_wings"] = m.get("sol_wings", 0) * R.DT
+		f["sol_flap"] = m.get("sol_flap_anim", 0) * R.DT
+		f["sol_glide"] = m.get("sol_glide", false)
+		f["sol_dive"] = m.get("sol_dive", false)
+		f["sol_glide_time"] = m.get("sol_glide_time", 0.0)
 	f.action = _action(f, m)
 	f.anim = f.anim + R.DT if f.action == action and not m.fire else 0.0
 
@@ -200,6 +213,18 @@ func _tick_timers(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 		f.berserk = m.get("berserk", 0) * R.DT
 		f.berserk_lock = m.get("berserk_lock", 0) * R.DT
 		f.berserk_armor = m.get("berserk_armor", 0)
+	elif f.hero == "sol":
+		m.sol_flap_cd = maxi(0, m.get("sol_flap_cd", 0) - 1)
+		m.sol_flap_anim = maxi(0, m.get("sol_flap_anim", 0) - 1)
+		if m.get("sol_wings", 0) > 0:
+			m.sol_wings -= 1
+			if m.sol_wings == 0:
+				m.sol_glide = false
+				m.sol_dive = false
+				m.sol_glide_time = 0.0
+				f.ult_cd = R.ULT_CD
+		f["sol_wings"] = m.get("sol_wings", 0) * R.DT
+		f["sol_flap"] = m.get("sol_flap_anim", 0) * R.DT
 
 
 ## Track the direction even in flight: holding down through a landing isn't a tap.
@@ -246,6 +271,12 @@ func _begin_dash(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 	var top: float = stats.dash * R.DASH_BURST * R.dash_boost(buttons)
 	if dir.y > 0.0 and not f.grounded:
 		top *= R.DASH_DROP
+	if f.hero == "sol" and m.get("sol_wings", 0) > 0:
+		if m.get("sol_flap_anim", 0) > 10 and dir.y < -0.2:
+			top *= 1.15
+		m.sol_glide = false
+		m.sol_dive = false
+		m.sol_glide_time = 0.0
 	f.vel = dir * top
 	f.dash_cd = m.dash * R.DT + R.DASH_REST
 	events.append({"type": "dash", "actor": f.id, "pos": f.pos, "dir": dir})
@@ -340,6 +371,21 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 		f.berserk_lock = 0.0
 		f.berserk_armor = 1
 		f.ult_cd = R.ULT_CD
+	elif f.hero == "sol":
+		# Asas do Eclipse: 6 s de voo solar; cooldown começa só quando as asas apagam.
+		m.sol_wings = R.SOL_WINGS_DURATION
+		m.sol_flap_cd = 0
+		m.sol_flap_anim = R.SOL_FLAP_ANIM
+		m.sol_glide = false
+		m.sol_dive = false
+		m.sol_glide_time = 0.0
+		if not f.grounded:
+			f.vel.y = minf(f.vel.y, -R.SOL_FLAP_VEL * 0.75)
+		f["sol_wings"] = m.sol_wings * R.DT
+		f["sol_flap"] = m.sol_flap_anim * R.DT
+		f["sol_glide"] = false
+		f["sol_dive"] = false
+		f["sol_glide_time"] = 0.0
 	else:
 		f.ult_cd = R.ULT_CD
 	f.ult_point = grid.trace(f.pos, f.aim * stats.range)
@@ -349,10 +395,17 @@ func _begin_ult(f: Dictionary, m: Dictionary, stats: Dictionary) -> void:
 
 func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vector2,
 		held: bool, launch: bool) -> void:
+	var wings_on: bool = f.hero == "sol" and m.get("sol_wings", 0) > 0
+	var fast := move.y > 0.42
+	var wall_sliding: bool = m.wall != 0 and signf(move.x) == m.wall and not fast and f.vel.y > 0.0
+	var gliding: bool = wings_on and not f.grounded and not wall_sliding and held and not fast \
+			and f.vel.y > 0.0 and m.get("sol_flap_anim", 0) <= 10
 	if m.steer_lock == 0:
 		var speed: float = stats.run
 		if f.hero == "knight" and m.get("berserk", 0) > 0:
 			speed *= R.BERSERK_SPEED
+		if gliding:
+			speed *= R.SOL_GLIDE_RUN
 		if f.half == R.LOW or m.ult >= 0:
 			speed *= 0.38
 		var goal := signf(move.x) * speed
@@ -384,17 +437,39 @@ func _normal_motion(f: Dictionary, m: Dictionary, stats: Dictionary, move: Vecto
 			m.steer_lock = 16
 			m.wall_coyote = 0
 		_jump(f, m, stats, false)
+		gliding = false
+	elif wings_on and m.buffer > 0 and m.get("sol_flap_cd", 0) == 0 and m.ult < 0 and f.half == R.HALF:
+		f.vel.y = -R.SOL_FLAP_VEL
+		f.grounded = false
+		m.buffer = 0
+		m.coyote = 0
+		m.jump_cut = true
+		m.sol_flap_cd = R.SOL_FLAP_CD
+		m.sol_flap_anim = R.SOL_FLAP_ANIM
+		gliding = false
+		events.append({"type": "jump", "actor": f.id,
+				"pos": Maps.wrap_pos(f.pos + Vector2(0, f.half.y)), "dir": Vector2.UP})
 	if m.jump_cut and not held and not launch:
 		f.vel.y = maxf(f.vel.y, -R.JUMP_CUT)
 		m.jump_cut = false
-	var fast := move.y > 0.42
-	var acceleration_y: float = stats.gravity * (R.FAST_GRAVITY if fast else 1.0)
-	if held and not fast and absf(f.vel.y) < R.JUMP_HANG:
-		# A held jump floats a moment at the top of the arc.
-		acceleration_y *= 0.5
-	f.vel.y = minf(f.vel.y + acceleration_y * R.DT, R.FAST_FALL if fast else R.MAX_FALL)
-	if m.wall != 0 and signf(move.x) == m.wall and not fast and f.vel.y > R.WALL_SLIDE:
-		f.vel.y = maxf(R.WALL_SLIDE, f.vel.y - R.WALL_BRAKE * R.DT)
+	if f.hero == "sol":
+		var diving: bool = wings_on and not f.grounded and not wall_sliding and fast and f.vel.y > 0.0
+		m.sol_glide = gliding
+		m.sol_dive = diving
+		m.sol_glide_time = (m.get("sol_glide_time", 0.0) + R.DT) if gliding else 0.0
+	if gliding:
+		if f.vel.y > R.SOL_GLIDE_FALL:
+			f.vel.y = maxf(R.SOL_GLIDE_FALL, f.vel.y - R.SOL_GLIDE_BRAKE * R.DT)
+		else:
+			f.vel.y = minf(R.SOL_GLIDE_FALL, f.vel.y + stats.gravity * R.SOL_GLIDE_GRAV * R.DT)
+	else:
+		var acceleration_y: float = stats.gravity * (R.FAST_GRAVITY if fast else 1.0)
+		if held and not fast and absf(f.vel.y) < R.JUMP_HANG:
+			# A held jump floats a moment at the top of the arc.
+			acceleration_y *= 0.5
+		f.vel.y = minf(f.vel.y + acceleration_y * R.DT, R.FAST_FALL if fast else R.MAX_FALL)
+		if m.wall != 0 and signf(move.x) == m.wall and not fast and f.vel.y > R.WALL_SLIDE:
+			f.vel.y = maxf(R.WALL_SLIDE, f.vel.y - R.WALL_BRAKE * R.DT)
 
 
 func _jump(f: Dictionary, m: Dictionary, stats: Dictionary, boosted: bool) -> void:

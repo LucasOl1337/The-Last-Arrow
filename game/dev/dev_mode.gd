@@ -85,6 +85,7 @@ const ITACHI_OPUS_CLIPS := preload("res://dev/itachi_opus/atlas.gd").CLIPS
 ## Square crop of the face in itachi_opus/ui/itachi.png for the small HUD/score icons.
 const ITACHI_OPUS_FACE := Rect2(196, 22, 104, 104)
 const SOL_CLIPS := preload("res://dev/sol/atlas.gd").CLIPS
+const SOL_WINGS := preload("res://dev/sol/wings_atlas.gd")
 static var _images := {}
 
 static func base_hero(id: String) -> String:
@@ -242,6 +243,14 @@ static func sol_clips() -> Dictionary:
 
 static func sol_portrait() -> Texture2D:
 	return _image("res://dev/sol/ui/sol.png")
+
+
+static func sol_glide_texture() -> Texture2D:
+	return _image("res://dev/sol/glide.png")
+
+
+static func sol_wing_texture(pose: String) -> Texture2D:
+	return _image("res://dev/sol/wings/wings_f17_115_%s.png" % pose)
 
 
 static func select(opts: Dictionary, field: String, choice: String) -> Dictionary:

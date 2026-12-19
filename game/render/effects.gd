@@ -1395,7 +1395,7 @@ func _warden_sweep(f: Dictionary) -> void:
 func _telegraph(f: Dictionary) -> void:
 	var stats: Dictionary = Rules.HEROES[f.hero]
 	var fraction: float = float(f.anim) * Rules.HZ / stats.impact
-	if fraction >= 1 or f.hero in ["mizu", "knight"]:
+	if fraction >= 1 or f.hero in ["mizu", "knight", "sol"]:
 		return
 	var center: Vector2 = f.pos
 	var c: Color = Paint.HERO[f.hero][3]

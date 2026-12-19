@@ -4,7 +4,7 @@ extends RefCounted
 ## string ever crosses the network. The same field order drives both directions.
 const Maps = preload("res://sim/maps.gd")
 const Rules = preload("res://sim/rules.gd")
-const VERSION := 0x544c410a
+const VERSION := 0x544c410b
 const INPUT_BYTES := 25  # Type, match ID, button mask and two Vector2s.
 const MAX_BYTES := 8192
 const MAX_EVENTS := 64
@@ -113,18 +113,19 @@ func _snapshot(s: Dictionary) -> Dictionary:
 
 
 func _fighter(f: Dictionary, slot: int) -> Dictionary:
-	var result := _flags(f, ["alive", "grounded", "charging", "directional", "dash_stall", "catch_lock"])
+	var result := _flags(f, ["alive", "grounded", "charging", "directional", "dash_stall", "catch_lock", "sol_glide", "sol_dive"])
 	result["id"] = slot
 	result["human"] = true
 	result["pos"] = _position(f)
 	result["vel"] = _vector(f.get("vel", Vector2.ZERO), 4096.0)
 	result["facing"] = 1 if _number(int(f.get("facing", 1) > 0), 1) else -1
 	result["wall"] = _number(f.get("wall", 0), 1, -1)
+	result["dash_buttons"] = _number(f.get("dash_buttons", 1), 4, 1)
 	result["aim"] = _vector(f.get("aim", Vector2.ZERO), 1.0)
 	result["half"] = _choice(f.get("half"), [Rules.HALF, Rules.LOW])
 	result["action"] = _choice(f.get("action"), ACTIONS)
 	result["ult_point"] = _position(f, "ult_point")
-	for field in ["anim", "invuln", "dash_cd", "melee_cd", "ult_cd", "respawn"]:
+	for field in ["anim", "invuln", "dash_cd", "melee_cd", "ult_cd", "respawn", "sol_wings", "sol_flap", "sol_glide_time"]:
 		result[field] = _float(f.get(field, 0.0), 0.0, 180.0)
 	for field in ["score", "kills", "catches", "stomps"]:
 		result[field] = _number(f.get(field, 0), 0x7fffffff)

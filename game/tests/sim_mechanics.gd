@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_aim_and_ammo()
 	_duels()
 	_abilities()
+	_sol_wings()
 	_repeated_heroes()
 	_treasure_and_modes()
 	_covered_opponent()
@@ -375,9 +376,68 @@ func _abilities() -> void:
 	_expect(_event(a, "ult").is_empty(), "cooldown holds after the discharge")
 
 
-## Only Mizu and Storm remain, so three or four archers repeat heroes.
+## Sol · Asas do Eclipse: 6 s de voo solar, batida no ar, planar, mergulho e dash aéreo curto/longo.
+func _sol_wings() -> void:
+	var a := _arena("sol")
+	var f: Dictionary = a.state.fighters[0]
+	f.pos = Vector2(800, 320)
+	f.grounded = false
+	f.vel = Vector2(0, 300)
+	a.step([ULT])
+	_expect(float(f.get("sol_wings", 0.0)) > 5.5 and f.ult_cd == 0.0,
+			"Sol ULT ativa Asas do Eclipse sem iniciar cooldown antes de acabar")
+	_expect(f.vel.y < -500.0, "Ativar asas no ar dá impulso para cima")
+	# Espera encerrar o lock de ult (12 ticks) e começar a cair para testar batida de asas no ar.
+	_run(a, 45)
+	f.pos = Vector2(800, 320)
+	f.grounded = false
+	f.vel = Vector2(0, 420)
+	a.step([JUMP])
+	_expect(f.vel.y <= -R.SOL_FLAP_VEL + 50.0, "Sol bate asas no ar com Pulo")
+	# Espera a animação de flap passar e testa o modo Planar segurando Pulo caindo.
+	_run(a, 24)
+	f.pos = Vector2(800, 260)
+	f.grounded = false
+	f.vel = Vector2(0, 620)
+	for i in 20:
+		a.step([{"jump_held": true, "move": Vector2.RIGHT}])
+	_expect(f.get("sol_glide", false) and f.vel.y <= R.SOL_GLIDE_FALL + 5.0 and f.vel.y > 0.0,
+			"Segurar Pulo caindo ativa Planar e freia a queda até SOL_GLIDE_FALL")
+	# Segurar Baixo cancela o Planar e entra em mergulho.
+	a.step([{"jump_held": true, "move": Vector2.DOWN}])
+	_expect(not f.get("sol_glide", false) and f.get("sol_dive", false),
+			"Segurar Baixo cancela o Planar e ativa mergulho")
+	# Dash aéreo curto (1 botão) durante o voo.
+	f.pos = Vector2(600, 320)
+	f.grounded = false
+	f.dash_cd = 0.0
+	a.step([{"dash": true, "move": Vector2(1, -0.5)}])
+	_expect(f.action == "dash" and int(f.get("dash_buttons", 0)) == 1 and not f.get("sol_glide", false),
+			"Sol executa dash aéreo curto voando")
+	var short_start: Vector2 = f.pos
+	_run(a, R.DASH)
+	var short_dist := short_start.distance_to(f.pos)
+	# Dash aéreo longo (4 botões juntos) durante o voo percorre mais distância.
+	f.pos = Vector2(600, 320)
+	f.grounded = false
+	f.vel = Vector2.ZERO
+	f.dash_cd = 0.0
+	a.step([{"dash": true, "dash_4": true, "dash_held": true, "move": Vector2.RIGHT}])
+	_expect(f.action == "dash" and int(f.get("dash_buttons", 0)) == 4,
+			"Sol executa dash aéreo longo (4 botões) voando")
+	var long_start: Vector2 = f.pos
+	_run(a, R.DASH + 3 * R.DASH_EXTRA)
+	var long_dist := long_start.distance_to(f.pos)
+	_expect(long_dist > short_dist * 1.4, "Dash aéreo longo alcança bem mais longe que o curto")
+	# Ao encerrar os 6 s, asas apagam e o cooldown começa.
+	_run(a, R.SOL_WINGS_DURATION)
+	_expect(float(f.get("sol_wings", 0.0)) == 0.0 and f.ult_cd > 0.0,
+			"Ao terminar Asas do Eclipse inicia o cooldown da ULT")
+
+
+## Official roster holds Mizu, Storm and Sol.
 func _repeated_heroes() -> void:
-	_expect(R.ROSTER == ["mizu", "storm"], "roster holds only Mizu and Storm")
+	_expect(R.ROSTER == ["mizu", "storm", "sol"], "roster holds Mizu, Storm and Sol")
 	for count in [2, 3, 4]:
 		var a := Arena.new()
 		a.setup({"humans": 0, "bots": count, "seed": 11})

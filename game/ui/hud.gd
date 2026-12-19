@@ -517,6 +517,22 @@ func _power(f: Dictionary, p: Vector2, alpha: float, room: bool) -> void:
 		if room:
 			tiny(str(ceili(float(armed.delay))), p.x - 5, p.y + 3, Color(echo_color, alpha), RIGHT)
 		return
+	var sol_wings := float(f.get("sol_wings", 0.0))
+	if f.hero == "sol" and sol_wings > 0.0:
+		var wing_color := Color("ffd783")
+		var wrem := clampf(sol_wings / (Rules.SOL_WINGS_DURATION * Rules.DT), 0.0, 1.0)
+		var wpulse := floori(_time * 8.0) % 2 == 0
+		gem(p, 3, Color(EDGE, alpha))
+		for dy in maxi(1, ceili(wrem * 7.0)):
+			var row := 3 - dy
+			var half := 3 - absi(row)
+			fill(p.x - half, p.y + row, 2 * half + 1, 1, Color(wing_color, alpha))
+		gem(p, 3, Color(PALE if wpulse else wing_color, alpha), true)
+		if wpulse:
+			gem(p, 1, Color(PALE, alpha))
+		if room:
+			tiny(str(ceili(sol_wings)), p.x - 5, p.y + 3, Color(wing_color, alpha), RIGHT)
+		return
 	if f.ult_cd <= 0.0:
 		var family := power_family(f.id)
 		if family:
@@ -574,8 +590,9 @@ func _tag(f: Dictionary) -> void:
 	var event: bool = not notice.is_empty() and notice.until > _time
 	var berserk_on: bool = state.phase == "playing" and f.hero == "knight" and f.get("berserk", 0.0) > 0.0
 	var berserk_lock: bool = state.phase == "playing" and f.hero == "knight" and f.get("berserk_lock", 0.0) > 0.0
+	var sol_wings_on: bool = state.phase == "playing" and f.hero == "sol" and float(f.get("sol_wings", 0.0)) > 0.0
 	var empty: bool = state.phase == "playing" and f.ammo.is_empty()
-	if not names and not event and not empty and not berserk_on and not berserk_lock:
+	if not names and not event and not empty and not berserk_on and not berserk_lock and not sol_wings_on:
 		return
 	var text: String = notice.text if event else (("P%d" if f.human else "B%d") % (f.id + 1) if names else "")
 	if not event and berserk_on:
@@ -583,9 +600,11 @@ func _tag(f: Dictionary) -> void:
 		text = "FÚRIA %.1f%s" % [f.berserk, arm]
 	elif not event and berserk_lock:
 		text = "SEM TIRO %.1f" % f.berserk_lock
+	elif not event and sol_wings_on:
+		text = "ASAS %.1f" % float(f.sol_wings)
 	elif not event and empty:
 		text = (text + " · 0") if text else "0"
-	var c: Color = GOLD if event else (Color("ff5566") if berserk_on else (GOLD if berserk_lock else (RED if empty and not names else SLOT[f.id])))
+	var c: Color = GOLD if event else (Color("ff5566") if berserk_on else (GOLD if berserk_lock or sol_wings_on else (RED if empty and not names else SLOT[f.id])))
 	var w := measure_tiny(text) + 1
 	var x := clampf(roundf(pos.x - w * .5), 2, 478 - w)
 	var zoom := view.x.x

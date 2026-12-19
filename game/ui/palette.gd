@@ -34,7 +34,7 @@ const HERO := {
 	"itachi_astra": ["Itachi · GPT 6.3 Astra", "Revoada Rubra", "Três ondas de corvos avançam na mira. Paredes bloqueiam a revoada.", Color("ff5871")],
 	"itachi_neon": ["Itachi · Neon", "Tsukuyomi · Corvos", "Invoca lua carmesim e enxame de corvos que destroem flechas e abatem rivais.", Color("e63946")],
 	"itachi_opus": ["Itachi · Opus 5.5", "Tsukuyomi Carmesim", "Olhar em cone prende rivais em genjutsu por 0,8 s; depois os corvos atacam.", Color("e0303c")],
-	"sol": ["Sol", "Eclipse Dourado", "Arqueiro solar com animações básicas completas no Modo Dev (poderes em breve).", Color("f2c94c")],
+	"sol": ["Sol", "Asas do Eclipse", "Abre asas solares por 6 s para voar, planar e dar dash aéreo curto ou longo.", Color("f2c94c")],
 }
 const MODES := {"versus": "Versus", "last": "Última Flecha", "headhunter": "Caçada", "campaign": "Campanha"}
 const MODE_INFO := {

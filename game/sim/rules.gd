@@ -94,6 +94,16 @@ const BERSERK_DURATION := 3 * HZ
 const BERSERK_RECOVERY := 1 * HZ
 const BERSERK_MELEE_CD := 0.34
 const BERSERK_SPEED := 1.12
+## Sol · Asas do Eclipse: 6 s de voo livre com asas solares (#17), batida de asas no ar,
+## modo planar (segurar Pulo caindo), mergulho (Baixo) e dash aéreo curto ou longo (1–4 botões).
+const SOL_WINGS_DURATION := 6 * HZ
+const SOL_FLAP_VEL := 860.0
+const SOL_FLAP_CD := 16
+const SOL_FLAP_ANIM := 26
+const SOL_GLIDE_FALL := 195.0
+const SOL_GLIDE_GRAV := 0.22
+const SOL_GLIDE_BRAKE := 4200.0
+const SOL_GLIDE_RUN := 1.07
 ## Mizu's shadow stays parked for up to ECHO_DELAY ticks (5.0 s) awaiting
 ## reactivation before expiring and starting the cooldown.
 const ECHO_DELAY := 600
@@ -159,7 +169,7 @@ const CHEST_HALF := 43.3 * 0.5
 const ICE_PUSH := 1700.0
 const ICE_GRIP := 760.0
 const CRACK_FUSE := 36
-const ROSTER := ["mizu", "storm"]
+const ROSTER := ["mizu", "storm", "sol"]
 
 ## Mizu can redirect an entire shot through movement. Storm resists drift.
 ## Reach in the slower attacks compensates for their longer recovery.
@@ -201,12 +211,12 @@ const HEROES := {
 		"shot": 16, "melee": 20, "melee_cd": 0.32, "reach": 78.0,
 		"ult": 48, "impact": 18, "radius": 330.0, "range": 330.0,
 	},
-	## Isolated Modo Dev hero (Sol · Eclipse Dourado): agile/balanced solar archer
-	## with full basic animation clips (powers/ult pending design approval).
+	## Sol · Eclipse Dourado: arqueiro solar ágil com ULT Asas do Eclipse (#17),
+	## voo livre, planar e dash aéreo curto/longo.
 	"sol": {
 		"run": 455.0, "jump": 1155.0, "gravity": 3850.0, "dash": 1090.0, "inherit": 0.90,
 		"shot": 18, "melee": 22, "melee_cd": 0.34, "reach": 80.0,
-		"ult": 34, "impact": 14, "radius": 135.0, "range": 0.0,
+		"ult": 12, "impact": 4, "radius": 135.0, "range": 0.0,
 	},
 }
 

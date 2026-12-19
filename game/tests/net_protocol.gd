@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_render_frames(["storm", "storm"], "falls", "last", 52)
 	_render_frames(["mizu", "mizu"], "moss", "versus", 42)
 	_render_frames(["mizu", "storm"], "eclipse", "versus", 77)
+	_render_frames(["sol", "mizu"], "eclipse", "versus", 91)
 	print("Protocolo LAN: %d verificações, %d falhas." % [checks, failures])
 	quit(1 if failures else 0)
 
@@ -36,7 +37,7 @@ func _validation() -> void:
 	var eclipse_room := Protocol.config({"seed": 17, "map": "eclipse"})
 	_check(wire.decode(wire.encode(Protocol.START, 2, eclipse_room)).config == eclipse_room, "Cidade do Eclipse aceita em LAN")
 	_check(Protocol.config({"characters": ["tsuki", "storm"]}).is_empty(), "Personagem removido recusado")
-	for pair: Array in [["storm", "mizu"], ["storm", "storm"], ["mizu", "mizu"]]:
+	for pair: Array in [["storm", "mizu"], ["storm", "storm"], ["mizu", "mizu"], ["sol", "mizu"], ["sol", "sol"]]:
 		var duel := Protocol.config({"characters": pair})
 		_check(duel.characters == pair + ["mizu", "storm"], "Vagas extras repetem o elenco")
 		_check(wire.decode(wire.encode(Protocol.START, 1, duel)).config == duel, "Dupla selecionável em rede: %s" % [pair])
@@ -79,15 +80,23 @@ func _validation() -> void:
 	body.events = []
 	state.fighters[0].wall = -1
 	state.fighters[1].wall = 1
+	state.fighters[0].sol_wings = 4.25
+	state.fighters[0].sol_glide = true
+	state.fighters[0].dash_buttons = 4
 	state.echoes = [
 		{"pos": Vector2(400, 500), "owner": 0, "aim": Vector2.RIGHT, "delay": 4.9, "age": 0.1},
 		{"pos": Vector2(600, 500), "owner": 1, "aim": Vector2.LEFT, "delay": 0.0, "age": 5.15},
 	]
 	var echo_snap := wire.decode(wire.encode(Protocol.SNAPSHOT, 1, body))
 	_check(not echo_snap.is_empty() and echo_snap.state.fighters[0].wall == -1 and echo_snap.state.fighters[1].wall == 1
+			and is_equal_approx(echo_snap.state.fighters[0].sol_wings, 4.25)
+			and echo_snap.state.fighters[0].sol_glide and echo_snap.state.fighters[0].dash_buttons == 4
 			and echo_snap.state.echoes.size() == 2 and is_equal_approx(echo_snap.state.echoes[0].delay, 4.9)
 			and is_equal_approx(echo_snap.state.echoes[1].age, 5.15),
-			"Snapshot preserva apoio na parede e janela de 5 s da sombra")
+			"Snapshot preserva apoio na parede, asas do Sol e janela de 5 s da sombra")
+	state.fighters[0].sol_wings = 0.0
+	state.fighters[0].sol_glide = false
+	state.fighters[0].dash_buttons = 1
 	state.echoes.clear()
 	state.fighters[0].wall = 0
 	state.fighters[1].wall = 0

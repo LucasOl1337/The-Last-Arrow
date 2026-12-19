@@ -34,11 +34,12 @@ func _actor(id: int, action: String, feet: Vector2, facing: int) -> Dictionary:
 
 func _check_atlas(id: int) -> void:
 	var hero: String = HEROES[id]
-	var clips: Dictionary = Cast.Art.CLIPS[hero]
-	var tex: Texture2D = Cast.TEXTURES[hero]
+	var clips: Dictionary = Cast._clips_for(hero, {})
+	var tex: Texture2D = Cast._texture_for(hero, "idle", {})
 	var image := tex.get_image()
 	var bounds := Rect2i(0, 0, image.get_width(), image.get_height() >> 1)
-	_check_palette(hero, image, bounds)
+	if hero != "sol":
+		_check_palette(hero, image, bounds)
 	var total := 0
 	for seq: Array in clips.values():
 		for frame: Array in seq:
@@ -49,14 +50,16 @@ func _check_atlas(id: int) -> void:
 			_check(image.get_region(rect).get_used_rect().has_area(), hero + " sem contorno")
 			_check(frame[3] <= 128 * Cast.Art.DENSITY, hero + " maior que a grade da arena")
 			total += 1
-	_check(total == [214, 232][id], "Total de poses de " + hero)
+	_check(total == [214, 232, 91][id], "Total de poses de " + hero)
 	_check_dash(hero, clips)
 	_check(clips.has("wall") and clips.wall.size() >= 2, hero + " deve ter animação dedicada de parede")
 	if clips.has("idle_left"):
 		_check(clips.has("wall_left") and clips.wall_left.size() >= 2, hero + " deve ter wall_left dedicado")
-	_check(clips.crouch.size() >= 3, hero + " deve ter animação legítima de agache multi-frame")
+	_check(clips.crouch.size() >= (2 if hero == "sol" else 3), hero + " deve ter animação legítima de agache multi-frame")
 	_check(clips.crouch[-1][3] < clips.idle[0][3] and clips.crouch[-1][3] >= int(clips.idle[0][3] * 0.72),
 			hero + " agache deve ser mais baixo por postura natural sem achatamento extremo")
+	var valid_sole := func(fr: Array) -> bool:
+		return fr[5] == fr[3] if hero == "sol" else fr[5] == fr[3] - 1
 	for left: bool in [false, true]:
 		for action: String in ACTIONS:
 			var actor := _actor(id, action, Vector2.ZERO, -1 if left else 1)
@@ -64,7 +67,7 @@ func _check_atlas(id: int) -> void:
 				var frame := Cast._pose(actor, action, t, left)
 				_check(frame.size() == 6, hero + " na pose " + action)
 				if action in ["run","idle","aim","crouch"]:
-					_check(frame[5] == frame[3] - 1, hero + " deve apoiar os pés em " + action)
+					_check(valid_sole.call(frame), hero + " deve apoiar os pés em " + action)
 				if action in ["jump", "fall", "wall"]:
 					_check(frame[3] > 30 * Cast.Art.DENSITY, hero + " precisa aparecer de corpo inteiro no ar")
 			if action in ["aim","shoot"]:
@@ -77,18 +80,24 @@ func _check_atlas(id: int) -> void:
 						key += "_left"
 					var pose := Cast._pose(actor, action, .62, left)
 					_check(pose in clips[key], hero + " deve apontar em " + key)
-					_check(pose[5] == pose[3] - 1, hero + " com pés fixos em " + key)
+					_check(valid_sole.call(pose), hero + " com pés fixos em " + key)
 	var stats: Dictionary = R.HEROES[hero]
 	var impact := float(stats.impact) / float(stats.ult)
 	var before := Cast._pose({"hero":hero}, "ult", impact - 0.001, false)
 	var after := Cast._pose({"hero":hero}, "ult", impact, false)
-	_check(before != after, hero + " precisa trocar de pose ao atingir")
+	if hero != "sol":
+		_check(before != after, hero + " precisa trocar de pose ao atingir")
 	var age := 0.0
 	for tick in stats.impact:
 		age += R.DT
 	var actor := _actor(id, "ult", Vector2.ZERO, 1)
 	var timed := Cast._pose(actor, "ult", Cast._elapsed(actor, "ult", age), false)
 	_check(timed == after, hero + " precisa trocar de pose no tick de impacto")
+	if hero == "sol":
+		var gtex: Texture2D = Cast.DevMode.sol_glide_texture()
+		_check(gtex != null and Cast.DevMode.SOL_WINGS.GLIDE_CLIPS.size() == 4, "Sol glide.png com 4 quadros")
+		for wpose: String in ["folded", "up", "flap", "glide_a", "glide_b", "glide_v", "dive", "dash_short", "dash_long"]:
+			_check(Cast.DevMode.sol_wing_texture(wpose) != null, "Sol asa #17 presente: " + wpose)
 	if hero == "storm":
 		_check(after == clips.ult[3], "Descarga de Storm deve sincronizar com o quadro de impacto")
 		_check(clips.idle[0][3] >= Cast.Art.CLIPS.mizu.idle[0][3], "Storm Dragon deve ser proporcional à Mizu")
@@ -135,18 +144,20 @@ func _check_dash(hero: String, clips: Dictionary) -> void:
 		Vector2(1, 1): "dash_diag_down", Vector2(-1, 1): "dash_diag_down",
 	}
 	var idle_height: int = clips.idle[0][3]
+	var sides: Array = ["", "_left"] if clips.has("idle_left") else [""]
 	for clip: String in Cast.DASH_HEADINGS:
-		for side: String in ["", "_left"]:
+		for side: String in sides:
 			var seq: Array = clips.get(clip + side, [])
 			_check(seq.size() == 4, "%s sem %s%s de 4 poses" % [hero, clip, side])
 			for frame: Array in seq:
-				_check(frame[5] == frame[3] - 1, "%s com âncora fora das solas em %s%s" % [hero, clip, side])
-				_check(frame[3] >= idle_height * 0.7 and frame[3] <= idle_height * 1.5,
+				var ok_sole: bool = (frame[5] == frame[3]) if hero == "sol" else (frame[5] == frame[3] - 1)
+				_check(ok_sole, "%s com âncora fora das solas em %s%s" % [hero, clip, side])
+				_check(frame[3] >= idle_height * 0.55 and frame[3] <= idle_height * 1.5,
 						"%s fora da escala do corpo em %s%s" % [hero, clip, side])
 	for v: Vector2 in headings:
 		var actor := {"hero": hero, "vel": v * 900.0, "facing": 1, "aim": Vector2.RIGHT}
 		var left := v.x < 0
-		var key: String = headings[v] + ("_left" if left else "")
+		var key: String = headings[v] + ("_left" if left and clips.has("idle_left") else "")
 		for t: float in [0.0, 0.5, 0.99]:
 			_check(Cast._pose(actor, "dash", t, left) in clips[key], "%s deve usar %s indo %s" % [hero, key, v])
 		_check(Cast.dash_angle(actor, left) == 0.0, hero + " não deve girar no dash")

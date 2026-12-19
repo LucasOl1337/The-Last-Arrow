@@ -122,7 +122,7 @@ func _think(world: Dictionary, f: Dictionary, m: Dictionary) -> Dictionary:
 		next_ult = elapsed + 1200
 		return input
 	var special := Vector2.ZERO
-	if elapsed >= next_ult and f.ult_cd <= 0.0 and m.get("echo_armed", 0) <= 0 and visible:
+	if elapsed >= next_ult and f.ult_cd <= 0.0 and m.get("echo_armed", 0) <= 0 and m.get("sol_wings", 0) <= 0 and visible:
 		special = _special(f, rival, d, stats)
 	if not special.is_zero_approx():
 		input.aim = special
@@ -185,6 +185,9 @@ func _special(f: Dictionary, rival: Dictionary, d: Vector2, stats: Dictionary) -
 		# Tsukuyomi needs the rival inside the gaze cone, in sight and not dodging.
 		if d.length() < stats.range - 20.0 and rival.action != "dash" and rival.invuln <= 0.0 \
 				and rival.get("genjutsu", 0.0) <= 0.0 and grid.clear_line(f.pos, rival.pos):
+			return d.normalized()
+	elif f.hero == "sol":
+		if d.length() > 140.0 and d.length() < 460.0 and (not f.grounded or d.y < -60.0):
 			return d.normalized()
 	elif d.length() < stats.range + 12.0:
 		return d.normalized()

@@ -98,6 +98,7 @@ var _motes: Array = []
 var _sparks: Array = []
 # Fighter id -> the dodge being drawn: start time, last frame emitted, ghosts left,
 # direction and heading.
+var _sol_back_map := {}
 var _dodges := {}
 # Fighter id -> heading of the dodge being drawn, read at its start, and its age.
 var _headings := {}
@@ -543,9 +544,12 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			_itachi_neon_dash_crows(at, f, t)
 		elif action == "dash" and id == "itachi_opus" and f.alive:
 			_crow_dash_wake(at, f, t)
-		if action == "ult" and id not in ["mizu", "knight", "itachi_astra", "itachi_neon", "itachi_opus"]:
+		if action == "ult" and id not in ["mizu", "knight", "sol", "itachi_astra", "itachi_neon", "itachi_opus"]:
 			_aura(at, f, t, accent)
-		_sprite(look.texture, frame, at, flip, look.fit, rim, fade, angle, f.half.y, look.density)
+		if id == "sol" and f.alive and float(f.get("sol_wings", 0.0)) > 0.0:
+			_sol_winged_fighter(f, look, at, fade, rim)
+		else:
+			_sprite(look.texture, frame, at, flip, look.fit, rim, fade, angle, f.half.y, look.density)
 		if f.alive and id == "knight" and f.get("berserk", 0.0) > 0.0:
 			var bpulse := 0.55 + 0.25 * sin(_clock * 18.0)
 			# Keep the visor and plated arm clear. The segmented ward falls away
@@ -562,6 +566,94 @@ func _fighter(f: Dictionary, look: Dictionary) -> void:
 			var pulse := 0.42 + 0.12 * sin(_clock * 15.0)
 			var radius := roundi((f.half.y + 16.0) / _texel)
 			_ring(_snap(feet - Vector2(0, f.half.y)), radius, Color(slot, snappedf(pulse, 0.1)))
+
+
+func _sol_back_for(frame: Array) -> Vector2:
+	if _sol_back_map.is_empty():
+		var clips: Dictionary = DevMode.SOL_CLIPS
+		var backs: Dictionary = DevMode.SOL_WINGS.BACK
+		for k: String in clips:
+			if not backs.has(k):
+				continue
+			var seq: Array = clips[k]
+			var bseq: Array = backs[k]
+			for i in mini(seq.size(), bseq.size()):
+				var fr: Array = seq[i]
+				_sol_back_map["%d,%d,%d,%d" % [fr[0], fr[1], fr[2], fr[3]]] = bseq[i]
+	var fkey := "%d,%d,%d,%d" % [frame[0], frame[1], frame[2], frame[3]]
+	if _sol_back_map.has(fkey):
+		return _sol_back_map[fkey]
+	return Vector2(frame[2] * 0.42, frame[3] * 0.34)
+
+
+## Sol · Asas do Eclipse (#17 Luz Solar Pura, 115%): asas atrás do corpo,
+## modo planar G2 (Envergadura em V + corpo calmo) e dash aéreo curto/longo,
+## sem linhas ou anéis extras em volta do personagem.
+func _sol_winged_fighter(f: Dictionary, look: Dictionary, at: Vector2, fade: Color, rim: Color) -> void:
+	var action: String = look.action
+	var flip: bool = look.flip
+	var body_tex: Texture2D = look.texture
+	var body_frame: Array = look.frame
+	var back: Vector2 = _sol_back_for(body_frame)
+	var wings_left: float = float(f.get("sol_wings", 0.0))
+	var flap_left: float = float(f.get("sol_flap", 0.0))
+	var gliding: bool = f.get("sol_glide", false) and action in ["jump", "fall"]
+	var diving: bool = f.get("sol_dive", false) and action in ["jump", "fall"]
+	var glide_t: float = float(f.get("sol_glide_time", 0.0))
+	var body_rot: float = look.angle
+	var bob_y := 0.0
+	var wpose := "glide_a"
+	var wrot := 0.0
+	var wshift := Vector2.ZERO
+	var wscale := Vector2.ONE
+	if gliding:
+		var gclips: Array = DevMode.SOL_WINGS.GLIDE_CLIPS
+		var gbacks: Array = DevMode.SOL_WINGS.GLIDE_BACK
+		var gi := int(_clock * 7.0) % gclips.size()
+		body_tex = DevMode.sol_glide_texture()
+		body_frame = gclips[gi]
+		back = gbacks[gi]
+		var open_t := clampf(glide_t / 0.14, 0.0, 1.0)
+		var phase := glide_t * 3.1
+		wpose = "flap" if glide_t < 0.08 else ("glide_b" if sin(phase) < 0.0 else "glide_v")
+		wrot = -0.13 + sin(phase) * 0.032 - (1.0 - open_t) * 0.08
+		wscale = Vector2(0.95 + open_t * 0.12 + sin(phase) * 0.02, 0.94 + open_t * 0.08 - sin(phase) * 0.015)
+		bob_y = sin(phase) * 1.4
+		body_rot = (-1.0 if flip else 1.0) * clampf(f.vel.x / 460.0, -1.0, 1.0) * 0.055
+	elif action == "dash":
+		var is_long := int(f.get("dash_buttons", 1)) >= 2
+		wpose = "dash_long" if is_long else "dash_short"
+		var ddir: Vector2 = _headings.get(f.id, {}).get("heading", dash_heading(f))
+		if ddir.length_squared() > 0.01:
+			wrot = clampf(atan2(ddir.y, maxf(0.15, absf(ddir.x))), -1.25, 1.25) * 0.72
+		wshift = Vector2(-5.0 if is_long else -3.0, 0.0)
+	elif flap_left > 0.11:
+		wpose = "flap"
+	elif flap_left > 0.0:
+		wpose = "up"
+	elif f.get("grounded", true) or action == "wall":
+		wpose = "folded"
+	elif diving:
+		wpose = "dive"
+	elif f.vel.y < -90.0:
+		wpose = "up"
+	else:
+		wpose = "glide_a"
+	var wtex := DevMode.sol_wing_texture(wpose)
+	var px := _texel / float(Art.DENSITY)
+	var sx := -1.0 if flip else 1.0
+	var feet_at := at + Vector2(0.0, bob_y * px)
+	var wing_pos := feet_at + Vector2((back.x - float(body_frame[4]) + wshift.x) * sx * px,
+			(back.y - float(body_frame[5]) + wshift.y) * px)
+	var wing_alpha := 1.0
+	if wings_left < 0.9:
+		wing_alpha = 0.35 if sin(wings_left * 36.0) > 0.0 else 0.92
+	if wtex != null:
+		draw_set_transform(wing_pos, sx * wrot + body_rot, Vector2(sx * px * wscale.x, px * wscale.y))
+		draw_texture_rect(wtex, Rect2(-DevMode.SOL_WINGS.WING_ANCHOR, DevMode.SOL_WINGS.WING_SIZE),
+				false, Color(fade.r, fade.g, fade.b, fade.a * wing_alpha))
+		draw_set_transform(Vector2.ZERO)
+	_sprite(body_tex, body_frame, feet_at, flip, look.fit, rim, fade, body_rot, f.half.y, look.density)
 
 
 ## How far a dodging frame turns so its front points where the archer moves:

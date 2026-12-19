@@ -39,7 +39,7 @@ func _initialize() -> void:
 
 
 func _test_roster_isolation() -> void:
-	_check(R.ROSTER == ["mizu", "storm"], "Elenco oficial preservado sem knight, itachi nem sol")
+	_check(R.ROSTER == ["mizu", "storm", "sol"], "Elenco oficial inclui Mizu, Storm e Sol, sem knight nem itachi")
 	_check(DevMode.DEV_ROSTER == ["mizu", "storm", "itachi_astra", "itachi_neon", "itachi_opus", "guts_gpt_opus", "guts_gpt_gem", "guts_grokimg_opus", "guts_grokimg_gem", "guts_grokvid_opus", "guts_grokvid_gem", "guts_nb3_gem", "guts_3d_gem", "guts_spritegen", "guts_vid2spr", "guts_dotomata", "guts_3d2d", "sol"] and "knight" not in DevMode.DEV_ROSTER, "Elenco Dev com os 8 novos competidores do benchmark Guts + base")
 	_check("itachi_opus" not in R.ROSTER and "itachi_opus" not in DevMode.KNIGHT_PIPELINES and DevMode.base_hero("itachi_opus") == "itachi_opus", "Itachi · Opus 5.5 isolado no Modo Dev")
 	for removed: String in ["kaisa", "guts_rig2d", "guts", "vyra", "ferro", "breu", "regente"]:
@@ -223,8 +223,8 @@ static func _frame_centroid(image: Image, frame: Array, density: float) -> Vecto
 ## teleportar o corpo lateralmente ou verticalmente entre quadros consecutivos.
 func _test_animation_anti_teleport() -> void:
 	for hero: String in R.ROSTER:
-		var img: Image = Main.Cast.TEXTURES[hero].get_image()
-		var clips: Dictionary = Main.Cast.Art.CLIPS[hero]
+		var img: Image = Main.Cast._texture_for(hero, "idle", {}).get_image()
+		var clips: Dictionary = Main.Cast._clips_for(hero, {})
 		var dens := float(Main.Cast.Art.DENSITY)
 		for cname: String in ["idle", "idle_left", "walk", "walk_left", "running", "running_left", "crouch_walk", "crouch_walk_left"]:
 			if not clips.has(cname):
@@ -899,7 +899,7 @@ func _test_modo_dev_flow() -> void:
 	_check(not app.dev_active and not app.menu.dev_mode, "Voltar ao título desativa Modo Dev")
 	_check(app.audio.dev_sfx_kit() == "atual", "Voltar ao título restaura o kit oficial de áudio")
 	_check(app.menu.config.characters == Main.Menu.DEFAULT_MATCH.characters and app.hud.dev_opts.is_empty(), "Elenco oficial intacto")
-	_check("knight" not in app.menu.config.characters and "sol" not in app.menu.config.characters and "itachi_astra" not in app.menu.config.characters and "itachi_neon" not in app.menu.config.characters and "itachi_opus" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece intacto")
+	_check("knight" not in app.menu.config.characters and "itachi_astra" not in app.menu.config.characters and "itachi_neon" not in app.menu.config.characters and "itachi_opus" not in app.menu.config.characters and "vyra" not in app.menu.config.characters, "Elenco oficial do Versus permanece sem heróis exclusivos do Modo Dev")
 	app.audio.shutdown()
 	await create_timer(.35).timeout
 	app.queue_free()

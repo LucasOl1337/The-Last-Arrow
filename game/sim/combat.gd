@@ -173,11 +173,23 @@ func _kill(f: Dictionary, actor: int, cause: String) -> void:
 	om.berserk_armor = 0
 	om.genjutsu = 0
 	om.genjutsu_by = -1
+	om.sol_wings = 0
+	om.sol_flap_cd = 0
+	om.sol_flap_anim = 0
+	om.sol_glide = false
+	om.sol_dive = false
+	om.sol_glide_time = 0.0
 	f.erase("genjutsu")
 	if f.hero == "knight":
 		f.berserk = 0.0
 		f.berserk_lock = 0.0
 		f.berserk_armor = 0
+	elif f.hero == "sol":
+		f.sol_wings = 0.0
+		f.sol_flap = 0.0
+		f.sol_glide = false
+		f.sol_dive = false
+		f.sol_glide_time = 0.0
 	for ei in range(state.echoes.size() - 1, -1, -1):
 		var e: Dictionary = state.echoes[ei]
 		if e.owner == f.id and e.delay > 0.0:

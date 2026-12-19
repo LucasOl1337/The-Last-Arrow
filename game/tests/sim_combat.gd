@@ -136,7 +136,8 @@ func _powers() -> void:
 			var recast := hero == "mizu" and i == 40
 			a._movement.advance(f, a._runtime[0], {"ult": i == 0 or recast, "aim": Vector2.RIGHT})
 			a._combat.step()
-		_check(mob.hp == (3 if hero == "mizu" else 4), hero + ": one hit per power or echo")
+		var expected_hp := 3 if hero == "mizu" else (5 if hero == "sol" else 4)
+		_check(mob.hp == expected_hp, hero + ": one hit per power or echo")
 		_check(a.state.fighters[1].alive, hero + ": no friendly damage")
 		if hero == "storm":
 			var shot := a._combat._arrow(1, "normal", point, Vector2.LEFT * R.SPEED)

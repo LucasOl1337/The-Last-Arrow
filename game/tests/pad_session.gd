@@ -173,7 +173,7 @@ func _mixed_setup() -> void:
 	button.pressed = true
 	menu.handle_event(button)
 	var expected: Array = before.duplicate()
-	expected[2] = _other(before[2])
+	expected[2] = _step_hero(before[2], 1)
 	_check(menu._distribution.pads == [-1, -1, PS] and menu.focus == "p2"
 			and menu.config.characters == expected, "controle de P3 não altera P1 no teclado")
 	var key := InputEventKey.new()
@@ -181,7 +181,7 @@ func _mixed_setup() -> void:
 	key.keycode = KEY_LEFT
 	menu._set_focus("p1")
 	menu.handle_event(key)
-	expected[1] = _other(before[1])
+	expected[1] = _step_hero(before[1], -1)
 	_check(menu.focus == "p1" and menu.config.characters == expected, "teclado escolhe a coluna em foco após usar o controle")
 	menu.free()
 
@@ -329,11 +329,11 @@ func _campaign_pads() -> void:
 			"co-op com dois humanos conectados")
 	var before: Array = menu.config.characters.duplicate()
 	await _taps([RIGHT], XBOX)
-	_check(menu.focus == "p1" and menu.config.characters[1] == _other(before[1])
+	_check(menu.focus == "p1" and menu.config.characters[1] == _step_hero(before[1], 1)
 			and menu.config.characters[0] == before[0], "P2 escolhe na própria coluna no co-op")
 	await _taps([LEFT], PS)
-	_check(menu.focus == "p0" and menu.config.characters[0] == _other(before[0])
-			and menu.config.characters[1] == _other(before[1]),
+	_check(menu.focus == "p0" and menu.config.characters[0] == _step_hero(before[0], -1)
+			and menu.config.characters[1] == _step_hero(before[1], 1),
 			"P1 e P2 alternam de forma independente no co-op")
 	await _taps([YES, JOY_BUTTON_Y], PS)
 	_check(menu.page == "guide" and menu.pad_check.hero == menu.config.characters[0], "Triângulo demonstra o arqueiro confirmado")
@@ -343,8 +343,8 @@ func _campaign_pads() -> void:
 	_check(menu.page == "title" and menu.config == original, "voltar do co-op preserva os personagens do versus")
 
 
-func _other(hero: String) -> String:
-	return "storm" if hero == "mizu" else "mizu"
+func _step_hero(hero: String, dir: int) -> String:
+	return Rules.ROSTER[posmod(Rules.ROSTER.find(hero) + dir, Rules.ROSTER.size())]
 
 
 func _keypad() -> void:
@@ -368,13 +368,13 @@ func _keypad() -> void:
 	_check(menu.address == "127.0.0.1" and not menu._keypad, "cancelar alteração")
 	await _taps([UP, YES])
 	_check(menu.page == "archers" and menu.host_setup and menu.config.map == "ice", "sala LAN abre seleção com gelo")
-	await _taps([LEFT])
+	await _taps([RIGHT])
 	_check(menu.config.characters[0] == "storm", "selecionar Storm em rede")
-	await _taps([RIGHT])
+	await _taps([LEFT])
 	menu._set_focus("p1")
-	await _taps([RIGHT])
+	await _taps([LEFT])
 	_check(menu.config.characters[1] == "mizu", "anfitrião ainda escolhe o personagem do convidado")
-	await _taps([LEFT, BACK, BACK])
+	await _taps([RIGHT, BACK, BACK])
 
 
 func _setup() -> void:
@@ -384,7 +384,7 @@ func _setup() -> void:
 	_check(menu.page == "archers" and menu.config.humans == 2 and menu.config.bots == 0
 			and menu.config.map == "ice", "Versus abre seleção lateral com 2 humanos e Fortaleza de Gelo")
 	# P1 picks Storm independently; P2 is already Storm.
-	await _taps([LEFT], PS)
+	await _taps([RIGHT], PS)
 	_check(menu.config.characters[0] == "storm" and menu.config.characters[1] == "storm",
 			"P1 troca para Storm sem afetar P2")
 	await _frame("setup-ps")
@@ -641,7 +641,7 @@ func _solo_with_two_pads() -> void:
 	var before_p2: String = menu.config.characters[1]
 	await _taps([RIGHT, YES, START, START, START], XBOX)
 	_check(app.mode == "playing" and app.state.training and app.state.fighters.size() == 1
-			and app.state.fighters[0].hero == _other(before_p2)
+			and app.state.fighters[0].hero == _step_hero(before_p2, 1)
 			and app.players.pad_slot(XBOX) == 0 and app.players.pad_slot(REPLACEMENT) == -1,
 			"Confirmar apenas P2 inicia treino solo vinculado exatamente ao controle e herói de P2")
 	await _taps([START, UP, YES], XBOX)
@@ -672,9 +672,9 @@ func _four_pads() -> void:
 			"seleção lateral de quatro jogadores")
 	var original: Array = menu.config.characters.duplicate()
 	var p2_only: Array = original.duplicate()
-	p2_only[1] = _other(original[1])
+	p2_only[1] = _step_hero(original[1], 1)
 	var p1_only: Array = original.duplicate()
-	p1_only[0] = _other(original[0])
+	p1_only[0] = _step_hero(original[0], 1)
 	_press(RIGHT, XBOX)
 	_check(menu.focus == "p1" and menu.config.characters == p2_only, "P2 troca somente a própria coluna")
 	_press(LEFT, XBOX)

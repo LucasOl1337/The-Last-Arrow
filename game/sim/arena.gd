@@ -216,6 +216,11 @@ func switch_dev_hero(slot: int, hero: String) -> void:
 	f.berserk = 0.0
 	f.berserk_lock = 0.0
 	f.berserk_armor = 0
+	f.sol_wings = 0.0
+	f.sol_flap = 0.0
+	f.sol_glide = false
+	f.sol_dive = false
+	f.sol_glide_time = 0.0
 	_runtime[slot] = Motion.fresh()
 	if f.alive:
 		f.action = "idle"
@@ -236,6 +241,12 @@ func _spawn(f: Dictionary, feet: Vector2) -> void:
 		f.berserk = 0.0
 		f.berserk_lock = 0.0
 		f.berserk_armor = 0
+	elif f.hero == "sol":
+		f.sol_wings = 0.0
+		f.sol_flap = 0.0
+		f.sol_glide = false
+		f.sol_dive = false
+		f.sol_glide_time = 0.0
 	_runtime[f.id] = Motion.fresh()
 	if not f.human:
 		_brains[f.id].reset()
