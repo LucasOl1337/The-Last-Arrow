@@ -3,8 +3,8 @@
 
 Reads the 9 base animation sprite sheets + portrait and the 5 directional/crouch-walk
 sheets (all re-proportioned to Mizu's 111 px compact build, broader torso/arms, shorter legs,
-with the Castanho-Âmbar Quente face) from:
-    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-mizu-prop-tla-1/
+with the official Option D sharp-jawline Castanho-Âmbar Quente face) from:
+    /home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-oficial-D-tla-1/
 
 Pipeline:
 1. Removes the solid magenta (#FF00FF) backdrop cleanly via border flood-fill,
@@ -31,8 +31,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-mizu-prop-tla-1")
-DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-mizu-prop-tla-1")
+DEFAULT_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-oficial-D-tla-1")
+DEFAULT_EXTRA_SRC = Path("/home/isa/Pictures/the-last-arrow-previas/sol-lol/sol-oficial-D-tla-1")
 OUT = ROOT / "game" / "dev" / "sol"
 UI_OUT = OUT / "ui"
 
@@ -50,19 +50,27 @@ def _scaled(px: int) -> int:
 # Sheet specification:
 # (filename, total_frames, [(clip_name, start_idx, end_idx_exclusive), ...], scale_rule)
 SHEETS = [
-    ("sheet_idle.png", 4, [("idle", 0, 4)], ("median", TARGET_IDLE_H)),
-    ("sheet_walk.png", 6, [("walk", 0, 6)], ("max", (0, 1, 2, 3, 4, 5), _scaled(108))),
-    ("sheet_jump_fall.png", 5, [("jump", 0, 3), ("fall", 3, 5)], ("max", (0, 2, 4), TARGET_IDLE_H)),
+    ("sheet_idle.png", 4, [("idle", 0, 4)], ("per_frame_exact", TARGET_IDLE_H)),
+    ("sheet_walk.png", 6, [("walk", 0, 6)], ("walk_equalized", TARGET_IDLE_H)),
+    ("sheet_jump_fall.png", 5, [("jump", 0, 3), ("fall", 3, 5)], ("head_match",)),
     ("sheet_crouch_wall.png", 4, [("crouch", 0, 2), ("wall", 2, 4)], ("frame", 2, TARGET_IDLE_H)),
-    ("sheet_aim.png", 4, [("aim", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
+    ("sheet_aim.png", 4, [("aim", 0, 4)], ("head_match_max",)),
+    ("sheet_aim_high.png", 4, [("aim_high", 0, 4)], ("head_match_max",)),
+    ("sheet_aim_up.png", 4, [("aim_up", 0, 4)], ("head_match_max",)),
+    ("sheet_aim_low.png", 4, [("aim_low", 0, 4)], ("head_match_max",)),
+    ("sheet_aim_down.png", 4, [("aim_down", 0, 4)], ("head_match_max",)),
     ("sheet_shoot.png", 4, [("shoot", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
+    ("sheet_shoot_high.png", 4, [("shoot_high", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
+    ("sheet_shoot_up.png", 4, [("shoot_up", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
+    ("sheet_shoot_low.png", 4, [("shoot_low", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
+    ("sheet_shoot_down.png", 4, [("shoot_down", 0, 4)], ("frame", 3, TARGET_IDLE_H)),
     ("sheet_dash.png", 4, [("dash", 0, 4)], ("frame", 0, _scaled(88))),
-    ("sheet_melee.png", 4, [("melee", 0, 4)], ("frame", 3, _scaled(107))),
+    ("sheet_melee.png", 4, [("melee", 0, 4)], ("frame", 3, _scaled(108))),
     ("sheet_death.png", 4, [("death", 0, 4)], ("frame", 0, TARGET_IDLE_H)),
 ]
 
 EXTRA_SHEETS = [
-    ("crouch_walk_agil.png", 4, [("crouch_walk", 0, 4)], ("median", _scaled(88))),
+    ("crouch_walk_agil.png", 4, [("crouch_walk", 0, 4)], ("frame", 0, _scaled(96))),
     ("dash_up_impulso.png", 4, [("dash_up", 0, 4)], ("frame", 3, _scaled(114))),
     ("dash_diag_up.png", 4, [("dash_diag_up", 0, 4)], ("frame", 3, _scaled(114))),
     ("dash_diag_down.png", 4, [("dash_diag_down", 0, 4)], ("frame", 0, _scaled(112))),
@@ -78,7 +86,15 @@ CLIP_ORDER = [
     "crouch_walk",
     "wall",
     "aim",
+    "aim_high",
+    "aim_up",
+    "aim_low",
+    "aim_down",
     "shoot",
+    "shoot_high",
+    "shoot_up",
+    "shoot_low",
+    "shoot_down",
     "dash",
     "dash_up",
     "dash_diag_up",
@@ -324,17 +340,96 @@ def split_frames(rgba: np.ndarray, count: int, name: str) -> list[np.ndarray]:
     return frames
 
 
-def compute_sheet_scale(raw_frames: list[np.ndarray], rule: tuple, idle_scale: float) -> float:
+def measure_hood_top_to_feet(rgba: np.ndarray) -> float:
+    """Measure real body height (hood top to soles), ignoring thin bow/arrow tips above the head."""
+    mask = rgba[..., 3] > 128
+    h, w = mask.shape
+    ys, xs = np.where(mask)
+    if len(ys) == 0:
+        return float(h)
+    y_bot = int(ys.max())
+    mid_mask = (ys >= int(h * 0.35)) & (ys <= int(h * 0.78))
+    cx = float(np.median(xs[mid_mask])) if mid_mask.any() else float(np.median(xs))
+    band_lo = max(0, int(cx - w * 0.28))
+    band_hi = min(w, int(cx + w * 0.28))
+    min_run = max(10, int(w * 0.08))
+    y_head = int(ys.min())
+    for y in range(int(ys.min()), y_bot):
+        row = mask[y, band_lo:band_hi]
+        if int(row.sum()) >= min_run:
+            y_head = y
+            break
+    return float(max(1, y_bot - y_head + 1))
+
+
+def measure_head_width(rgba: np.ndarray) -> float:
+    """Measure solid hood/head width (6%..22% below top) to lock crouch/crouch_walk 1:1 with idle."""
+    mask = rgba[..., 3] > 128
+    ys, xs = np.where(mask)
+    if len(ys) == 0:
+        return 1.0
+    h = rgba.shape[0]
+    y_top = int(ys.min())
+    band = mask[y_top + max(1, int(h * 0.06)) : y_top + max(2, int(h * 0.22)), :]
+    widths = []
+    for r in range(band.shape[0]):
+        row = band[r]
+        in_r, s, best = False, 0, 0
+        for x in range(len(row)):
+            if row[x]:
+                if not in_r:
+                    s, in_r = x, True
+            elif in_r:
+                best = max(best, x - s)
+                in_r = False
+        if in_r:
+            best = max(best, len(row) - s)
+        if best > 0:
+            widths.append(best)
+    return float(np.median(widths)) if widths else 1.0
+
+
+def compute_frame_scales(
+    raw_frames: list[np.ndarray], rule: tuple, idle_scale: float, ref_head_w: float
+) -> list[float]:
+    """Compute per-frame anatomical scale-lock factors so Sol never changes size across actions."""
     kind = rule[0]
-    heights = [f.shape[0] for f in raw_frames]
+    heights = [float(f.shape[0]) for f in raw_frames]
+    if kind == "per_frame_exact":
+        return [rule[1] / h for h in heights]
+    if kind == "walk_equalized":
+        max_h = max(heights)
+        base_sc = rule[1] / max_h
+        return [
+            base_sc if (h / max_h) >= 0.965 else (rule[1] * 0.972) / h
+            for h in heights
+        ]
+    if kind == "body_height":
+        bhs = [measure_hood_top_to_feet(f) for f in raw_frames]
+        # Use median body height across the sheet if all frames are standing-scale,
+        # or per-frame body height clamped gently to prevent sudden height spikes on crouch-aim f0
+        med_bh = float(np.median(bhs))
+        return [rule[1] / max(bh, med_bh * 0.88) for bh in bhs]
+    if kind == "head_match":
+        hws = [measure_head_width(f) for f in raw_frames]
+        sc = ref_head_w / float(np.median(hws))
+        return [sc] * len(raw_frames)
+    if kind == "head_match_max":
+        # Lock sheet scale to the widest unobstructed hood/head frame (immune to overhead bow/arrow tips).
+        hws = [measure_head_width(f) for f in raw_frames]
+        sc = ref_head_w / float(max(hws))
+        return [sc] * len(raw_frames)
     if kind == "median":
-        return rule[1] / float(np.median(heights))
+        sc = rule[1] / float(np.median(heights))
+        return [sc] * len(raw_frames)
     if kind == "frame":
-        return rule[2] / float(heights[rule[1]])
+        sc = rule[2] / heights[rule[1]]
+        return [sc] * len(raw_frames)
     if kind == "max":
-        return rule[2] / float(max(heights[i] for i in rule[1]))
+        sc = rule[2] / max(heights[i] for i in rule[1])
+        return [sc] * len(raw_frames)
     if kind == "idle_ratio":
-        return idle_scale
+        return [idle_scale] * len(raw_frames)
     raise ValueError(f"Unknown scale rule: {rule}")
 
 
@@ -442,6 +537,7 @@ def main() -> None:
 
     baked_clips: dict[str, list[tuple[Image.Image, tuple[int, int]]]] = {}
     idle_scale = 1.0
+    ref_head_w = 29.0
 
     all_sheets = [(src_dir, *spec) for spec in SHEETS] + [
         (extra_dir, *spec) for spec in EXTRA_SHEETS
@@ -450,21 +546,24 @@ def main() -> None:
         rgb = np.asarray(Image.open(folder / filename).convert("RGB"))
         rgba = remove_backdrop(rgb)
         raw_frames = split_frames(rgba, count, filename)
-        scale = compute_sheet_scale(raw_frames, scale_rule, idle_scale)
+        scales = compute_frame_scales(raw_frames, scale_rule, idle_scale, ref_head_w)
         if filename == "sheet_idle.png":
-            idle_scale = scale
+            idle_scale = float(np.median(scales))
 
         raw_hs = [f.shape[0] for f in raw_frames]
-        print(f"{filename:24s} count={count} raw_h={raw_hs} scale={scale:.4f}")
+        print(f"{filename:24s} count={count} raw_h={raw_hs} scale={np.median(scales):.4f}")
         for clip_name, start, end in ranges:
             entries: list[tuple[Image.Image, tuple[int, int]]] = []
-            for raw in raw_frames[start:end]:
-                im = scale_pose(raw, scale)
+            for raw, sc in zip(raw_frames[start:end], scales[start:end]):
+                im = scale_pose(raw, sc)
                 piv = find_pivot(im, clip_name)
                 entries.append((im, piv))
+            if clip_name == "idle":
+                ref_head_w = float(np.median([measure_head_width(np.asarray(im)) for im, _ in entries]))
             baked_clips[clip_name] = entries
             sizes = [(im.width, im.height) for im, _ in entries]
-            print(f"  -> {clip_name:14s}: {len(entries)} frames {sizes}")
+            hws = [round(measure_head_width(np.asarray(im)), 1) for im, _ in entries]
+            print(f"  -> {clip_name:14s}: {len(entries)} frames {sizes} head_w={hws}")
 
     max_row_w = 0
     total_h = PADDING
