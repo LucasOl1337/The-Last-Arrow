@@ -368,10 +368,30 @@ def build(src: Path, out: Path, allow_missing: bool) -> None:
             print(f"anti-teleport {c}: largest centroid step {step:.1f} px (limit 9.0)" + ("" if step <= 9.0 else "  <-- FAIL"))
 
 
+def palette_from(path: Path, colours: int = 31) -> np.ndarray:
+    """Master palette taken from an approved anchor image: the ink plus the anchor's own colours
+    at game size, so the bake keeps the skin, gold and cloth the model actually painted."""
+    cells = split_grid_valley(load_rgba(path), 1, 1)
+    im = cells[0]
+    k = STAND_INNER / float(raw_height(im))
+    small = im.resize((max(4, int(round(im.width * k))), max(4, int(round(im.height * k)))), Image.Resampling.BOX)
+    arr = np.array(small)
+    solid = arr[arr[:, :, 3] >= 250][:, :3]
+    strip = Image.fromarray(solid.reshape(1, -1, 3), "RGB")
+    q = strip.quantize(colors=colours, method=Image.Quantize.MEDIANCUT, kmeans=4)
+    pal = np.array(q.getpalette()[: colours * 3], dtype=np.float32).reshape(-1, 3)
+    used = sorted(set(np.array(q).ravel().tolist()))
+    return np.vstack([np.array([INK], dtype=np.float32), pal[used]])
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--allow-missing", action="store_true", help="bake whatever sheets exist (first tests)")
+    ap.add_argument("--palette-from", type=Path, help="derive the master palette from this approved anchor image")
     args = ap.parse_args()
+    if args.palette_from:
+        PAL = palette_from(args.palette_from)
+        print("palette:", " ".join("#%02x%02x%02x" % tuple(int(v) for v in c) for c in PAL))
     build(args.src, args.out, args.allow_missing)

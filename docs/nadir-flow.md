@@ -82,6 +82,7 @@ Onde salvar: `.local/nadir/raw/` na raiz do repositório (a pasta `.local/` já 
 ```bash
 python3 tools/nadir_cast.py                  # todas as folhas obrigatórias
 python3 tools/nadir_cast.py --allow-missing  # só as que existirem, para a âncora e os primeiros testes
+python3 tools/nadir_cast.py --palette-from .local/nadir/raw/anchor.png  # paleta tirada da âncora aprovada
 ```
 
 Saída: `game/dev/nadir/cast.png` (cores em cima, máscara de contorno branco embaixo), `game/dev/nadir/atlas.gd` e `game/dev/nadir/ui/nadir.png` (384×225), no mesmo contrato do Sol.
